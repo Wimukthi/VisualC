@@ -43,7 +43,7 @@ If the bundled compiler is absent, the build scripts also support MSVC with an x
 
 ## Quality checks
 
-Run `check.cmd` before packaging. `check.cmd build` stops after the self-build and counter tests, which need no visible desktop. CI runs that part with MSVC. It creates successive IDE generations and compares generated headers. It tests the designer, source navigation, compiler service, native control behavior, SQLite, ActiveX, breakpoints, stepping, theme changes, DPI transitions and repaint bounds. The ActiveX test requires a registered Shell.Explorer.2 component. The debugger test uses Windows DbgEng.
+Run `check.cmd` before packaging. `check.cmd build` stops after the self-build and counter tests, which need no visible desktop. CI runs that part with MSVC. It creates successive IDE generations and compares generated headers. It tests the designer, source navigation, compiler service, native control behavior, SQLite, ActiveX, breakpoints, stepping, theme changes, DPI transitions and repaint bounds. The ActiveX test requires a registered Shell.Explorer.2 component. The debugger test uses Windows DbgEng. The feature test covers the built-in functions, properties, tabs, event lists, live problems, settings and search. Its windows appear on the screen and change colors for a moment, so leave the keyboard alone while it runs.
 
 The self-host editor test reads each listed file, round-trips every IDE form, checks a menu-to-C navigation jump, builds a child and runs its UI checks. The designer test compiles a 160-control application and reloads 15 forms with a 1,400-control startup form. The extension fixture exercises 105 numbered designs, a sparse command number of 100000 and a click on the 140th additional control in the built-in Properties pane. It also binds the sparse command to Help, the standard toolbar and About, rebuilds the IDE and clicks the dialog button. The extension test creates a command, pane, toolbar and menu in a fresh build directory. It checks binding after a rename, automatic C handler registration, button activation, toolbar hit testing, overflow on small screens and dock restoration in the rebuilt IDE. The installation smoke test uses a separate non-elevating build of the same file list and runs inside a temporary staging folder.
 
@@ -65,7 +65,7 @@ Look at the new pictures before committing them, and keep the test windows uncov
 
 ## Package a release
 
-Update both version macros in [version.h](../version.h). Build and test first. Run `installer\package.cmd` with Inno Setup 6 installed. It creates `VisualC-Setup-x64.exe` and `VisualC.update` in `installer/output`. Publish every file from that folder together under the matching release tag, for example `v0.1.0`. Verify the published file digest and startup feed after publication.
+Update both version macros in [version.h](../version.h). Build and test first. Run `installer\package.cmd` with Inno Setup 6 installed. It creates `VisualC-Setup-x64.exe` and `VisualC.update` in `installer/output`. Publish every file from that folder together under the matching release tag, for example `v0.2.0`. Verify the published file digest and startup feed after publication.
 
 ### Sign updates
 

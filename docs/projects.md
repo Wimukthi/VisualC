@@ -62,6 +62,16 @@ int twice(int value) { return 2 * value; }
 
 Mistakes are marked in every `.c` file while you type. Headers are checked together with the files that include them. Breakpoints work in form sources.
 
+## Work in the background
+
+Long work in an event handler freezes the window until it is done. Programs are ordinary C for Windows, so `CreateThread` and the other thread functions of `windows.h` are available for it. Keep these rules:
+
+- Let only the handlers use the controls and the `ui_` functions. The thread stores its result in a variable and sets a flag with `InterlockedExchange`. A [Timer](reference/controls/timer.md) looks at the flag and shows the result.
+- `Rnd`, `Dir`, `ErrorText` and the message boxes share data between threads. Use them in handlers only.
+- Text made by functions such as `Concat` and `Format` is released after each handler, but never in your own threads. A thread that runs for a long time should use its own `wchar_t` arrays.
+
+For short pauses [DoEvents](reference/functions/doevents.md) keeps the window alive without a thread.
+
 ## Arrange several controls
 
 Drag a box around controls, or hold Ctrl or Shift and click them. The control you clicked last leads the group. Commands in the **Format** menu copy its edge or size to the others. **Space Evenly** keeps the outer two in place.

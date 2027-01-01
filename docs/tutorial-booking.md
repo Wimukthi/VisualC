@@ -61,9 +61,9 @@ if (!Len(name) || !IsDate(TextOf(form->date)) || !Len(seat)) {
 }
 ```
 
-`return` leaves the function, so nothing is booked until everything is there. A second [MsgBox](reference/functions/msgbox.md) asks for confirmation:
+![The message that appears when something is missing](images/bookbox.png)
 
-![The booking program asks before it books](images/bookbox.png)
+`return` leaves the function, so nothing is booked until everything is there. A second [MsgBox](reference/functions/msgbox.md) asks before the booking is stored:
 
 ```c
 if (MsgBox(Text(L"Book a table for %d on %ls?", ui_value(form->guests), date), vbYesNo + vbQuestion, L"Booking") != vbYes)

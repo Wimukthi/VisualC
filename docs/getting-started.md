@@ -2,7 +2,7 @@
 
 # Your first program
 
-In ten minutes you draw a window, write one line of C and get a program that runs on any 64-bit Windows 10 or 11 computer.
+In ten minutes you draw a window, write one line of C and have a program that runs on any 64-bit Windows 10 or 11 computer.
 
 ## Look around
 

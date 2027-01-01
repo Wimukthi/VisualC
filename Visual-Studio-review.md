@@ -1,3 +1,5 @@
+> Review from version 0.1.0. See [the documentation](docs/README.md) for the present features, which include live error checking and project-wide search.
+
 # Visual Studio workflows for VisualC
 
 This review uses Microsoft's published editor and C++ workflows. The design goal is a short path from a native form to its C handler, build, and debugger. In VisualC, each form is a separate translation unit with generated declarations and a state header. That boundary determines which operations can produce reliable results without indexing every form.

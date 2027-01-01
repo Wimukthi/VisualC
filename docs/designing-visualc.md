@@ -2,7 +2,7 @@
 
 # Design VisualC in VisualC
 
-Open **File → Open VisualC Source**. Click **Designer forms ▾** in Project Explorer to open the 26 built-in designs or create your own. The four creation actions in this picker follow the captions and order in **ProjectMenu.form**. They appear in the **Project** menu in source mode. Use **Ctrl+S** to save the active file and **F5** to build and launch a separate copy. The parent and child share the editable files. Close the child before rebuilding from the same parent.
+Open **File → Open VisualC Source**. Click **Designer forms ▾** in Project Explorer to open the 32 built-in designs or create your own. The four creation actions in this picker follow the captions and order in **ProjectMenu.form**. They appear in the **Project** menu in source mode. Use **Ctrl+S** to save the active file and **F5** to build and launch a separate copy. The parent and child share the editable files. Close the child before rebuilding from the same parent.
 
 ![VisualC showing the editable main window and its docked regions](images/shell-design.png)
 
@@ -58,7 +58,7 @@ Built-in and new windows use the same control factory for additional fields. Kee
 | Workspace | [Main](../ide/Main.form) | The design shows Output expanded. Closing a pane returns space to the workspace. The source area hosts either code or the designer. |
 | Docked windows | [Toolbox](../ide/Toolbox.form), [Explorer](../ide/Explorer.form), [Properties](../ide/Properties.form), [Form Layout](../ide/FormLayout.form) | Move toolbox entries vertically to change their order. The explorer and outline fill their lists from the active project. |
 | Code window | [Editor](../ide/Editor.form) | Set the tab bounds, gutter, document rectangle, search box and completion list size. The suggestion list follows the caret at runtime. |
-| Dialogs | [Settings](../ide/Settings.form), [Project](../ide/Project.form), [About](../ide/About.form), [Functions](../ide/Functions.form) | Windows uses two designer units per dialog unit and scales to the dialog font. The dialog procedure supplies live values and choices. Settings creates the rows of its pages from [options.def](../ide/options.def). |
+| Dialogs | [Settings](../ide/Settings.form), [Project](../ide/Project.form), [About](../ide/About.form), [Functions](../ide/Functions.form), [Find and Replace](../ide/FindReplace.form) | Windows uses two designer units per dialog unit and scales to the dialog font. The dialog procedure supplies live values and choices. Settings creates the rows of its pages from [options.def](../ide/options.def). |
 | Menu headings | [MenuBar](../ide/MenuBar.form) | Rename, resize and reorder the eleven headings horizontally. Their control names keep each heading attached to its menu and Alt key. |
 | Menu items | **FileMenu.form** through **HelpMenu.form**, [ContextMenu](../ide/ContextMenu.form) and [EditorMenu](../ide/EditorMenu.form) | Buttons sort top to bottom. A Label becomes a separator. The runtime packs rows together. |
 | Toolbars | [StandardBar](../ide/StandardBar.form) and [LayoutBar](../ide/LayoutBar.form) | Buttons sort left to right and pack to their designed widths. Use a Label for a spacer with a divider. |
