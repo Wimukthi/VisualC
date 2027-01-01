@@ -1,0 +1,212 @@
+#include "../native/service.h"
+#define SEMANTIC_READY (WM_APP+33)
+typedef struct { Request result; wchar_t *layout; } Analysis;
+static HMODULE llvm,service;
+static HANDLE analysisThread;
+static Analysis *pending;
+static int revision,semanticRows,referencePage=-1;
+static void reference_reset(void) { referencePage=-1; }
+static WNDPROC oldOutput;
+static LRESULT CALLBACK output_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+    if(msg==WM_SETTEXT) referencePage=-1;
+    if(msg==WM_LBUTTONDBLCLK && referencePage==active) {
+        int row=HIWORD(SendMessageW(w,EM_CHARFROMPOS,0,lp));
+        wchar_t buf[220]={219};
+        int len=(int)SendMessageW(w,EM_GETLINE,row,(LPARAM)buf);
+        buf[clamp(len,0,219)]=0;
+        int ln,col,tab=0;
+        if(swscanf(buf,L"Form.c(%d,%d)",&ln,&col)==2) tab=1;
+        if(swscanf(buf,L"state.h(%d,%d)",&ln,&col)==2) tab=2;
+        if(tab && ln>0 && col>0) {
+            switch_view(tab); reveal_code();
+            int at=(int)SendMessageW(app->source,EM_LINEINDEX,ln-1,0);
+            int n=editor_text();
+            if(at>=0 && at<n) {
+                while(col>1 && at<n && codeText[at]!='\r') {
+                    int units=IS_HIGH_SURROGATE(codeText[at]) && at+1<n?2:1;
+                    col-=WideCharToMultiByte(CP_UTF8,0,codeText+at,units,NULL,0,NULL,NULL);
+                    at+=units;
+                }
+                int end=at; while(end<n && wordch(codeText[end])) end++;
+                SendMessageW(app->source,EM_SETSEL,at,end);
+                SendMessageW(app->source,EM_SCROLLCARET,0,0);
+            }
+            return 0;
+        }
+    }
+    return CallWindowProcW(oldOutput,w,msg,wp,lp);
+}
+static int diagLine,diagPage,diagView,diagVersion;
+static wchar_t signatures[128][256];
+static int (*analyzeCode)(Request *);
+static void (*releaseCode)(void);
+static void free_analysis(Analysis *a) {
+    if (a) { free(a->layout); free(a->result.state); free(a->result.text); free(a); }
+}
+static char *utf8(PCWSTR s) {
+    int n=WideCharToMultiByte(CP_UTF8,0,s,-1,NULL,0,NULL,NULL);
+    char *data=malloc(n);
+    if (data) {
+        WideCharToMultiByte(CP_UTF8,0,s,-1,data,n,NULL,NULL);
+        for (int i=0;i<n;i++) if(data[i]=='\r' && data[i+1]!='\n') data[i]='\n';
+    }
+    return data;
+}
+static int load_service(void) {
+    if (analyzeCode && releaseCode) return 1;
+    wchar_t abs[MAX_PATH];
+    if(!GetModuleFileNameW(NULL,abs,MAX_PATH)) return 0;
+    for(int i=0;i<3;i++) { wchar_t *slash=wcsrchr(abs,L'\\'); if(!slash) return 0; *slash=0; }
+    if(wcslen(abs)>MAX_PATH-25) return 0;
+    wcscat(abs,L"\\native\\libclang.dll");
+    if(GetFileAttributesW(abs)==INVALID_FILE_ATTRIBUTES) {
+        FILE *root=_wfopen(L"build\\install.path",L"rb");
+        if(root) {
+            wchar_t saved[MAX_PATH]={0};
+            size_t n=fread(saved,sizeof(wchar_t),MAX_PATH-24,root); fclose(root);
+            if(n && saved[n-1]==0) swprintf_s(abs,MAX_PATH,L"%s\\native\\libclang.dll",saved);
+        }
+    }
+    if (!llvm) llvm=LoadLibraryExW(abs,NULL,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!llvm) return 0;
+    GetModuleFileNameW(NULL,abs,MAX_PATH);
+    wcscpy(wcsrchr(abs,'\\')+1,L"semantic.dll");
+    if (!service) service=LoadLibraryExW(abs,NULL,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!service) return 0;
+    FARPROC a=GetProcAddress(service,"analyze"),b=GetProcAddress(service,"release_service");
+    memcpy(&analyzeCode,&a,sizeof a); memcpy(&releaseCode,&b,sizeof b);
+    return analyzeCode && releaseCode;
+}
+static void unload_service(void) {
+    if (analysisThread) return;
+    if (releaseCode) releaseCode();
+    if (service) FreeLibrary(service);
+    if (llvm) FreeLibrary(llvm);
+    service=llvm=NULL; analyzeCode=NULL; releaseCode=NULL;
+}
+static int run_analysis(Analysis *a) {
+    static int checked;
+    if(!checked) {
+        checked=1;
+        if(GetFileAttributesW(L"build\\includes.txt")==INVALID_FILE_ATTRIBUTES)
+            system("compile.cmd includePaths only >nul 2>nul");
+    }
+    static wchar_t *last;
+    static char *priorState;
+    Request *r=&a->result;
+    wchar_t name[200],dir[160];
+    sprintf(r->dir,"build/work%lu/semantic",GetCurrentProcessId());
+    swprintf_s(dir,160,L"%hs",r->dir);
+    CreateDirectoryW(jobdir,NULL); CreateDirectoryW(dir,NULL);
+    swprintf_s(name,200,L"%s\\state.h",dir);
+    if (!priorState || strcmp(priorState,r->state)) {
+        FILE *headerFile=_wfopen(name,L"wb");
+        if (!headerFile) return 0;
+        fputs(r->state,headerFile); if (fclose(headerFile)) return 0;
+        free(priorState); priorState=_strdup(r->state);
+    }
+    if (!last || wcscmp(last,a->layout)) {
+        swprintf_s(name,200,L"%s\\Main.form",dir);
+        if (!write_file(name,a->layout) || semantic_header(r->dir)) return 0;
+        free(last); last=_wcsdup(a->layout);
+    }
+    return load_service() && analyzeCode(r);
+}
+static DWORD WINAPI analyze_worker(void *arg) {
+    Analysis *a=arg;
+    int ok=run_analysis(a);
+    PostMessageW(frame,SEMANTIC_READY,ok,(LPARAM)a);
+    return 0;
+}
+static void schedule_analysis(Analysis *a) {
+    if (analysisThread) {
+        free_analysis(pending); pending=a; return;
+    }
+    analysisThread=CreateThread(NULL,0,analyze_worker,a,0,NULL);
+    if (!analysisThread) free_analysis(a);
+}
+static Analysis *analysis_input(int mode,int pos,int start) {
+    if(hostFile>=0) return NULL;
+    Analysis *a=calloc(1,sizeof *a);
+    if (!a) return NULL;
+    Request *r=&a->result;
+    r->mode=mode; r->page=active; r->tab=view; r->serial=revision; r->pos=pos; r->start=start;
+    r->text=utf8(view==1?codeText:source[0]); r->state=utf8(view==2?codeText:source[1]);
+    a->layout=_wcsdup(serialize_page(&doc));
+    if (!r->text || !r->state || !a->layout) { free_analysis(a); return NULL; }
+    int at=mode==VC_COMPLETE?start:pos;
+    int begin=0; r->row=1;
+    for (int i=0;i<at;i++) if (codeText[i]=='\r' || codeText[i]=='\n') { begin=i+1; r->row++; }
+    r->column=1+WideCharToMultiByte(CP_UTF8,0,codeText+begin,at-begin,NULL,0,NULL,NULL);
+    if (mode==VC_COMPLETE && pos>start)
+        WideCharToMultiByte(CP_UTF8,0,codeText+start,pos-start,r->prefix,255,NULL,NULL);
+    return a;
+}
+static void semantic_query(int mode) {
+    if(hostFile>=0) { if(mode!=VC_IDLE) note(L"Use F5 for full IDE project diagnostics"); return; }
+    if (!view) switch_view(1);
+    KillTimer(frame,45);
+    if(mode!=VC_IDLE) { revision++; ShowWindow(completion,SW_HIDE); }
+    int n=editor_text(),pos=clamp(caret(),0,n);
+    Analysis *a=analysis_input(mode,pos,pos);
+    if (a) { if(mode==VC_PARAMS) a->result.start=-1; if (mode!=VC_IDLE) note(L"Analyzing C…"); schedule_analysis(a); }
+}
+static void display_choices(int pos,int rows) {
+    if (!rows) { ShowWindow(completion,SW_HIDE); return; }
+    POINT p={0}; SendMessageW(app->source,EM_POSFROMCHAR,(WPARAM)&p,pos);
+    MapWindowPoints(app->source,frame,&p,1);
+    int h=dip(24*min(rows,8)+4);
+    SetWindowPos(completion,HWND_TOP,clamp(p.x,0,dip(fullWidth-280)),p.y+h+dip(30)>dip(fullHeight)?p.y-h:p.y+dip(23),
+        dip(280),h,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    SendMessageW(completion,LB_SETCURSEL,0,0);
+}
+static void damage_gutter(void) {
+    RECT area={0,dip(35),dip(72),dip(ch)};
+    InvalidateRect(canvas,&area,FALSE);
+}
+static void semantic_result(int ok,Analysis *a) {
+    CloseHandle(analysisThread); analysisThread=NULL;
+    Request *r=&a->result;
+    if (r->serial==revision && r->tab==view && r->page==active) {
+        if (!ok) note(L"Compiler service unavailable. Local completions remain available.");
+        else if (r->mode==VC_PARAMS) {
+            if(caret()==r->pos && *r->message) note(r->message);
+            else if(r->start<0) note(L"No parameter information available here");
+        } else if (r->mode==VC_REFS) {
+            SetWindowTextW(output,r->message); referencePage=active;
+            showlog=1; arrange(); note(L"References in the current form   •   Double-click a match to navigate");
+        } else if (r->mode==VC_CHECK || r->mode==VC_IDLE) {
+            diagLine=r->line; diagPage=active; diagView=view; diagVersion=revision;
+            damage_gutter();
+            if (r->mode==VC_CHECK || (!debugging() && !showlog)) SetWindowTextW(output,r->message);
+            if (r->mode==VC_CHECK) {
+                showlog=1; arrange(); note(L"Semantic diagnostics   •   Esc closes Output");
+            } else if (diagLine) note(L"C diagnostic in the gutter    •    Ctrl+Shift+D to inspect");
+        } else if (r->mode==VC_DEFINITION) {
+            if (r->line && r->target) {
+                switch_view(r->target); reveal_code();
+                int at=(int)SendMessageW(app->source,EM_LINEINDEX,r->line-1,0);
+                SendMessageW(app->source,EM_SETSEL,at,at); SendMessageW(app->source,EM_SCROLLCARET,0,0);
+            }
+            note(r->line?r->message:L"No declaration found");
+        } else if (r->mode==VC_INFO) note(r->message);
+        else if (GetFocus()==app->source && caret()==r->pos && r->count) {
+            completeStart=r->start;
+            SendMessageW(completion,WM_SETREDRAW,FALSE,0);
+            SendMessageW(completion,LB_RESETCONTENT,0,0);
+            for (int i=0;i<r->count;i++) {
+                SendMessageW(completion,LB_ADDSTRING,0,(LPARAM)r->choices[i]);
+                wcscpy(signatures[i],r->detail[i]);
+            }
+            SendMessageW(completion,WM_SETREDRAW,TRUE,0);
+            semanticRows=r->count; display_choices(r->pos,r->count);
+            note(signatures[0]);
+        }
+    }
+    free_analysis(a);
+    if (pending) {
+        Analysis *next=pending; pending=NULL;
+        if (next->result.serial==revision) schedule_analysis(next); else free_analysis(next);
+    }
+    SetTimer(frame,46,45000,NULL);
+}

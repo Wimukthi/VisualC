@@ -1,0 +1,11 @@
+Contacts|1 520 304 50 45 1 1
+Data people 32 24 456 40 x - sqlite:+Contacts.db|contacts
+Label namecaption 24 88 96 32 - - Name
+TextBox person 128 88 360 32 x:people.name -
+Label citycaption 24 136 96 32 - - City
+TextBox city 128 136 360 32 x:people.city -
+CheckBox starred 128 184 160 28 -:people.starred - Favorite
+Button add 24 240 104 36 b add_click New
+Button save 144 240 104 36 b save_click Save
+Button cancel 264 240 104 36 b cancel_click Reload
+Button previous 384 240 104 36 b previous_click Previous

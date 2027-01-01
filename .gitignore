@@ -1,0 +1,8 @@
+build/
+*.db
+*.db-shm
+*.db-wal
+*.pdb
+*.obj
+installer/output/
+

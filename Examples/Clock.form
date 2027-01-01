@@ -1,0 +1,6 @@
+Session clock|1 424 256 35 35 2 1
+Label heading 32 24 360 32 x - Seconds since launch
+Label elapsed 32 64 360 36 x - 0
+Button details 32 136 168 40 - details_click Open details
+Button reset 224 136 168 40 - reset_click Reset
+Timer clock 32 208 88 28 - clock_tick 1000

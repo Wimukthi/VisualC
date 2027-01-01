@@ -1,0 +1,373 @@
+
+static PCWSTR names[PROPS]={L"Name",L"Text",L"Left",L"Top",L"Width",L"Height",L"Anchor",L"Event",L"Binding"};
+static void update_field(HWND w,PCWSTR value) {
+    wchar_t text[320]; GetWindowTextW(w,text,_countof(text));
+    if(wcscmp(text,value)) SetWindowTextW(w,value);
+}
+static void sync_props(void) {
+    Widget *a=current();
+    loading++;
+    wchar_t text[80]; swprintf_s(text,80,L"%s     •     %s",a?a->name:L"Main",a?a->kind:L"Form");
+    update_field(heading,text);
+    for (int i=0;i<PROPS;i++) {
+        wchar_t buf[256]=L"";
+        if (i==0) wcscpy(buf,a?a->name:L"Main");
+        if (i==1) wcscpy(buf,a?a->text:doc.title);
+        if (i>=2 && i<=5) {
+            int n=i==2?(a?a->x:0):i==3?(a?a->y:0):i==4?(a?a->w:doc.width):(a?a->h:doc.height);
+            swprintf_s(buf,256,L"%d",n);
+        }
+        if (i==6 && a) wcscpy(buf,a->anchor);
+        if (i==7 && a) swprintf_s(buf,256,L"%s  →",a->event[0]=='-'?tools[type_of(a->kind)].event:a->event);
+        if (i==8 && a) wcscpy(buf,a->binding);
+        update_field(prop[i],buf);
+        EnableWindow(prop[i],i==8?(a && (type_of(a->kind)==1 || type_of(a->kind)==2 || type_of(a->kind)==3 || type_of(a->kind)==7)):(a || i==1 || i==4 || i==5));
+    }
+    PCWSTR tip=a && (type_of(a->kind)==5 || type_of(a->kind)==6)?
+        L"Separate list items with |":L"Anchor: x stretch width, y height,\r\nb pin to bottom, - fixed.";
+    if (a) {
+        int k=type_of(a->kind);
+        PCWSTR prompt=k==13?L"Interval in milliseconds (10 or more)":k==9||k==10?L"BMP path, absolute or relative to the VisualC directory":
+            k==11||k==12?L"Initial scroll position, 0 to 100":k==15?L"Folder path":k==16?L"File pattern, e.g. *.txt":
+            k==17?L"Ellipse or Rectangle":k==19?L"sqlite:database.db|table or pipe-separated records":k==20?L"Paste rich text or embedded content at runtime":k==21?L"Registered x64 control ProgID or CLSID":k==1||k==2||k==3||k==7?L"Binding: data1.column_name":NULL;
+        if (prompt) tip=prompt;
+        update_field(labels[1],k==13?L"Interval":k==9||k==10?L"Picture":k==11||k==12?L"Value":k==19?L"Source":k==21?L"ProgID":L"Text");
+    } else update_field(labels[1],L"Title");
+    update_field(hint,tip);
+    loading--;
+}
+static void commit(int i) {
+    if (loading || i<0 || i==7 || i>=PROPS || !SendMessageW(prop[i],EM_GETMODIFY,0,0)) return;
+    SendMessageW(prop[i],EM_SETMODIFY,FALSE,0);
+    wchar_t s[230];
+    GetWindowTextW(prop[i],s,230);
+    Widget *a=current();
+    if (!a && i!=1 && i!=4 && i!=5) return;
+    if (i==0 && (wcslen(s)>48 || !valid_id(s) || taken(s,doc.sel))) {
+        note(L"Use a unique lowercase C identifier (up to 48 characters)."); sync_props(); return;
+    }
+    if (i==1 && !a && (!*s || wcslen(s)>60 || wcspbrk(s,L"|\"\\"))) {
+        note(L"Enter a short title without pipes, quotes or backslashes."); sync_props(); return;
+    }
+    if (i==6 && wcslen(s) && (wcslen(s)>3 || s[wcsspn(s,L"xyb-")] || (wcschr(s,'y') && wcschr(s,'b')))) {
+        note(L"Use -, x, y, xy, b or xb."); sync_props(); return;
+    }
+    if (i==1 && a && type_of(a->kind)>=11 && type_of(a->kind)<=13) {
+        int timer=type_of(a->kind)==13;
+        if (!*s || wcslen(s)>9 || s[wcsspn(s,L"0123456789")] || (timer?_wtoi(s)<10:_wtoi(s)>100)) {
+            note(timer?L"Timer interval must be at least 10 milliseconds":L"Enter a value from 0 to 100"); sync_props(); return;
+        }
+    }
+    if (i==8 && *s && (wcslen(s)>110 || !wcschr(s,'.') || s[wcsspn(s,L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.")])) {
+        note(L"Enter a binding such as data1.name"); sync_props(); return;
+    }
+    int n=0;
+    if (i>=2 && i<=5) {
+        if (!*s || wcslen(s)>4 || s[wcsspn(s,L"0123456789")]) { note(L"Enter a positive dimension"); sync_props(); return; }
+        n=_wtoi(s);
+    }
+    remember();
+    if (i==0) { wcscpy(a->name,s); note(L"Renamed. Check references in your C code."); }
+    if (i==1) wcscpy(a?a->text:doc.title,s);
+    if (i==2) a->x=clamp(n,0,doc.width-a->w);
+    if (i==3) a->y=clamp(n,0,doc.height-a->h);
+    if (i==4 || i==5) {
+        if (a) {
+            if (i==4) a->w=clamp(n,16,doc.width-a->x);
+            else a->h=clamp(n,16,doc.height-a->y);
+        } else {
+            int w=120,h=100;
+            for (int j=0;j<doc.count;j++) {
+                Widget *b=&doc.controls[j]; w=max(w,b->x+b->w); h=max(h,b->y+b->h);
+            }
+            if (i==4) doc.width=clamp(n,w,2400);
+            else doc.height=clamp(n,h,1600);
+        }
+    }
+    if (i==8) wcscpy(a->binding,s);
+    if (i==6) wcscpy(a->anchor,*s?s:L"-");
+    changed();
+}
+static void open_event(void) {
+    if(hostFile>=0) { host_open(1); return; }
+    Widget *a=current();
+    if (!a) return;
+    capture_source();
+    wchar_t fn[80],stub[180];
+    if (a->event[0]=='-') swprintf_s(fn,80,L"%s_%s",a->name,tools[type_of(a->kind)].event);
+    else wcscpy(fn,a->event);
+    if (wcslen(fn)>=64) { note(L"Shorten the control name first"); return; }
+    wchar_t *at=source[0],*body=NULL;
+    while ((at=wcsstr(at,fn))) {
+        wchar_t *p=at+wcslen(fn);
+        if (at!=source[0] && (iswalnum(at[-1]) || at[-1]=='_')) { at=p; continue; }
+        p+=wcsspn(p,L" \t\r\n");
+        if (*p=='(' && (p=wcschr(p,')'))) {
+            p++; p+=wcsspn(p,L" \t\r\n");
+            if (*p=='{') { body=p+1; break; }
+        }
+        at+=wcslen(fn);
+    }
+    if (!body) {
+        swprintf_s(stub,180,L"\r\nvoid %s(Main *form)\r\n{\r\n    (void)form;\r\n    \r\n}\r\n",fn);
+        if (wcslen(source[0])+wcslen(stub)>=CAP) { note(L"Source buffer full"); return; }
+        wcscat(source[0],stub);
+        body=source[0]+wcslen(source[0])-5;
+        dirty=1;
+    } else body+=wcsspn(body,L" \t\r\n");
+    if (a->event[0]=='-') { remember(); wcscpy(a->event,fn); changed(); }
+    title(); switch_view(1); reveal_code();
+    int offset=(int)(body-source[0]);
+    for (wchar_t *p=source[0];p<body;p++) if (*p==L'\n' && p>source[0] && p[-1]==L'\r') offset--;
+    SendMessageW(app->source,EM_SETSEL,offset,offset);
+    SendMessageW(app->source,EM_SCROLLCARET,0,0);
+    note(L"Event handler    •    ui_text(form->label1, L\"Hello\");     |     F7  Design     |     F5  Run");
+}
+static void place(HWND w,int x,int y,int width,int height,int visible) {
+    int shown=(GetWindowLongPtrW(w,GWL_STYLE)&WS_VISIBLE)!=0;
+    if (!visible) { if (shown) ShowWindow(w,SW_HIDE); return; }
+    RECT r; GetWindowRect(w,&r); MapWindowPoints(NULL,GetParent(w),(POINT *)&r,2);
+    int left=dip(x),top=dip(y),cx=max(1,dip(x+width)-left),cy=max(1,dip(y+height)-top);
+    if (!shown || r.left!=left || r.top!=top || r.right-left!=cx || r.bottom-top!=cy)
+        SetWindowPos(w,NULL,left,top,cx,cy,SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+}
+static void arrange(void) {
+    if (!scale) return;
+    RECT r; GetClientRect(frame,&r);
+    fullWidth=logical(r.right); fullHeight=logical(r.bottom);
+    int hostEditor=hostFile>0;
+    int top=(toolbar||layoutBar)?67:30,left=hostEditor||hidden[TOOLS]||floating[TOOLS]?0:196;
+    int right=0,h=fullHeight-top-35;
+    int shown[PANELS];
+    for(int i=0;i<PANELS;i++) {
+        if(hostEditor && i!=PROJECT) { shown[i]=0; ShowWindow(pane[i],SW_HIDE); continue; }
+        shown[i]=!hidden[i] && !floating[i];
+        if (i && shown[i]) right=294;
+        if (!shown[i]) ShowWindow(pane[i],hidden[i]?SW_HIDE:SW_SHOWNA);
+    }
+    int h1=shown[PROJECT]?clamp(h/4,136,196):0;
+    int h3=shown[LAYOUT]?clamp(h/4,110,224):0;
+    if (shown[PROPERTIES] && h-h1-h3<257) { h1=min(h1,136); h3=max(0,min(h3,h-h1-257)); }
+    if (!shown[PROPERTIES]) {
+        if (h1 && h3) h1=h-h3; else if(h1) h1=h; else h3=h;
+    }
+    if (left) place(pane[TOOLS],0,top,left-3,h,1);
+    int rx=fullWidth-right;
+    if (shown[PROJECT]) place(pane[PROJECT],rx,top,right,h1-3,1);
+    if (shown[PROPERTIES]) place(pane[PROPERTIES],rx,top+h1,right,h-h1-h3,1);
+    if (shown[LAYOUT]) place(pane[LAYOUT],rx,top+h-h3+3,right,h3-3,h3>30);
+    place(header,0,0,fullWidth,top,1);
+    cw=rx-left-3; ch=h-(showlog?140:0);
+    place(canvas,left,top,cw,ch,1);
+    place(app->source,left+72,top+36,cw-73,ch-37,view);
+    if (view && GetWindow(frame,GW_CHILD)!=app->source && !IsWindowVisible(completion)) SetWindowPos(app->source,HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
+    if(finding) place_find(left,top);
+    place(output,left,top+ch+3,cw,137,showlog);
+    metrics(); redraw();
+}
+static COLORREF blend(COLORREF a,COLORREF b,int p) {
+    return RGB((GetRValue(a)*p+GetRValue(b)*(100-p))/100,
+        (GetGValue(a)*p+GetGValue(b)*(100-p))/100,(GetBValue(a)*p+GetBValue(b)*(100-p))/100);
+}
+void ide_layout(UINT dpi,HFONT font,COLORREF fg,COLORREF bg,COLORREF field,COLORREF face,COLORREF accent) {
+    HFONT old=bold;
+    static DWORD previousSize;
+    if (previousSize==options.editorSize && scale==dpi && ui==font && panel==bg && ink==fg && back==field && tile==face && blue==accent) {
+        arrange(); return;
+    }
+    previousSize=options.editorSize; scale=dpi;
+    ui=font; ink=fg; panel=bg; back=field; tile=face; blue=accent;
+    for(int i=0;i<PANELS;i++) if(floating[i]) theme_window(pane[i]);
+    prepare_icons();
+    muted=blend(ink,panel,74); line=blend(ink,panel,20);
+    LOGFONTW lf; GetObjectW(ui,sizeof lf,&lf); lf.lfWeight=600;
+    bold=CreateFontIndirectW(&lf);
+    for (int j=0;j<PROPS;j++) {
+        SendMessageW(labels[j],WM_SETFONT,(WPARAM)ui,TRUE);
+        SendMessageW(prop[j],WM_SETFONT,(WPARAM)ui,TRUE);
+        if (j<7) SendMessageW(prop[j],EM_SETMARGINS,EC_LEFTMARGIN,dip(6));
+    }
+    SendMessageW(heading,WM_SETFONT,(WPARAM)bold,TRUE);
+    SendMessageW(hint,WM_SETFONT,(WPARAM)ui,TRUE);
+    SendMessageW(findBox,WM_SETFONT,(WPARAM)ui,TRUE);
+    SendMessageW(output,WM_SETFONT,(WPARAM)ui,TRUE);
+    SendMessageW(completion,WM_SETFONT,(WPARAM)ui,TRUE);
+    if (old) DeleteObject(old);
+    static HFONT editorFont;
+    HFONT next=CreateFontW(-dip(options.editorSize),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Consolas");
+    if(next) { SendMessageW(app->source,WM_SETFONT,(WPARAM)next,FALSE); DeleteObject(editorFont); editorFont=next; }
+    arrange(); highlight();
+}
+static HWND make(PCWSTR cls,PCWSTR s,DWORD flags,int id) {
+    return CreateWindowExW(0,cls,s,WS_CHILD|flags,0,0,1,1,frame,(HMENU)(INT_PTR)id,GetModuleHandleW(NULL),NULL);
+}
+void on_load(Main *m) {
+    pages=calloc(1,sizeof *pages);
+    if (!pages) ExitProcess(ERROR_OUTOFMEMORY);
+    app=m; frame=GetParent(m->source);
+    scale=GetDpiForWindow(frame);
+    WNDCLASSW cls={0};
+    cls.style=CS_DBLCLKS; cls.lpfnWndProc=surface_proc;
+    cls.hInstance=GetModuleHandleW(NULL); cls.lpszClassName=L"VisualCDesigner";
+    RegisterClassW(&cls);
+    canvas=make(cls.lpszClassName,L"Form designer",WS_CLIPSIBLINGS|WS_TABSTOP,500);
+    heading=make(L"STATIC",L"",SS_CENTERIMAGE,501);
+    hint=make(L"STATIC",L"",0,502);
+    output=make(L"EDIT",L"",ES_MULTILINE|ES_READONLY|WS_VSCROLL|WS_HSCROLL,503);
+    for (int i=0;i<PROPS;i++) {
+        labels[i]=make(L"STATIC",names[i],SS_CENTERIMAGE,510+i);
+        prop[i]=make(i==7?L"BUTTON":L"EDIT",L"",WS_TABSTOP|(i==7?BS_OWNERDRAW:WS_BORDER|ES_AUTOHSCROLL),530+i);
+        if (i!=7) SendMessageW(prop[i],EM_SETLIMITTEXT,219,0);
+    }
+    findBox=make(L"EDIT",L"",WS_BORDER|ES_AUTOHSCROLL,551);
+    SendMessageW(findBox,EM_SETLIMITTEXT,200,0);
+    oldEditor=(WNDPROC)SetWindowLongPtrW(m->source,GWLP_WNDPROC,(LONG_PTR)editor_proc);
+    oldOutput=(WNDPROC)SetWindowLongPtrW(output,GWLP_WNDPROC,(LONG_PTR)output_proc);
+    completion=make(L"LISTBOX",L"Completions",WS_BORDER|WS_VSCROLL|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT,550);
+    SendMessageW(m->source,EM_SETEVENTMASK,0,ENM_CHANGE|ENM_SCROLL);
+    SendMessageW(m->source,EM_SETTEXTMODE,TM_RICHTEXT|TM_MULTILEVELUNDO,0);
+    create_shell();
+    old_status=(WNDPROC)SetWindowLongPtrW(m->status,GWLP_WNDPROC,(LONG_PTR)status_proc);
+    SetWindowTextW(output,L"Build output   •   Press F5 to compile and run.");
+    SendMessageW(m->source,EM_SETLIMITTEXT,CAP-1,0);
+    swprintf_s(jobdir,128,L"build\\work%u",GetCurrentProcessId());
+    doc=(Design){.width=448,.height=288,.sel=3,.title=L"Click counter",.count=4,.controls={
+        {L"Label",L"heading",L"How many clicks?",L"x",L"-",48,40,352,32},
+        {L"Label",L"total",L"0",L"x",L"-",48,88,352,48},
+        {L"Button",L"reset",L"Reset",L"-",L"reset_click",72,184,144,44},
+        {L"Button",L"add",L"Add one",L"-",L"add_click",232,184,144,44}
+    }};
+    wcscpy(source[0],L"#include \"Main.ui.h\"\r\n\r\nvoid add_click(Main *form)\r\n{\r\n    ui_set_number(form->total, ++form->state.count);\r\n}\r\n\r\nvoid reset_click(Main *form)\r\n{\r\n    form->state.count = 0;\r\n    ui_set_number(form->total, 0);\r\n}\r\n");
+    wcscpy(source[1],L"typedef struct {\r\n    unsigned count;\r\n} MainState;\r\n");
+    SetWindowTextW(m->source,source[0]);
+    reset_view(); m->state.loaded=1;
+}
+
+int ide_message(UINT msg,WPARAM wp,LPARAM lp) {
+    if(msg==WM_TIMER && wp==60) { KillTimer(frame,60); if(options.updates) check_updates(0); return 1; }
+    if(msg==UPDATE_READY) { update_result((int)wp,(Update *)lp); return 1; }
+    if (msg==SEMANTIC_READY) { semantic_result((int)wp,(Analysis *)lp); return 1; }
+    if (msg==WM_TIMER && wp==47) {
+        KillTimer(frame,47);
+        if (view && !debugging() && !job && !analysisThread && !IsWindowVisible(completion)) semantic_query(VC_IDLE);
+        return 1;
+    }
+    if (msg==WM_TIMER && wp==46) { KillTimer(frame,46); unload_service(); return 1; }
+    if (msg==DBG_NOTIFY) { debug_notice((int)wp,(HRESULT)lp); return 1; }
+    if (msg==WM_TIMER && wp==44) { KillTimer(frame,44); highlight(); return 1; }
+    if (msg==WM_TIMER && wp==45) { KillTimer(frame,45); complete(0); return 1; }
+    if (msg==WM_CLOSE && debugging()) {
+        debug_action(DBG_END); note(L"Stopping debugger. Close VisualC again when stopped."); return 1;
+    }
+    if (msg==WM_CLOSE && selectedProp>=0) commit(selectedProp);
+    if (msg==WM_APP+15 || (msg==WM_TIMER && wp==42)) { poll_build(); if (!job) redraw(); return 1; }
+    if (msg==WM_TIMER && wp==43 && !running()) {
+        KillTimer(frame,43); redraw(); note(L"Application closed"); return 1;
+    }
+    if (msg==WM_COMMAND && !loading) {
+        if ((HWND)lp==completion && HIWORD(wp)==LBN_DBLCLK) { accept_completion(); return 1; }
+        if ((HWND)lp==app->source && HIWORD(wp)==EN_VSCROLL && view) {
+            damage_gutter();
+            int top=(int)SendMessageW(app->source,EM_GETFIRSTVISIBLELINE,0,0);
+            if(top<paintedFrom || top+ch/14>=paintedThrough) SetTimer(frame,44,60,NULL);
+            if(IsWindowVisible(completion)) { revision++; ShowWindow(completion,SW_HIDE); }
+        }
+        int i=LOWORD(wp)-530;
+        if (i==7 && HIWORD(wp)==BN_CLICKED) { open_event(); return 1; }
+        if (i>=0 && i<PROPS && i!=7) {
+            if (HIWORD(wp)==EN_SETFOCUS) selectedProp=i;
+            if (HIWORD(wp)==EN_KILLFOCUS) { selectedProp=-1; commit(i); }
+            return 1;
+        }
+        if ((HWND)lp==app->source && HIWORD(wp)==EN_CHANGE && view) {
+            referencePage=-1; reveal_code(); needScan=1; regionCount=0; damage_gutter();
+            revision++; if (!dirty) { dirty=1; title(); } SetTimer(frame,44,85,NULL); if(options.completion) SetTimer(frame,45,115,NULL); if(options.diagnostics) SetTimer(frame,47,900,NULL);
+        }
+    }
+    return 0;
+}
+int ide_key(MSG *m) {
+    if(finding && m->message==WM_LBUTTONDOWN && m->hwnd!=findBox) close_find();
+    if (m->message==WM_LBUTTONDOWN && m->hwnd!=completion) { revision++; ShowWindow(completion,SW_HIDE); }
+    if (m->message==WM_SYSKEYDOWN && (m->lParam & (1L<<29))) {
+        if (m->wParam==VK_RETURN) { command(PROJSET); return 1; }
+        PCWSTR keys=L"FEVPIMRDTWH"; PCWSTR p=wcschr(keys,(wchar_t)m->wParam);
+        if(p) { menu_open((int)(p-keys)); return 1; }
+    }
+    if (m->message!=WM_KEYDOWN) return 0;
+    int ctrl=GetKeyState(VK_CONTROL)<0,shift=GetKeyState(VK_SHIFT)<0;
+    int key=(int)m->wParam;
+    if (selectedProp>=0) {
+        if (key==VK_ESCAPE) { sync_props(); SetFocus(canvas); return 1; }
+        if (key==VK_RETURN || key==VK_F5 || key==VK_F7 || (ctrl && key=='S')) {
+            SetFocus(view?app->source:canvas); if (key==VK_RETURN) return 1;
+        } else return 0;
+    }
+    if(ctrl && shift && key=='V') { command(SELFPROJECT); return 1; }
+    if(ctrl && key==VK_OEM_COMMA) { command(OPTIONS); return 1; }
+    if (ctrl && key=='F' && !shift) { quick_find(); return 1; }
+    if (view && key==VK_F3) { find_next(shift); return 1; }
+    if (finding && key==VK_ESCAPE) { close_find(); return 1; }
+    if (m->hwnd==findBox) {
+        if (key==VK_RETURN) { find_next(shift); return 1; }
+        if (ctrl && key=='A') { SendMessageW(findBox,EM_SETSEL,0,-1); return 1; }
+        return 0;
+    }
+    if (key==VK_ESCAPE) { revision++; KillTimer(frame,45); }
+    if(view && m->hwnd==app->source && (key==VK_APPS || (key==VK_F10 && shift))) {
+        SendMessageW(app->source,WM_CONTEXTMENU,(WPARAM)app->source,-1); return 1;
+    }
+    if (view && shift && key==VK_F12) { command(REFS); return 1; }
+    if (view && ctrl && shift && key==VK_SPACE) { command(PARAMS); return 1; }
+    if (key==VK_F12 || (ctrl && (key=='K' || (shift && key=='D')))) { semantic_query(key==VK_F12?VC_DEFINITION:key=='K'?VC_INFO:VC_CHECK); return 1; }
+    if (view && m->hwnd==app->source && completion_key(key)) return 1;
+    if (view && ctrl && shift && (key=='M' || key=='F' || key=='U')) {
+        command(key=='M'?FOLD:key=='F'?CONTRACT:EXPAND); return 1;
+    }
+    if (ctrl && key==VK_SPACE) { command(COMPLETE); return 1; }
+    if (ctrl && key=='M') { command(ADDFORM); return 1; }
+    if (ctrl && (key==VK_PRIOR || key==VK_NEXT)) { command(key==VK_PRIOR?PREVFORM:NEXTFORM); return 1; }
+    if (key==VK_F9 || key==VK_F10 || key==VK_F11) { command(key==VK_F9?MARK:key==VK_F10?STEP:INTO); return 1; }
+    if (ctrl && key==VK_F5) { command(DEBUGRUN); return 1; }
+    if (ctrl && key=='S') { save_project(shift); return 1; }
+    if (ctrl && key=='N') { new_click(app); return 1; }
+    if (ctrl && key=='O') { open_click(app); return 1; }
+    if (key==VK_F1) { command(SHORTCUTS); return 1; }
+    if(hostFile>0 && key==VK_F4) { command(PANE0+1); return 1; }
+    if (key==VK_F4) { toggle_panel(PROPERTIES,1); SetFocus(prop[current()?0:1]); return 1; }
+    if (ctrl && (key=='R' || key=='T')) { toggle_panel(key=='T'?TOOLS:PROJECT,1); return 1; }
+    if (ctrl && key=='L') { command(OUTPUT); return 1; }
+    if (ctrl && (key==VK_OEM_PLUS || key==VK_OEM_MINUS)) { command(key==VK_OEM_PLUS?ZOOMIN:ZOOMOUT); return 1; }
+    if (!view && ctrl && (key=='X'||key=='C'||key=='V')) { command(key=='X'?CUT:key=='C'?COPY:PASTE); return 1; }
+    if (key==VK_F5) { command(shift?STOP:RUN); return 1; }
+    if (key==VK_F7) { switch_view(shift||view?0:1); return 1; }
+    if (key==VK_ESCAPE) { showlog=0; tool=-1; ReleaseCapture(); arrange(); return 1; }
+    if (view) {
+        if (ctrl && key=='A') { SendMessageW(app->source,EM_SETSEL,0,-1); return 1; }
+        if (key==VK_TAB && m->hwnd==app->source) { SendMessageW(app->source,EM_REPLACESEL,TRUE,(LPARAM)(&L"        "[8-options.spaces])); return 1; }
+        return 0;
+    }
+    if (ctrl && key=='Z') { undo_click(app); return 1; }
+    if (ctrl && key=='Y') { redo_click(app); return 1; }
+    Widget *a=current();
+    if (!a) return 0;
+    if (ctrl && key=='D') { add(type_of(a->kind),a->x+16,a->y+16,a); return 1; }
+    if (key==VK_DELETE) { erase(); return 1; }
+    if (key==VK_RETURN && m->hwnd==canvas) { open_event(); return 1; }
+    if (key>=VK_LEFT && key<=VK_DOWN && m->hwnd==canvas) {
+        int dx=((key==VK_RIGHT)-(key==VK_LEFT))*(ctrl?8:1);
+        int dy=((key==VK_DOWN)-(key==VK_UP))*(ctrl?8:1);
+        remember();
+        if (shift) {
+            a->w=clamp(a->w+dx,16,doc.width-a->x);
+            a->h=clamp(a->h+dy,16,doc.height-a->y);
+        } else {
+            a->x=clamp(a->x+dx,0,doc.width-a->w);
+            a->y=clamp(a->y+dy,0,doc.height-a->h);
+        }
+        changed(); return 1;
+    }
+    return 0;
+}
+#include "test.inc"
+

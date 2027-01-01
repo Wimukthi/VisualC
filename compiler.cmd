@@ -1,0 +1,35 @@
+@echo off
+setlocal
+set "LLVMROOT=%CD%\build\compiler"
+if exist build\compiler.path set /p LLVMROOT=<build\compiler.path
+if not exist "%LLVMROOT%\bin\clang.exe" exit /b 1
+set "PATH=%LLVMROOT%\bin;%SystemRoot%\System32;%SystemRoot%"
+set "INCLUDE="
+set "LIB="
+set "BASE=-std=c17 -fms-extensions -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000008 -D__USE_MINGW_ANSI_STDIO=0 -D_CRT_STDIO_LEGACY_WIDE_SPECIFIERS -Wno-macro-redefined -Wno-ignored-pragmas -I."
+set "WIN=-municode -mwindows -ldwmapi -lcomctl32 -lshell32 -luxtheme -lole32 -loleaut32 -lcomdlg32 -ladvapi32 -lgdi32 -luuid"
+if "%1"=="bootstrap" (
+    clang %BASE% -O2 bootstrap.c build.c -o build\bootstrap.exe
+    exit /b
+)
+if "%2"=="workspace" goto workspace
+>build\includes.txt echo LLVM;%LLVMROOT%\resource18;%LLVMROOT%\include
+if "%1"=="includePaths" exit /b 0
+llvm-rc /I "%LLVMROOT%\include" /fo "build\%1\manifest.res" assets\manifest.rc || exit /b 1
+set "IDEARGS="
+set "EXTRAS="
+if "%4"=="/DTEST_COUNTER" set "EXTRAS=-DTEST_COUNTER"
+if "%2"=="ide" (
+    llvm-rc /I "%LLVMROOT%\include" /fo "build\%1\VisualC.res" assets\VisualC.rc || exit /b 1
+    llvm-dlltool -m i386:x86-64 -d native\clang.def -l build\%1\clang.a || exit /b 1
+    clang %BASE% -shared -O2 -Inative native\service.c build\%1\clang.a -o build\%1\semantic.dll || exit /b 1
+    set "IDEARGS=-DIDE build.c build\%1\VisualC.res -lmsimg32 -lwinhttp -lbcrypt"
+)
+clang %BASE% -O2 -Ibuild\%1 -I%2 %EXTRAS% runtime.c %2\Main.c build\%1\manifest.res %IDEARGS% %WIN% -o build\%1\%3.exe
+exit /b %errorlevel%
+:workspace
+llvm-rc /fo "build\%1\manifest.res" assets\manifest.rc || exit /b 1
+llvm-rc /fo "build\%1\app.res" "build\%1\app.rc" || exit /b 1
+llvm-dlltool -m i386:x86-64 -d native\sqlite.def -l build\%1\sqlite.a || exit /b 1
+clang %BASE% -Ibuild/%1 @build\%1\units.rsp build\%1\sqlite.a build\%1\manifest.res build\%1\app.res %WIN% -o build\%1\%3.exe
+exit /b %errorlevel%

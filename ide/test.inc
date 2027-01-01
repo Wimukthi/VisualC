@@ -1,0 +1,400 @@
+/* Exercise native input, generation and the separately compiled application's window. */
+static void mouse(UINT msg,int x,int y) {
+    SendMessageW(canvas,msg,0,MAKELPARAM(dip(x),dip(y)));
+}
+static HWND testWindow;
+static BOOL CALLBACK find_app(HWND w,LPARAM id) {
+    DWORD pid;
+    GetWindowThreadProcessId(w,&pid);
+    if (pid==(DWORD)id && GetDlgItem(w,100)) { testWindow=w; return FALSE; }
+    return TRUE;
+}
+int designer_test(void) {
+    new_click(app);
+    if (!canvas || !prop[0] || doc.count) return 20;
+    for (int i=0;i<PANELS;i++) {
+        dock_panel(i,1);
+        if (GetWindowLongPtrW(pane[i],GWL_STYLE)&WS_CHILD) return 40+i;
+        dock_panel(i,0);
+        if (GetParent(pane[i])!=frame) return 44+i;
+        command(PANE0+i);
+        if (!hidden[i]) return 48+i;
+    }
+    command(RESET);
+    for (int j=0;j<(int)_countof(bar);j++) if (bar[j] && (!lookup(bar[j]))) return 52;
+    SendMessageW(pane[PROJECT],WM_LBUTTONDOWN,0,MAKELPARAM(dip(55),dip(90)));
+    if (view!=1) return 53;
+    command(DESIGN);
+    SendMessageW(pane[LAYOUT],WM_LBUTTONDOWN,0,MAKELPARAM(dip(142),dip(60)));
+    SendMessageW(pane[LAYOUT],WM_LBUTTONUP,0,MAKELPARAM(dip(142),dip(60)));
+    if (!doc.startX || !doc.startY) return 54;
+    POINT drop={dip(ox+z(40)),dip(oy+z(40))};
+    MapWindowPoints(canvas,pane[TOOLS],&drop,1);
+    SendMessageW(pane[TOOLS],WM_LBUTTONDOWN,0,MAKELPARAM(dip(50),dip(70)));
+    SendMessageW(pane[TOOLS],WM_LBUTTONUP,0,MAKELPARAM(drop.x,drop.y));
+    if (doc.count!=1 || current()->x!=40) return 21;
+    mouse(WM_LBUTTONDOWN,ox+48,oy+48);
+    mouse(WM_MOUSEMOVE,ox+64,oy+64);
+    mouse(WM_LBUTTONUP,ox+64,oy+64);
+    if (current()->x!=56) return 22;
+    mouse(WM_LBUTTONDOWN,ox+171,oy+95);
+    mouse(WM_MOUSEMOVE,ox+187,oy+107);
+    mouse(WM_LBUTTONUP,ox+187,oy+107);
+    if (current()->w!=128) return 23;
+    undo_click(app); if (current()->w!=112) return 24;
+    redo_click(app); if (current()->w!=128) return 25;
+    SetWindowTextW(prop[0],L"greet"); SendMessageW(prop[0],EM_SETMODIFY,TRUE,0); commit(0);
+    if (wcscmp(current()->name,L"greet")) return 26;
+    add(1,16,120,NULL);
+    for (int k=2;k<NT;k++) add(k,240,16+k*32,NULL);
+    mouse(WM_LBUTTONDBLCLK,ox+64,oy+64);
+    if (!view || !wcsstr(source[0],L"void greet_click")) return 27;
+    SendMessageW(app->source,EM_REPLACESEL,TRUE,(LPARAM)L"ui_text(form->label1, L\"Worked\");");
+    switch_view(0);
+    size_t length=wcslen(source[0]);
+    open_event();
+    if (wcslen(source[0])!=length) return 28;
+    switch_view(0);
+    CreateDirectoryW(jobdir,NULL);
+    GetFullPathNameW(jobdir,MAX_PATH,path,NULL); wcscat(path,L"\\Roundtrip.form");
+    wcscpy(doc.title,L"Designer test");
+    if (!save_project(0)) return 29;
+    static wchar_t text[CAP]; static Design reload;
+    if (!read_file(path,text) || !parse(text,&reload) || reload.startX!=doc.startX || reload.startY!=doc.startY || reload.count!=NT ||
+        wcscmp(reload.controls[0].event,L"greet_click") || wcscmp(reload.title,doc.title)) return 30;
+    settings.optimize=1; settings.strict=0;
+    ULONGLONG start=GetTickCount64();
+    start_build(0);
+    if (!job || WaitForSingleObject(job,30000)!=WAIT_OBJECT_0) return 31;
+    poll_build();
+    if (!child) return 32;
+    wchar_t rspPath[180];
+    swprintf_s(rspPath,180,L"%s\\units.rsp",jobdir);
+    if(!read_file(rspPath,text) || (!wcsstr(text,L"/O1") && !wcsstr(text,L"-Os")) || wcsstr(text,L"/WX") || wcsstr(text,L"-Werror")) return 213;
+    wchar_t benchmark[128],logPath[180];
+    swprintf_s(benchmark,128,L"Size-optimized build and launch: %llu ms",GetTickCount64()-start);
+    swprintf_s(logPath,180,L"%s\\timing.txt",jobdir); write_file(logPath,benchmark);
+    WaitForInputIdle(child,5000);
+    EnumWindows(find_app,GetProcessId(child));
+    if (!testWindow) return 33;
+    SendMessageW(GetDlgItem(testWindow,100),BM_CLICK,0,0);
+    SendMessageW(GetDlgItem(testWindow,101),WM_GETTEXT,128,(LPARAM)text);
+    PostMessageW(testWindow,WM_CLOSE,0,0);
+    if (wcscmp(text,L"Worked")) return 34;
+    if (WaitForSingleObject(child,5000)!=WAIT_OBJECT_0) return 35;
+    start=GetTickCount64(); start_build(0);
+    if (!job || WaitForSingleObject(job,30000)!=WAIT_OBJECT_0) return 36;
+    poll_build();
+    if (!identical || !child) return 37;
+    swprintf_s(benchmark+wcslen(benchmark),64,L"\r\nRepeat launch: %llu ms",GetTickCount64()-start);
+    write_file(logPath,benchmark);
+    WaitForInputIdle(child,5000);
+    EnumWindows(stop_window,GetProcessId(child));
+    return 0;
+}
+static int wait_debug(int timeout) {
+    ULONGLONG end=GetTickCount64()+timeout;
+    while (GetTickCount64()<end) {
+        MSG m;
+        if (PeekMessageW(&m,frame,DBG_NOTIFY,DBG_NOTIFY,PM_REMOVE)) {
+            DispatchMessageW(&m);
+            return (int)m.wParam;
+        }
+        Sleep(15);
+    }
+    return -1;
+}
+int advanced_test(void) {
+    new_click(app);
+    add(13,32,32,NULL);
+    wcscpy(current()->text,L"300"); wcscpy(current()->event,L"tick");
+    wcscpy(source[0],L"#include \"Main.ui.h\"\r\nvoid tick(Main *form) {\r\n    unsigned value = form->state.count;\r\n    form->state.count = value + 1;\r\n    if (value == 0) ui_show(2);\r\n}\r\n");
+    add_form();
+    add(0,40,40,NULL); wcscpy(current()->event,L"tick");
+    wcscpy(source[0],L"#include \"Main.ui.h\"\r\nvoid tick(Main *form) { (void)form; ui_close(2); }\r\n");
+    goto_page(0,1);
+    CreateDirectoryW(jobdir,NULL);
+    wchar_t base[MAX_PATH]; GetFullPathNameW(jobdir,MAX_PATH,base,NULL);
+    wcscat(base,L"\\Example.form"); wcscpy(path,base);
+    settings=(Settings){1,1,L"TwoForms",2,1,1,2,3,4};
+    if (!save_project(0)) return 60;
+    new_click(app); load_project(base);
+    if (settings.optimize!=1 || settings.theme!=2 || settings.warn!=1 || !settings.symbols || settings.major!=2 || settings.minor!=3 || settings.patch!=4 || wcscmp(settings.name,L"TwoForms") || forms!=2 || wcscmp(pages[1].layout.controls[0].event,L"tick")) return 61;
+    switch_view(1);
+    int at=(int)SendMessageW(app->source,EM_LINEINDEX,3,0);
+    SendMessageW(app->source,EM_SETSEL,at+10,at+10);
+    complete(1);
+    if (SendMessageW(completion,LB_FINDSTRINGEXACT,(WPARAM)-1,(LPARAM)L"timer1")==LB_ERR) return 70;
+    ShowWindow(completion,SW_HIDE);
+    SendMessageW(app->source,EM_SETSEL,at+16,at+16);
+    complete(1);
+    if (SendMessageW(completion,LB_FINDSTRINGEXACT,(WPARAM)-1,(LPARAM)L"count")==LB_ERR) return 71;
+    ShowWindow(completion,SW_HIDE);
+    int line2=(int)SendMessageW(app->source,EM_LINEINDEX,1,0);
+    SendMessageW(app->source,EM_SETSEL,line2,line2+4);
+    CHARFORMAT2W color={0}; color.cbSize=sizeof color;
+    SendMessageW(app->source,EM_GETCHARFORMAT,SCF_SELECTION,(LPARAM)&color);
+    if (color.crTextColor==ink) return 72;
+    SendMessageW(app->source,EM_SETSEL,at,at);
+    toggle_breakpoint();
+    if (!nbreak || breaks[0].line!=4) return 62;
+    debug_action(DBG_RESUME);
+    if (!job || WaitForSingleObject(job,60000)!=WAIT_OBJECT_0) return 63;
+    poll_build();
+    if (!debugging()) return 64;
+    int step=wait_debug(20000);
+    wchar_t trace[4200]; GetWindowTextW(output,trace,4200);
+    wchar_t dest[220]; swprintf_s(dest,220,L"%s\\debug.txt",jobdir); write_file(dest,trace);
+    int result=0;
+    if (step!=1 || session.line!=4 || session.page!=0) result=65;
+    if (!result && !wcsstr(trace,L"value = 0")) result=69;
+    if (!result) {
+        debug_action(DBG_STEP);
+        if (wait_debug(5000)!=1 || session.line!=5) result=66;
+    }
+    if (!result) {
+        debug_action(DBG_RESUME);
+        if (wait_debug(5000)!=1 || session.line!=4) result=67;
+        if (!FindWindowW(L"VisualCForm2",L"Form2")) result=68;
+    }
+    if (debugging()) { debug_action(DBG_END); wait_debug(5000); }
+    if (result) return result;
+    GetFullPathNameW(L"Examples\\Clock.form",MAX_PATH,base,NULL);
+    load_project(base);
+    if (forms!=2 || wcscmp(doc.title,L"Session clock")) return 73;
+    start_build(0);
+    if (!job || WaitForSingleObject(job,60000)!=WAIT_OBJECT_0) return 74;
+    poll_build();
+    if (!child) return 75;
+    WaitForInputIdle(child,5000);
+    testWindow=NULL; EnumWindows(find_app,GetProcessId(child));
+    if (!testWindow) return 76;
+    SendMessageW(GetDlgItem(testWindow,102),BM_CLICK,0,0);
+    HWND second=FindWindowW(L"VisualCForm2",L"Details");
+    if (second) {
+        HWND scroll=GetDlgItem(second,101);
+        SendMessageW(second,WM_HSCROLL,SB_LINEDOWN,(LPARAM)scroll);
+        SendMessageW(GetDlgItem(second,102),WM_GETTEXT,100,(LPARAM)trace);
+    }
+    PostMessageW(testWindow,WM_CLOSE,0,0);
+    if (!second || wcscmp(trace,L"51")) return 77;
+    return 0;
+}
+int semantic_test(void) {
+    new_click(app);
+    wcscpy(source[0],L"#include \"Main.ui.h\"\r\ntypedef struct { int rpm; double limit; } Motor;\r\nvoid test(Motor *m) { m->r; }\r\n");
+    switch_view(1); editor_text();
+    int pos=(int)(wcsstr(codeText,L"->r")-codeText)+3;
+    Analysis *a=analysis_input(VC_COMPLETE,pos,pos-1);
+    if (!a || !run_analysis(a)) return 81;
+    int match=0;
+    for(int i=0;i<a->result.count;i++) if (!wcscmp(a->result.choices[i],L"rpm")) match=1;
+    free_analysis(a);
+    if (!match) return 82;
+    a=analysis_input(VC_CHECK,pos,pos);
+    if (!run_analysis(a)) return 83;
+    wchar_t file[220]; swprintf_s(file,220,L"%s\\diagnostics.txt",jobdir);
+    write_file(file,a->result.message);
+    if (!wcsstr(a->result.message,L"no member")) return 84;
+    free_analysis(a);
+    pos=(int)(wcsstr(codeText,L"Motor *")-codeText)+1;
+    a=analysis_input(VC_DEFINITION,pos,pos);
+    if (!run_analysis(a) || a->result.line!=2) { write_file(file,a->result.message); return 85; }
+    free_analysis(a);
+    wcscpy(codeText,L"#include \"Main.ui.h\"\r#include <stdio.h>\r#include <windows.h>\rvoid call(Main *f){printf(\"%u\",f->state.count);}\r");
+    a=analysis_input(VC_CHECK,0,0);
+    if (!run_analysis(a) || !wcsstr(a->result.message,L"No semantic")) {
+        write_file(file,a->result.message); return 92;
+    }
+    free_analysis(a);
+    wcscpy(codeText,L"int mul(int left,int right){return left*right;}\rint f(void){return mul(4,2);}\r");
+    pos=(int)(wcsstr(codeText,L"mul(4,")-codeText)+6;
+    a=analysis_input(VC_PARAMS,pos,pos);
+    if(!a || !run_analysis(a) || !wcsstr(a->result.message,L"[ int right ]")) {
+        if(a) write_file(file,a->result.message);
+        return 105;
+    }
+    free_analysis(a);
+    a=analysis_input(VC_REFS,pos-5,pos-5);
+    if(!a || !run_analysis(a) || a->result.count<2 || !wcsstr(a->result.message,L"Form.c(2,")) {
+        if(a) write_file(file,a->result.message);
+        return 106;
+    }
+    free_analysis(a); unload_service(); return 0;
+}
+static int launch_fixture(void) {
+    start_build(0);
+    if (!job || WaitForSingleObject(job,60000)!=WAIT_OBJECT_0) return 0;
+    poll_build();
+    if (!child) return 0;
+    WaitForInputIdle(child,10000); testWindow=NULL;
+    EnumWindows(find_app,GetProcessId(child)); return testWindow!=NULL;
+}
+static int fixture_text(int id,PCWSTR expected) {
+    wchar_t result[256]={0};
+    SendMessageW(GetDlgItem(testWindow,id),WM_GETTEXT,256,(LPARAM)result);
+    return !wcscmp(result,expected);
+}
+static void end_fixture(void) {
+    PostMessageW(testWindow,WM_CLOSE,0,0); WaitForSingleObject(child,5000);
+}
+int integration_test(void) {
+    wchar_t base[MAX_PATH]; GetFullPathNameW(L"Examples\\Contacts.form",MAX_PATH,base,NULL);
+    load_project(base);
+    if (wcscmp(doc.title,L"Contacts") || wcscmp(doc.controls[2].binding,L"people.name")) return 86;
+    swprintf_s(doc.controls[0].text,220,L"sqlite:+%s\\db%llu.db|contacts",jobdir,GetTickCount64());
+    wcscpy(source[0],L"#include \"Main.ui.h\"\r\n"
+        L"void add_click(Main *f){ui_db_new(f->people);}\r\n"
+        L"void save_click(Main *f){ui_db_save(f->people);}\r\n"
+        L"void cancel_click(Main *f){ui_db_move(f->people,0);}\r\n"
+        L"void previous_click(Main *f){ui_db_delete(f->people);}\r\n");
+    if (!launch_fixture()) return 87;
+    SendMessageW(GetDlgItem(testWindow,102),WM_SETTEXT,0,(LPARAM)L"O'Brien");
+    SendMessageW(GetDlgItem(testWindow,107),BM_CLICK,0,0);
+    end_fixture();
+    if (!launch_fixture()) return 88;
+    int ok=fixture_text(102,L"O'Brien");
+    SendMessageW(GetDlgItem(testWindow,102),WM_SETTEXT,0,(LPARAM)L"Updated");
+    SendMessageW(GetDlgItem(testWindow,107),BM_CLICK,0,0);
+    SendMessageW(GetDlgItem(testWindow,108),BM_CLICK,0,0);
+    ok=ok && fixture_text(102,L"Updated");
+    SendMessageW(GetDlgItem(testWindow,109),BM_CLICK,0,0);
+    ok=ok && fixture_text(100,L"No records"); end_fixture();
+    if (!ok) return 89;
+    new_click(app); add(21,32,32,NULL); wcscpy(current()->text,L"Shell.Explorer.2");
+    add(0,24,192,NULL); wcscpy(current()->event,L"check_click");
+    add(1,180,192,NULL);
+    wcscpy(source[0],L"#include \"Main.ui.h\"\r\nvoid check_click(Main *f) {\r\n"
+        L"  wchar_t val[100];\r\n"
+        L"  if(ui_ax_dispatch(f->activex1) && ui_ax_set(f->activex1,L\"Silent\",L\"True\") && "
+        L"ui_ax_get(f->activex1,L\"Silent\",val,100)) ui_text(f->label1,L\"OK\");\r\n}\r\n");
+    if (!launch_fixture()) return 90;
+    SendMessageW(GetDlgItem(testWindow,101),BM_CLICK,0,0);
+    ok=fixture_text(102,L"OK");
+    wchar_t stat[220]={0},report[180]; SendMessageW(GetDlgItem(testWindow,100),WM_GETTEXT,220,(LPARAM)stat);
+    swprintf_s(report,180,L"%s\\ax.txt",jobdir); write_file(report,stat);
+    end_fixture(); return ok?0:91;
+}
+static int folding_test(void) {
+    wcscpy(source[0],L"void foo(void) {\r\n  if(1){\r\n    puts(\"}\"); /* { */\r\n  }\r\n}\r\nvoid end(void) {}\r\n");
+    switch_view(1);
+    if(regionCount!=2) return 101;
+    int end=(int)(wcsstr(codeText,L"void end")-codeText);
+    POINT p={0},q={0};
+    SendMessageW(app->source,EM_POSFROMCHAR,(WPARAM)&p,end);
+    command(CONTRACT);
+    SendMessageW(app->source,EM_POSFROMCHAR,(WPARAM)&q,end);
+    if (!folded || q.y>=p.y) return 102;
+    wchar_t copy[256]; wcscpy(copy,source[0]); capture_source();
+    if(wcscmp(source[0],copy)) return 103;
+    int ln=(int)SendMessageW(app->source,EM_EXLINEFROMCHAR,0,end);
+    if(source_row(end,ln)!=5) return 110;
+    SendMessageW(app->source,EM_SETSEL,end,end);
+    toggle_breakpoint();
+    if(nbreak!=1 || breaks[0].line!=6) return 111;
+    toggle_breakpoint();
+    command(EXPAND);
+    SendMessageW(app->source,EM_POSFROMCHAR,(WPARAM)&q,end);
+    if(q.y!=p.y || dirty || lineMap) return 104;
+    outline_action(0,regions[1].open);
+    if(!regions[1].closed || regions[0].closed) return 112;
+    SendMessageW(app->source,EM_SETSEL,0,0);
+    SendMessageW(app->source,EM_REPLACESEL,TRUE,(LPARAM)L" ");
+    if(folded || lineMap || !dirty) return 113;
+    SendMessageW(app->source,EM_UNDO,0,0);
+    capture_source();
+    if(wcscmp(source[0],copy)) return 114;
+    quick_find();
+    SetWindowTextW(findBox,L"void");
+    SendMessageW(app->source,EM_SETSEL,0,0);
+    find_next(0); if(caret()!=4) return 115;
+    find_next(0); if(caret()!=13) return 116;
+    find_next(1); if(caret()!=4) return 117;
+    find_next(1); if(caret()<=end) return 118;
+    close_find();
+    return 0;
+}
+static int icon_test(void) {
+    if(!sprites || !atlas || !iconSize) return 107;
+    DIBSECTION dib;
+    if(!GetObjectW(sprites,sizeof dib,&dib)) return 108;
+    GdiFlush();
+    DWORD *bits=dib.dsBm.bmBits;
+    for(int id=1;id<ICONS;id++) {
+        int check=id>=INSERT0 && id<=FLOAT_ICON;
+        for(int j=0;j<(int)_countof(bar);j++) if(bar[j]==id) check=1;
+        if(!check) continue;
+        for(int row=0;row<=1;row++) {
+            int painted=0;
+            for(int y=0;y<iconSize;y++) for(int x=0;x<iconSize;x++)
+                if(bits[((row*iconSize+y)*ICONS+id)*iconSize+x]>>24) painted++;
+            if(painted<10) return 120+id;
+        }
+    }
+    if(_wgetenv(L"VISUALC_ICON_PREVIEW")) {
+        FILE *file=_wfopen(L"build\\icons.bgra",L"wb");
+        if(file) {
+            fwrite(&iconSize,sizeof iconSize,1,file);
+            fwrite(bits,4,ICONS*iconSize*iconSize,file);
+            fclose(file);
+        }
+    }
+    return 0;
+}
+int paint_test(void) {
+    Update test={0};
+    if(parse_update(&test,"999.2.1 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")!=1 ||
+       parse_update(&test,"0.0.0 bad")!=-1 || parse_update(&test,"0.0.0 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")) return 214;
+    int result=icon_test();
+    if(result) return result;
+    ShowWindow(frame,SW_SHOWNOACTIVATE);
+    RedrawWindow(frame,NULL,NULL,RDW_ALLCHILDREN|RDW_INVALIDATE|RDW_UPDATENOW);
+    HWND toolsWindow=pane[TOOLS];
+    RECT rc;
+    for (int j=0;j<120;j++) {
+        SendMessageW(toolsWindow,WM_MOUSEMOVE,0,MAKELPARAM(dip(40),dip(68+(j%6)*29)));
+        if (GetUpdateRect(canvas,NULL,FALSE) || GetUpdateRect(header,NULL,FALSE)) return 93;
+        if (GetUpdateRect(toolsWindow,&rc,FALSE) && rc.bottom-rc.top>dip(180)) return 94;
+        UpdateWindow(toolsWindow);
+        SendMessageW(header,WM_MOUSEMOVE,0,MAKELPARAM(dip(24+(j%3)*34),dip(42)));
+        if (GetUpdateRect(toolsWindow,NULL,FALSE) || GetUpdateRect(canvas,NULL,FALSE)) return 95;
+        if (GetUpdateRect(header,&rc,FALSE) && rc.right-rc.left>dip(110)) return 96;
+        UpdateWindow(header);
+    }
+    HBITMAP prior=sprites; HFONT priorFont=bold;
+    for(int i=0;i<20;i++) {
+        SetWindowPos(frame,NULL,0,0,dip(1010+i*3),dip(670+i),SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+        if (prior!=sprites || priorFont!=bold) return 119;
+    }
+    if(!valid_export(L"Hello_1") || valid_export(L"../bad") || valid_export(L"aux")) return 211;
+    HWND dlg=CreateDialogW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(102),frame,settings_dialog);
+    if(!dlg || SendDlgItemMessageW(dlg,202,CB_GETCOUNT,0,0)!=forms ||
+       SendDlgItemMessageW(dlg,203,CB_GETCOUNT,0,0)!=3 || SendDlgItemMessageW(dlg,204,CB_GETCURSEL,0,0)!=1) return 212;
+    DestroyWindow(dlg);
+    return folding_test();
+}
+#include "visual_test.inc"
+int self_test(void) {
+    open_self();
+    if(hostFile!=1 || !view || !wcsstr(source[0],L"static void host_open")) return 220;
+    host_open(0);
+    if(hostFile || view || !valid_host_form(&doc)) return 221;
+    for(int i=1;i<HOST_COUNT;i++) {
+        host_open(i);
+        if(hostFile!=i || !view || !*source[0]) return 222;
+    }
+    host_open(1);
+    preview(frame,L"build\\self.bgra");
+    host_build(0);
+    if(!job || WaitForSingleObject(job,120000)!=WAIT_OBJECT_0) return 223;
+    DWORD result=1; GetExitCodeThread(job,&result); poll_build();
+    if(result) return 224;
+    wchar_t exe[180],args[220];
+    swprintf_s(exe,180,L"%s\\VisualC.exe",hostDir);
+    swprintf_s(args,220,L"\"%s\" --check-ui",exe);
+    STARTUPINFOW si={sizeof si}; PROCESS_INFORMATION pi;
+    if(!CreateProcessW(exe,args,NULL,NULL,FALSE,0,NULL,NULL,&si,&pi)) return 225;
+    WaitForSingleObject(pi.hProcess,30000); GetExitCodeProcess(pi.hProcess,&result);
+    CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+    return result?226:0;
+}

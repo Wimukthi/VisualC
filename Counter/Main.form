@@ -1,0 +1,4 @@
+Counter 1 300 156
+Label total 24 24 252 32 x - 0
+Button add 24 76 120 40 - add_click Add one
+Button reset 156 76 120 40 - reset_click Reset
