@@ -1,12 +1,13 @@
-Context menu|1 340 340 0 0 1 1 @context 0
+Context menu|1 340 372 0 0 1 1 @context 0
 Button item1 8 8 324 29 x:event - View Default Event
-Label item2 8 40 324 16 x -
+Label item2 8 40 324 16 x - 
 Button item3 8 58 324 29 x:cut - Cut
 Button item4 8 90 324 29 x:copy - Copy
 Button item5 8 122 324 29 x:paste - Paste
 Button item6 8 154 324 29 x:dup - Duplicate
 Button item7 8 186 324 29 x:remove - Delete
-Label item8 8 218 324 16 x -
+Label item8 8 218 324 16 x - 
 Button item9 8 236 324 29 x:front - Bring to Front
 Button item10 8 268 324 29 x:back - Send to Back
 Button item11 8 300 324 29 x:properties - Properties
+Button extra1 8 332 324 29 x:moreprops - More Properties…

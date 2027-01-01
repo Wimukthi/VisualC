@@ -21,7 +21,10 @@ static void metrics(void) {
     ox=(available-z(doc.width))/2;
     oy=82+max(0,(ch-116-z(doc.height))/5);
 }
+static const Slot fileTab={357,0,118,34,L"Files  ▾"};
 static const Slot *tabSlot[]={&uiEditor_design,&uiEditor_code,&uiEditor_statefile};
+static int bandX,bandY,collapse; /* Selection box corner. Pending single selection. */
+static void files_menu(void);
 static void render(HDC dc) {
     metrics();
     SetBkMode(dc,TRANSPARENT);
@@ -43,10 +46,16 @@ static void render(HDC dc) {
         if(selected) box(dc,t->x,t->y,t->w,2,blue);
         label(dc,t->x,t->y+1,t->w,t->h-1,tabs[i],selected?blue:ink,selected?3:1);
     }
+    if(hostFile<0 && cw>fileTab.x+fileTab.w) {
+        const Slot *t=&fileTab;
+        box(dc,t->x,t->y,t->w,t->h,view==3?back:tile);
+        if(view==3) box(dc,t->x,t->y,t->w,2,blue);
+        label(dc,t->x,t->y+1,t->w,t->h-1,view==3 && extraActive>=0?extras[extraActive].name:t->text,view==3?blue:ink,view==3?3:1);
+    }
     if (view) { paint_gutter(dc); return; }
     wchar_t buf[128];
     swprintf_s(buf,128,L"Grid %d    ·    %d%%",grid,zoom);
-    if (cw>512) label(dc,cw-150,0,145,38,buf,muted,1);
+    if (cw>(hostFile<0?630:512)) label(dc,cw-150,0,145,38,buf,muted,1);
     int fw=z(doc.width),fh=z(doc.height);
     box(dc,ox+4,oy-30,fw,fh+36,line);
     box(dc,ox,oy-34,fw,34,tile);
@@ -122,12 +131,22 @@ static void render(HDC dc) {
         }
     }
     Widget *a=current();
+    int several=picks();
+    for(int i=0;several>1 && i<doc.count;i++) if(picked(i) && i!=doc.sel) {
+        const Widget *b=doc.controls+i;
+        outline(dc,ox+z(b->x)-3,oy+z(b->y)-3,z(b->w)+6,z(b->h)+6,blue);
+    }
     if (a) {
         int x=ox+z(a->x),y=oy+z(a->y),w=z(a->w),h=z(a->h);
         outline(dc,x-3,y-3,w+6,h+6,blue);
         for (int j=0;j<4;j++) box(dc,x+(j&1?w+3:-3)-3,y+(j&2?h+3:-3)-3,7,7,blue);
         swprintf_s(buf,128,L"%s    ·    %d, %d    ·    %d × %d",a->name,a->x,a->y,a->w,a->h);
+        if(several>1) swprintf_s(buf,128,L"%d controls    ·    %s leads    ·    Format menu aligns to it",several,a->name);
     } else swprintf_s(buf,128,L"Main    ·    %d × %d    ·    %d controls",doc.width,doc.height,doc.count);
+    if(drag==7) {
+        int x=ox+z(min(sx,bandX)),y=oy+z(min(sy,bandY));
+        outline(dc,x,y,max(1,z(abs(bandX-sx))),max(1,z(abs(bandY-sy))),blue);
+    }
     label(dc,0,ch-32,cw,32,buf,muted,1);
     if (tool>=0 && mx>=ox && my>=oy) outline(dc,mx,my,z(tools[tool].w),z(tools[tool].h),blue);
 }
@@ -163,8 +182,16 @@ static void move_item(int x,int y) {
     Widget *a=current(),*b=&before.controls[before.sel];
     Widget previous=*a;
     if (drag==1) {
-        a->x=clamp(snap(b->x+x-sx),0,doc.width-b->w);
-        a->y=clamp(snap(b->y+y-sy),0,doc.height-b->h);
+        /* Limit the shared distance, so the group keeps its shape at an edge. */
+        int dx=snap(b->x+x-sx)-b->x,dy=snap(b->y+y-sy)-b->y,group=0;
+        for(int i=0;i<doc.count;i++) if(picked(i)) {
+            const Widget *o=before.controls+i;
+            dx=clamp(dx,-o->x,doc.width-o->w-o->x); dy=clamp(dy,-o->y,doc.height-o->h-o->y); group++;
+        }
+        for(int i=0;i<doc.count;i++) if(picked(i)) {
+            doc.controls[i].x=before.controls[i].x+dx; doc.controls[i].y=before.controls[i].y+dy;
+        }
+        if(group>1) { if(previous.x!=a->x || previous.y!=a->y) InvalidateRect(canvas,NULL,FALSE); return; }
     } else {
         int right=b->x+b->w,bottom=b->y+b->h;
         if ((drag-2)&1) right=clamp(snap(right+x-sx),b->x+16,doc.width);
@@ -216,11 +243,12 @@ static LRESULT CALLBACK surface_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     }
     case WM_RBUTTONUP: {
         POINT p={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
-        ClientToScreen(w,&p); if(view) { popup(MENU_COUNT+1,p.x,p.y); return 0; } select_item(hit(fx,fy)); popup(MENU_COUNT,p.x,p.y); return 0;
+        ClientToScreen(w,&p); if(view) { popup(MENU_COUNT+1,p.x,p.y); return 0; } { int at=hit(fx,fy); if(at>=0 && picked(at)) lead_item(at); else select_item(at); } popup(MENU_COUNT,p.x,p.y); return 0;
     }
     case WM_LBUTTONDBLCLK:
         if (k>=0) { tool=-1; add(k,16+doc.count*8,16+doc.count*8,NULL); }
         else if (hit(fx,fy)>=0) { select_item(hit(fx,fy)); if(!host_drill()) open_event(); }
+        else if(hostFile<0 && !view && inside && y>38) { select_item(-1); open_event(); }
         return 0;
     case WM_LBUTTONDOWN:
         SetFocus(w);
@@ -233,13 +261,25 @@ static LRESULT CALLBACK surface_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
                 return 0;
             }
         }
+        if(hostFile<0 && cw>fileTab.x+fileTab.w && x>=fileTab.x && x<fileTab.x+fileTab.w && y<fileTab.h) { files_menu(); return 0; }
         if (k>=0) { tool=k; SetCapture(w); redraw(); return 0; }
         if (view) { if (x<uiEditor_gutter.x+uiEditor_gutter.w) click_gutter(x,y); return 0; }
         if (tool>=0 && inside) { add(tool,fx,fy,NULL); tool=-1; return 0; }
         tool=-1;
-        if (cw>512 && x>cw-150 && y<38) { grid=grid>1?1:(int)options.gridSize; redraw(); return 0; }
+        if (cw>(hostFile<0?630:512) && x>cw-150 && y<38) { grid=grid>1?1:(int)options.gridSize; redraw(); return 0; }
         drag=handle(x,y);
-        if (!drag) { select_item(hit(fx,fy)); drag=current()!=NULL; }
+        collapse=0;
+        if (!drag) {
+            int at=hit(fx,fy),extend=(wp&(MK_CONTROL|MK_SHIFT))!=0;
+            if(at>=0 && extend) { toggle_item(at); return 0; }
+            if(at>=0) {
+                if(picked(at) && picks()>1) { lead_item(at); collapse=1; } else select_item(at);
+                drag=1;
+            } else if(y>38) {
+                if(!extend) select_item(-1);
+                drag=7; bandX=fx; bandY=fy;
+            }
+        }
         if (drag) { sx=fx; sy=fy; if(copy_design(&before,&doc)) SetCapture(w); else drag=0; }
         return 0;
     case WM_MOUSEMOVE:
@@ -252,6 +292,7 @@ static LRESULT CALLBACK surface_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
                 mx=x; my=y;
             }
         }
+        else if (drag==7) { bandX=fx; bandY=fy; InvalidateRect(canvas,NULL,FALSE); }
         else if (drag) move_item(fx,fy);
         else {
             int h=handle(x,y);
@@ -262,10 +303,21 @@ static LRESULT CALLBACK surface_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_LBUTTONUP:
         if (tool>=0 && inside) { add(tool,fx,fy,NULL); tool=-1; }
         else if (tool>=0 && k<0) tool=-1;
-        if (drag && !same_design(&before,&doc)) { push(undo,&nu,&before); clear_stack(redo,&nr); changed(); }
+        if(drag==7) {
+            int l=min(sx,fx),t=min(sy,fy),r=max(sx,fx),b=max(sy,fy),last=-1;
+            if(r-l>2 || b-t>2) for(int i=0;i<doc.count;i++) {
+                Widget *a=doc.controls+i;
+                if(a->x<r && a->x+a->w>l && a->y<b && a->y+a->h>t) { a->picked=1; last=i; }
+            }
+            drag=0;
+            if(last>=0) { if(doc.sel<0) doc.sel=last; sync_props(); }
+        }
+        if(drag==1 && collapse && same_design(&before,&doc)) select_item(doc.sel);
+        else if (drag && !same_design(&before,&doc)) { push(undo,&nu,&before); clear_stack(redo,&nr); changed(); }
         drag=0; metrics(); ReleaseCapture(); redraw(); return 0;
     case WM_CAPTURECHANGED:
-        if (drag) { move_design(&doc,&before); drag=0; redraw(); }
+        if(drag==7) { drag=0; redraw(); }
+        else if (drag) { move_design(&doc,&before); drag=0; redraw(); }
         return 0;
     }
     return DefWindowProcW(w,msg,wp,lp);

@@ -1,0 +1,6 @@
+Application Menu|1 728 524 50 50 1 1 @dialog 108
+Label label0 32 20 660 28 - - Menu names start a line. Indent the items below them.
+Label label1 32 48 660 28 - -   &Open [Ctrl+O] > open_click          A single - draws a separator
+Edit field631 32 86 664 350 - -
+Button ok 410 456 136 42 - - OK
+Button cancel 560 456 136 42 - - Cancel

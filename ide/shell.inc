@@ -1,6 +1,4 @@
 static int layoutBar=1;
-static Widget copied;
-static int hasCopy;
 static void dock_panel(int id,int detach);
 static void toggle_panel(int i,int reveal) {
     hidden[i]=reveal?0:!hidden[i]; arrange();
@@ -13,26 +11,49 @@ static BOOL CALLBACK stop_window(HWND w,LPARAM pid) {
     if (id==(DWORD)pid && !GetWindow(w,GW_OWNER)) PostMessageW(w,WM_CLOSE,0,0);
     return TRUE;
 }
+static Widget *copied; /* Clipboard of controls. */
+static int copiedCount;
+/* A window can ignore or refuse the close request. Ask before ending the
+   process, because that discards anything unsaved in the application. */
+static int running(void);
+static void stop_child(void) {
+    EnumWindows(stop_window,GetProcessId(child));
+    SetTimer(frame,48,3000,NULL); note(L"Closing the application…");
+}
+static void stop_overdue(void) {
+    KillTimer(frame,48);
+    if(!running()) return;
+    HANDLE target=child;
+    if(vc_message(frame,L"The application is still running. End it now? Anything unsaved in it is lost.",L"Stop application",MB_YESNO|MB_DEFBUTTON2)==IDYES &&
+       child==target && running()) TerminateProcess(child,1);
+}
 static int running(void) { return child && WaitForSingleObject(child,0)==WAIT_TIMEOUT; }
 /* All entry points, including keyboard shortcuts, pass through this gate.
    Disable application-only operations while editing the self-host project. */
 static int enabled(int id) {
     if(id>=NEWPANE && id<=NEWCOMMAND) return hostFile>=0 && !job;
     if(hostFile>=0 && (id==PROJSET || id==ADDFORM || id==STARTFORM || id==EXPORT || id==SAVEAS ||
-        id==MARK || id==DEBUGRUN || id==TYPEINFO || id==REFS || id==CHECKC || id==PARAMS || id==GOTODEF)) return 0;
+        id==MARK || id==DEBUGRUN || id==TYPEINFO || id==REFS || id==CHECKC || id==PARAMS || id==GOTODEF ||
+        id==MOREPROPS || id==FORMOPTS || id==APPMENU || id==PROJFILES || id==REMOVEFORM)) return 0;
     if (id==DEBUGRUN || (id==RUN && debugging())) return !job && !running() && (!debugging() || session.paused);
-    if (id==STOP) return running() || debugging();
+    if (id==STOP) return running() || debugging() || (job && !canceling);
     if (id==PAUSEAPP) return debugging() && !session.paused;
     if (id==STEP || id==INTO) return debugging() && session.paused;
     if (id==MARK) return view==1 && !debugging();
     if (id==PARAMS || id==REFS || id==FOLD || id==CONTRACT || id==EXPAND || id==COMPLETE) return view!=0;
     if ((debugging() || job) && (id==PROJSET || id==ADDFORM || id==STARTFORM || id==REBUILD || id==EXPORT)) return 0;
+    if (id==REMOVEFORM) return forms>1 && !job && !debugging();
+    if (id==REPLACETEXT || id==GOTOLINE) return view!=0;
+    if (id==MOREPROPS) return !view;
+    if (id==SELECTALL) return view || doc.count;
+    if (id>=ALIGNLEFT && id<=SPREADY) return !view && picks()>(id==SPREADX || id==SPREADY?2:1);
+    if (id==EVENT) return !view && (current() || hostFile<0);
     if (id==RUN || id==EXPORT) return !job && !running();
     if (id==REBUILD) return !job;
     if (id==UNDO || id==REDO) return view?(int)SendMessageW(app->source,id==UNDO?EM_CANUNDO:EM_CANREDO,0,0):(id==UNDO?nu:nr);
     if (id==CUT || id==COPY || id==REMOVE) return view || current();
-    if (id==PASTE) return view || hasCopy;
-    if (id==DUP || id==EVENT || (id>=CENTERX && id<=BACK)) return !view && current();
+    if (id==PASTE) return view || copiedCount;
+    if (id==DUP || (id>=CENTERX && id<=BACK)) return !view && current();
     return 1;
 }
 static int checked(int id) {
@@ -42,12 +63,12 @@ static int checked(int id) {
     return (id==FORMATBAR && layoutBar) || (id==GRID && grid>1) || (id==TOOLBAR && toolbar) || (id==OUTPUT && showlog);
 }
 #include "settings.inc"
+#include "dialogs.inc"
 /* The designer owns control selection and undo. When a code tab is active,
    forward editing commands to RichEdit so its native undo stack stays valid. */
 static void command(int id) {
     if (!enabled(id)) return;
     if(id>=EXT_BASE && id<EXT_BASE+numberedCount) { invoke_extension(builtExtensions+id-EXT_BASE); return; }
-    Widget *a=current();
     if (id>=PANE0 && id<PANE0+4) { toggle_panel(id-PANE0,0); return; }
     if (id>=INSERT0 && id<INSERT0+NT) {
         if(view) switch_view(0); if(view) return;
@@ -78,9 +99,24 @@ static void command(int id) {
     case EXPORT: start_build(0); buildOnly=job!=NULL; break;
     case UNDO: undo_click(app); break;
     case REDO: redo_click(app); break;
-    case CUT: case COPY: copied=*a; hasCopy=1; if (id==CUT) erase(); break;
-    case PASTE: add(type_of(copied.kind),copied.x+16,copied.y+16,&copied); break;
-    case DUP: add(type_of(a->kind),a->x+16,a->y+16,a); break;
+    case CUT: case COPY: copy_items(); if (id==CUT) erase(); break;
+    case PASTE: paste_items(copied,copiedCount); break;
+    case DUP: duplicate_items(); break;
+    case MOREPROPS: if(current()) { show_dialog(106,control_dialog); break; } /* fall through */
+    case FORMOPTS: show_dialog(107,form_dialog); break;
+    case APPMENU: show_dialog(108,menus_dialog); break;
+    case PROJFILES: files_menu(); break;
+    case REMOVEFORM: remove_form(); break;
+    case RECENT: recent_menu(); break;
+    case REPLACETEXT: quick_replace(); return;
+    case GOTOLINE: { int row=(int)show_dialog(109,goto_dialog); if(row>0) goto_line(row); return; }
+    case SELECTALL:
+        if(view) { SendMessageW(app->source,EM_SETSEL,0,-1); return; }
+        for(int i=0;i<doc.count;i++) doc.controls[i].picked=1;
+        if(!current()) doc.sel=doc.count-1;
+        sync_props(); break;
+    case ALIGNLEFT: case ALIGNRIGHT: case ALIGNTOP: case ALIGNBOTTOM:
+    case SAMEWIDTH: case SAMEHEIGHT: case SPREADX: case SPREADY: align_items(id); break;
     case REMOVE: erase(); break;
     case FORM: switch_view(0); select_item(-1); toggle_panel(PROPERTIES,1); break;
     case EVENT: open_event(); break;
@@ -88,19 +124,8 @@ static void command(int id) {
     case FORMATBAR: layoutBar=!layoutBar; arrange(); break;
     case TOOLBAR: toolbar=!toolbar; arrange(); break;
     case GRID: grid=grid>1?1:(int)options.gridSize; break;
-    case CENTERX: case CENTERY:
-        remember();
-        if (id==CENTERX) a->x=(doc.width-a->w)/2; else a->y=(doc.height-a->h)/2;
-        changed(); break;
-    case FRONT: case BACK: {
-        remember(); Widget tmp=*a;
-        if (id==FRONT) {
-            memmove(a,a+1,(doc.count-doc.sel-1)*sizeof *a); doc.sel=doc.count-1;
-        } else {
-            memmove(doc.controls+1,doc.controls,doc.sel*sizeof *a); doc.sel=0;
-        }
-        *current()=tmp; changed(); break;
-    }
+    case CENTERX: case CENTERY: center_items(id==CENTERX); break;
+    case FRONT: case BACK: restack_items(id==FRONT); break;
     case ZOOMIN: case ZOOMOUT: case FIT:
         zoomMode=id==FIT?100:clamp(zoomMode+(id==ZOOMIN?25:-25),50,250); metrics(); break;
     case ADDFORM: add_form(); break;
@@ -116,7 +141,10 @@ static void command(int id) {
     case INTO: debug_action(DBG_INTO); break;
     case PAUSEAPP: debug_action(DBG_PAUSE); break;
     case RUN: if(hostFile>=0) { host_build(1); return; } if (debugging() || nbreak) debug_action(DBG_RESUME); else run_click(app); break;
-    case STOP: if (debugging()) debug_action(DBG_END); else EnumWindows(stop_window,GetProcessId(child)); break;
+    case STOP: if (debugging()) debug_action(DBG_END);
+        else if(job) { canceling=1; cancel_build(); note(L"Canceling the build…"); }
+        else stop_child();
+        break;
     case REBUILD: if(hostFile>=0) host_build(0); else build_click(app); break;
     case THEME: theme_click(app); break;
     case RESET:
@@ -124,7 +152,7 @@ static void command(int id) {
         toolbar=layoutBar=1; projectFold=0; showlog=0; zoomMode=100;
         for (int i=0;i<PANELS;i++) { hidden[i]=0; dock_panel(i,0); }
         arrange(); break;
-    case SHORTCUTS: vc_message(frame,L"F5  Run     F7  Design / Code     F9  Breakpoint\nCtrl+F  Find     Ctrl+Space  Complete     Shift+F12  References\nCtrl+Shift+M  Fold     Ctrl+Shift+U  Expand all\nAlt+Enter  Project Properties     Ctrl+,  Settings\nF4  Properties     Ctrl+T  Toolbox     Ctrl+R  Project Explorer",L"VisualC shortcuts",MB_OK); break;
+    case SHORTCUTS: vc_message(frame,L"F5  Run     F7  Design / Code     F9  Breakpoint\nCtrl+F  Find     Ctrl+H  Replace     Ctrl+G  Go to line\nCtrl+Space  Complete     Shift+F12  References\nCtrl+Enter  More properties     Ctrl+Click  Select several\nCtrl+Shift+M  Fold     Ctrl+Shift+U  Expand all\nAlt+Enter  Project Properties     Ctrl+,  Settings\nF4  Properties     Ctrl+T  Toolbox     Ctrl+R  Project Explorer",L"VisualC shortcuts",MB_OK); break;
     case ABOUT: DialogBoxW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(104),frame,about_dialog); break;
     case OPTIONS: DialogBoxW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(103),frame,options_dialog); break;
     case UPDATES: check_updates(1); break;

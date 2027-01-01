@@ -4,7 +4,6 @@
 #include <uxtheme.h>
 #pragma comment(lib,"comctl32.lib")
 #pragma comment(lib,"uxtheme.lib")
-static BOOL darkMode,highContrast;
 enum { VC_CHECK_FACE=1, VC_RADIO_FACE, VC_COMBO_FACE, VC_GROUP_FACE, VC_PUSH_FACE, VC_SCROLL_FACE };
 static void paint_native(HWND c,HDC dc,int kind) {
     RECT r; GetClientRect(c,&r);
@@ -12,7 +11,7 @@ static void paint_native(HWND c,HDC dc,int kind) {
     int unit=MulDiv(16,GetDpiForWindow(c),96);
     int gap=max(2,unit/4),mid=height/2;
     BOOL enabled=IsWindowEnabled(c),focus=GetFocus()==c;
-    COLORREF text=enabled?fg:RGB((GetRValue(fg)+GetRValue(bg))/2,(GetGValue(fg)+GetGValue(bg))/2,(GetBValue(fg)+GetBValue(bg))/2);
+    COLORREF text=ink_of(c,fg);
     HFONT f=(HFONT)SendMessageW(c,WM_GETFONT,0,0);
     SelectObject(dc,f?f:normal); SetBkMode(dc,TRANSPARENT); SetTextColor(dc,text);
     SelectObject(dc,GetStockObject(DC_PEN)); SelectObject(dc,GetStockObject(DC_BRUSH));

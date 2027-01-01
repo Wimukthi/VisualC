@@ -8,6 +8,8 @@
 #include <stdlib.h>
 #include <richedit.h>
 #include <wctype.h>
+#include <wchar.h>
+#include <stddef.h>
 #include "Main.ui.h"
 #include "build.h"
 #include "version.h"
@@ -49,11 +51,18 @@ typedef struct {
     wchar_t kind[16], name[64], text[220], anchor[8], event[64];
     int x,y,w,h;
     wchar_t binding[112];
+    /* Optional settings, stored on a second line that starts with a dot. */
+    int style,align,font,color,tab;
+    wchar_t focus[64],leave[64],twice[64];
+    int picked; /* Part of a multiple selection. Never saved. */
 } Widget;
+enum { S_DISABLED=1, S_HIDDEN=2, S_READONLY=4, S_BOLD=8, MENU_TEXT=4096 };
 typedef struct {
     int width,height,count,sel,startX,startY;
     wchar_t title[64];
     wchar_t descriptor[96];
+    int fixed;
+    wchar_t load[64],close[64],resize[64],key[64],menu[MENU_TEXT];
     Widget *controls;
     size_t capacity;
 } Design;
@@ -117,8 +126,11 @@ static int outlineStart,menuHot=-1,barHot=-1,fullHeight,cw,ch,ox,oy,sx,sy,mx,my,
 static HFONT ui,bold;
 static COLORREF ink,panel,back,tile,blue,muted,line;
 static UINT scale;
-static wchar_t source[2][CAP],path[MAX_PATH],jobdir[128];
-/* Only the two active editor buffers need the editor's full capacity. */
+/* Form code, state header and the open additional source file. */
+static wchar_t source[3][CAP],path[MAX_PATH],jobdir[128];
+static HWND editors[3];
+static int editorStale[3]={1,1,1};
+/* Only the active editor buffers need the editor's full capacity. */
 typedef struct { Design layout; wchar_t *code[2]; } Document;
 static Document *pages;
 static int active,forms=1,first=1,buildCount,buildFirst,debugBuild;
@@ -174,6 +186,14 @@ static int valid_id(PCWSTR s) {
     return s[0]>='a' && s[0]<='z' && !s[wcsspn(s,L"abcdefghijklmnopqrstuvwxyz0123456789_")] &&
         !wcsstr(L" state auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while ",key);
 }
+/* windows.h and the C library define these as macros. A control or event
+   with such a name cannot compile, although older projects may contain it. */
+static int usable_id(PCWSTR s) {
+    wchar_t key[70];
+    if(!valid_id(s)) return 0;
+    swprintf_s(key,70,L" %s ",s);
+    return !wcsstr(L" far near interface hyper cdecl pascal errno environ stdin stdout stderr main ",key);
+}
 static int taken(PCWSTR s,int skip) {
     for (int i=0;i<doc.count;i++) if (i!=skip && !wcscmp(doc.controls[i].name,s)) return 1;
     return 0;
@@ -203,6 +223,8 @@ static void move_design(Design *dst,Design *src) {
 static int same_design(const Design *a,const Design *b) {
     return a->count==b->count && a->width==b->width && a->height==b->height &&
         a->sel==b->sel && a->startX==b->startX && a->startY==b->startY &&
+        a->fixed==b->fixed && !wcscmp(a->load,b->load) && !wcscmp(a->close,b->close) &&
+        !wcscmp(a->resize,b->resize) && !wcscmp(a->key,b->key) && !wcscmp(a->menu,b->menu) &&
         !wcscmp(a->title,b->title) && !wcscmp(a->descriptor,b->descriptor) &&
         (!a->count || !memcmp(a->controls,b->controls,a->count*sizeof(Widget)));
 }
@@ -226,15 +248,40 @@ static void pop(Design **stack,int *n) {
 }
 /* Call once at the start of a logical edit. After the first new change,
    the previous redo branch no longer describes this document. */
-static void remember(void) { push(undo,&nu,&doc); clear_stack(redo,&nr); }
+static int batch; /* Several edits that share one undo entry. */
+static void remember(void) { if(batch) return; push(undo,&nu,&doc); clear_stack(redo,&nr); }
 static void title(void) {
     redraw();
     wchar_t buf[400];
     swprintf_s(buf,400,L"%s%s   —   VisualC",dirty?L"* ":L"",*path?wcsrchr(path,L'\\')+1:doc.title);
     SetWindowTextW(frame,buf);
 }
-static void changed(void) { dirty=1; title(); sync_props(); redraw(); }
-static void select_item(int i) { doc.sel=i; sync_props(); redraw(); }
+static void changed(void) { if(batch) return; dirty=1; title(); sync_props(); redraw(); }
+static void select_item(int i) {
+    for(int j=0;j<doc.count;j++) doc.controls[j].picked=0;
+    doc.sel=i; sync_props(); redraw();
+}
+/* The selected item leads a multiple selection. Alignment copies its edges
+   and the property window shows its values. */
+static int picked(int i) { return doc.sel>=0 && (i==doc.sel || doc.controls[i].picked); }
+static int picks(void) {
+    int n=0;
+    for(int i=0;i<doc.count;i++) n+=picked(i);
+    return n;
+}
+static void lead_item(int i) {
+    if(current()) current()->picked=1;
+    doc.sel=i; doc.controls[i].picked=1; sync_props(); redraw();
+}
+static void toggle_item(int i) {
+    if(!picked(i)) { lead_item(i); return; }
+    doc.controls[i].picked=0;
+    if(i==doc.sel) {
+        doc.sel=-1;
+        for(int j=0;j<doc.count;j++) if(doc.controls[j].picked) doc.sel=j;
+    }
+    sync_props(); redraw();
+}
 void undo_click(Main *m) {
     if (view) { SendMessageW(m->source,WM_UNDO,0,0); return; }
     if (nu) { push(redo,&nr,&doc); pop(undo,&nu); changed(); }
@@ -266,7 +313,8 @@ static void add(int k,int x,int y,const Widget *copy) {
         *a->text=0;
         if(k==0) wcscpy(a->binding,L"output");
     }
-    wcscpy(a->event,L"-");
+    wcscpy(a->event,L"-"); a->picked=0;
+    *a->focus=*a->leave=*a->twice=0;
     /* Mark suffixes in a single pass. Checking every candidate against
        every name made repeated drops of the same type cubic overall. */
     size_t prefix=wcslen(t->base);
@@ -289,10 +337,11 @@ static void add(int k,int x,int y,const Widget *copy) {
 }
 static void erase(void) {
     if (!current()) return;
-    if(options.confirmRemove && vc_message(frame,L"Remove the selected control?",L"Delete control",MB_YESNO)!=IDYES) return;
+    if(options.confirmRemove && vc_message(frame,picks()>1?L"Remove the selected controls?":L"Remove the selected control?",L"Delete control",MB_YESNO)!=IDYES) return;
     remember();
-    memmove(current(),current()+1,(doc.count-doc.sel-1)*sizeof(Widget));
-    doc.count--; doc.sel=-1; changed();
+    int n=0;
+    for(int i=0;i<doc.count;i++) if(!picked(i)) { Widget keep=doc.controls[i]; doc.controls[n++]=keep; }
+    doc.count=n; doc.sel=-1; changed();
 }
 /* RichEdit stores paragraph breaks differently from source files. Request
    CRLF here so saved offsets and diagnostics use the same representation. */
@@ -306,22 +355,47 @@ static void switch_view(int next) {
     if(hostFile>=0) { host_open(next); return; }
     set_view(next);
 }
-/* Keep one RichEdit window for both source tabs. Capture the outgoing
-   text before changing view, which also selects the destination buffer.
-   Programmatic SetWindowText must not mark a freshly opened file dirty. */
+/* Every source tab owns a RichEdit window, so its undo history, caret and
+   scroll position survive a visit to another tab. Load text only when the
+   buffer really differs. A handler stub added at the end keeps the history. */
+static void sync_editor(int i) {
+    static wchar_t shown[CAP];
+    HWND w=editors[i];
+    loading++;
+    if(!editorStale[i]) {
+        GETTEXTEX g={sizeof shown,GT_USECRLF,1200,NULL,NULL};
+        SendMessageW(w,EM_GETTEXTEX,(WPARAM)&g,(LPARAM)shown);
+        size_t n=wcslen(shown);
+        if(!wcscmp(shown,source[i])) { loading--; return; }
+        if(!wcsncmp(source[i],shown,n)) {
+            CHARRANGE end={0x7fffffff,0x7fffffff};
+            SendMessageW(w,EM_EXSETSEL,0,(LPARAM)&end);
+            SendMessageW(w,EM_REPLACESEL,TRUE,(LPARAM)(source[i]+n));
+            loading--; return;
+        }
+    }
+    SetWindowTextW(w,source[i]); editorStale[i]=0;
+    loading--;
+}
+/* Another document took over the buffers. Its editors start afresh. */
+static void reset_editors(void) { for(int i=0;i<3;i++) editorStale[i]=1; }
+/* Capture the outgoing text before changing view, which also selects the
+   destination buffer. */
 static void set_view(int next) {
     if (view==next && view) { SetFocus(app->source); return; }
     capture_source(); reset_editor(); view=next;
     if (completion) ShowWindow(completion,SW_HIDE);
     if (next) {
-        loading++;
-        SetWindowTextW(app->source,source[next-1]);
-        loading--; highlight();
+        HWND old=app->source;
+        sync_editor(next-1);
+        if(old!=editors[next-1]) { app->source=editors[next-1]; ShowWindow(old,SW_HIDE); }
+        highlight();
     }
     arrange();
     SetFocus(view?app->source:canvas);
     note(view==1?L"F7  Design    |    Ctrl+Space  Complete    |    F9  Breakpoint    |    F5  Start    |    F10  Step over":
         view==2?L"State header    •    Add per-form variables inside MainState":
+        view==3?L"Project source file    •    #include \"ui.h\" for the ui_ functions":
         L"Drag a control onto the form    •    Double-click to edit its event    •    Alt bypasses snap");
 }
 void design_click(Main *m) { (void)m; switch_view(0); }

@@ -4,11 +4,11 @@ static const wchar_t *baseFiles[]={
  L"ide\\Main.form",L"ide\\Main.c",L"ide\\state.h",
  L"ide\\extensions.h",L"ide\\custom.inc",L"ide\\generate.c",L"ide\\command_ids.h",
  L"ide\\commands.def",L"ide\\roles.def",
- L"ide\\self.inc",L"ide\\project.inc",
+ L"ide\\self.inc",L"ide\\project.inc",L"ide\\files.inc",L"ide\\dialogs.inc",
  L"ide\\workspace.inc",L"ide\\shell.inc",L"ide\\dock.inc",L"ide\\canvas.inc",
  L"ide\\paint.inc",L"ide\\icons.inc",L"ide\\settings.inc",L"ide\\editor.inc",
  L"ide\\folding.inc",L"ide\\find.inc",L"ide\\semantic.inc",L"ide\\debug.inc",
- L"ide\\update.inc",L"ide\\test.inc",L"ide\\visual_test.inc",L"runtime.c",L"controls.inc",
+ L"ide\\update.inc",L"ide\\test.inc",L"ide\\visual_test.inc",L"ide\\project_test.inc",L"runtime.c",L"controls.inc",
  L"theme.inc",L"installed.inc",L"build.c",L"build.h",L"bootstrap.c",L"binding.c",
  L"activex.c",L"native\\service.c",L"native\\service.h",L"native\\clang.def",
  L"native\\sqlite.def",L"native\\sqlite.h",L"version.h",L"assets\\VisualC.rc",
@@ -235,7 +235,9 @@ static void host_load(int file) {
     hidden[PROJECT]=0;
     wcscpy(path,absolute); active=0; forms=first=1; dirty=0; tool=-1; view=0;
     settings=(Settings){0,1,L"VisualC",0,0,0,0,1};
-    wcscpy(source[0],text); *source[1]=0;
+    wcscpy(source[0],text); *source[1]=0; reset_editors();
+    release_extras(extras,extraCount); extras=NULL; extraCount=0; extraActive=-1; *source[2]=0;
+    remember_disk(NULL); forget_recovery();
     reference_reset(); sync_props(); set_view(!host_visual(file)); title();
     note(L"VisualC source    •    Ctrl+S save    •    F5 build and launch a new IDE    •    Ctrl+PgDn next file");
 }

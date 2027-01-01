@@ -1,16 +1,19 @@
-Edit menu|1 340 454 0 0 1 1 @menu 1 edit E
+Edit menu|1 340 550 0 0 1 1 @menu 1 edit E
 Button item1 8 8 324 29 x:undo - Undo
 Button item2 8 40 324 29 x:redo - Redo
-Label item3 8 72 324 16 x -
+Label item3 8 72 324 16 x - 
 Button item4 8 90 324 29 x:cut - Cut
 Button item5 8 122 324 29 x:copy - Copy
 Button item6 8 154 324 29 x:paste - Paste
 Button item7 8 186 324 29 x:dup - Duplicate
 Button item8 8 218 324 29 x:remove - Delete
-Label item9 8 250 324 16 x -
-Button item10 8 268 324 29 x:quickfind - Find…
-Button item11 8 300 324 29 x:findnext - Find Next
-Label item12 8 332 324 16 x -
-Button item13 8 350 324 29 x:fold - Toggle Block
-Button item14 8 382 324 29 x:contract - Fold Definitions
-Button item15 8 414 324 29 x:expand - Expand All
+Button extra1 8 250 324 29 x:selectall - Select All
+Label item9 8 282 324 16 x - 
+Button item10 8 300 324 29 x:quickfind - Find…
+Button item11 8 332 324 29 x:findnext - Find Next
+Button extra2 8 364 324 29 x:replacetext - Replace…
+Button extra3 8 396 324 29 x:gotoline - Go to Line…
+Label item12 8 428 324 16 x - 
+Button item13 8 446 324 29 x:fold - Toggle Block
+Button item14 8 478 324 29 x:contract - Fold Definitions
+Button item15 8 510 324 29 x:expand - Expand All

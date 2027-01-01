@@ -77,6 +77,10 @@ void startup_preferences(void) {
     preferences(0); grid=(int)options.gridSize;
     set_theme(app,options.theme);
     if(options.updates) SetTimer(frame,60,4000,NULL);
+    /* Normal launches only. Tests leave other folders alone. */
+    HANDLE sweep=CreateThread(NULL,0,sweep_builds,NULL,0,NULL);
+    if(sweep) CloseHandle(sweep);
+    SetTimer(frame,49,60000,NULL); SetTimer(frame,50,400,NULL);
 }
 /* Each piece of the About page is a real designer control. Paint in
    its local coordinates, so Windows handles positioning and DPI changes.

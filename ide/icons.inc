@@ -5,7 +5,7 @@ static HDC atlas;
 static HBITMAP sprites;
 static int iconSize;
 static COLORREF iconPanel,iconInk;
-enum { PIN_ICON=82, FLOAT_ICON, ICONS=NEWCOMMAND+1 };
+enum { PIN_ICON=82, FLOAT_ICON, ICONS=LAST_COMMAND };
 static void art(HDC dc,int id) {
     COLORREF b=RGB(255,0,0),m=RGB(0,255,0),clear=0;
 #define F(c) SetDCBrushColor(dc,c)
@@ -54,6 +54,12 @@ static void art(HDC dc,int id) {
     case GRID: for(int y=3;y<22;y+=8) for(int x=3;x<22;x+=8) R(x==11?m:b,x,y,3,3); break;
     case CENTERX: R(b,11,2,2,20); R(m,3,5,18,5); R(m,6,14,12,5); break;
     case CENTERY: R(b,2,11,20,2); R(m,5,3,5,18); R(m,14,6,5,12); break;
+    case ALIGNLEFT: R(b,2,2,2,20); R(m,6,5,15,5); R(m,6,14,9,5); break;
+    case ALIGNRIGHT: R(b,20,2,2,20); R(m,3,5,15,5); R(m,9,14,9,5); break;
+    case ALIGNTOP: R(b,2,2,20,2); R(m,5,6,5,15); R(m,14,6,5,9); break;
+    case ALIGNBOTTOM: R(b,2,20,20,2); R(m,5,3,5,15); R(m,14,9,5,9); break;
+    case SPREADX: R(b,2,4,4,16); R(m,10,7,4,10); R(b,18,4,4,16); break;
+    case SPREADY: R(b,4,2,16,4); R(m,7,10,10,4); R(b,4,18,16,4); break;
     case FRONT: case BACK: R(id==FRONT?m:b,2,2,13,13); R(clear,8,8,14,14); R(id==FRONT?b:m,10,10,12,12); break;
     case ZOOMIN: case ZOOMOUT: O(b,2,2,16,16); O(clear,4,4,12,12); P(b,{13,16},{16,13},{23,20},{20,23}); R(m,6,9,8,2); if(id==ZOOMIN) R(m,9,6,2,8); break;
     case PIN_ICON: R(b,5,3,14,3); R(b,7,6,10,6); R(b,4,12,16,3); R(m,11,15,2,7); break;

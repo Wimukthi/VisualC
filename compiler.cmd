@@ -6,13 +6,17 @@ if not exist "%LLVMROOT%\bin\clang.exe" exit /b 1
 set "PATH=%LLVMROOT%\bin;%SystemRoot%\System32;%SystemRoot%"
 set "INCLUDE="
 set "LIB="
-set "BASE=-std=c17 -fms-extensions -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000008 -D__USE_MINGW_ANSI_STDIO=0 -D_CRT_STDIO_LEGACY_WIDE_SPECIFIERS -Wno-macro-redefined -Wno-ignored-pragmas -I."
-set "WIN=-municode -mwindows -ldwmapi -lcomctl32 -lshell32 -luxtheme -lole32 -loleaut32 -lcomdlg32 -ladvapi32 -lgdi32 -luuid"
+set "BASE=-std=c17 -fno-trigraphs -Wno-trigraphs -fms-extensions -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000008 -D__USE_MINGW_ANSI_STDIO=0 -D_CRT_STDIO_LEGACY_WIDE_SPECIFIERS -Wno-macro-redefined -Wno-ignored-pragmas -I."
+set "WIN=-municode -mwindows -ldwmapi -lcomctl32 -lshell32 -luxtheme -lole32 -loleaut32 -lcomdlg32 -ladvapi32 -lgdi32 -lmsimg32 -lwindowscodecs -luuid"
 if "%1"=="bootstrap" (
     clang %BASE% -O2 bootstrap.c build.c -o build\bootstrap.exe
     exit /b
 )
-if "%2"=="workspace" goto workspace
+if "%2"=="unit" (
+    clang %BASE% -Ibuild/%1 -Ibuild/%1/extra @build\%1\units.rsp -c "%3" -o "build\%1\obj\%4.o"
+    exit /b
+)
+if "%2"=="link" goto link
 >build\includes.txt echo LLVM;%LLVMROOT%\resource18;%LLVMROOT%\include
 if "%1"=="includePaths" exit /b 0
 llvm-rc /I "%LLVMROOT%\include" /fo "build\%1\manifest.res" assets\manifest.rc || exit /b 1
@@ -29,9 +33,11 @@ if "%2"=="ide" (
 )
 clang %BASE% -O2 -Ibuild\%1 -I%2 %EXTRAS% runtime.c %2\Main.c build\%1\manifest.res %IDEARGS% %WIN% -o build\%1\%3.exe
 exit /b %errorlevel%
-:workspace
+:link
 llvm-rc /fo "build\%1\manifest.res" assets\manifest.rc || exit /b 1
 llvm-rc /fo "build\%1\app.res" "build\%1\app.rc" || exit /b 1
-llvm-dlltool -m i386:x86-64 -d native\sqlite.def -l build\%1\sqlite.a || exit /b 1
-clang %BASE% -Ibuild/%1 @build\%1\units.rsp build\%1\sqlite.a build\%1\manifest.res build\%1\app.res %WIN% -o build\%1\%3.exe
+if "%4"=="sqlite" (
+    llvm-dlltool -m i386:x86-64 -d native\sqlite.def -l build\%1\sqlite.a || exit /b 1
+)
+clang @build\%1\link.rsp build\%1\manifest.res build\%1\app.res %WIN% -o build\%1\%3.exe
 exit /b %errorlevel%

@@ -1,0 +1,6 @@
+Add Source File|1 560 224 50 50 1 1 @dialog 110
+Label label0 32 36 120 28 - - File name
+TextBox field651 160 30 368 34 - -
+Label label1 32 84 496 28 - - helper.c or helper.h. An existing file in the project folder is opened.
+Button ok 242 156 136 42 - - OK
+Button cancel 392 156 136 42 - - Cancel

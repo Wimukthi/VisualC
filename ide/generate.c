@@ -89,7 +89,7 @@ static void load(Surface *s) {
         fail("Missing form or invalid dimensions",path);
     while(fgets(line,sizeof line,in)) {
         line[strcspn(line,"\r\n")]=0;
-        if(!*line) continue;
+        if(!*line || strchr("!.%",*line)) continue; /* Menus and properties belong to applications. */
         if((size_t)s->count==s->capacity) {
             size_t n=s->capacity?s->capacity*2:8;
             if(n>INT_MAX) fail("Too many controls",path);
@@ -180,7 +180,7 @@ static void dialog(const Surface *s) {
         else if(same(k,"Radio")) type="AUTORADIOBUTTON";
         else if(same(k,"Frame")) type="GROUPBOX";
         else if(same(k,"TextBox")) { type="EDITTEXT"; style=",ES_AUTOHSCROLL"; }
-        else if(same(k,"Edit")) { type="EDITTEXT"; style=",ES_MULTILINE | WS_VSCROLL"; }
+        else if(same(k,"Edit")) { type="EDITTEXT"; style=",ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL"; }
         else if(same(k,"ListBox")) { type="LISTBOX"; style=",WS_VSCROLL | WS_TABSTOP"; }
         else if(same(k,"ComboBox")) { type="COMBOBOX"; style=",CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP"; }
         else fail("Unsupported dialog control",k);

@@ -1,11 +1,20 @@
-Format menu|1 340 308 0 0 1 1 @menu 5 format M
+Format menu|1 340 582 0 0 1 1 @menu 5 format M
 Button item1 8 8 324 29 x:centerx - Center Horizontally
 Button item2 8 40 324 29 x:centery - Center Vertically
-Label item3 8 72 324 16 x -
-Button item4 8 90 324 29 x:front - Bring to Front
-Button item5 8 122 324 29 x:back - Send to Back
-Label item6 8 154 324 16 x -
-Button item7 8 172 324 29 x:grid - Snap to Grid
-Button item8 8 204 324 29 x:zoomin - Zoom In
-Button item9 8 236 324 29 x:zoomout - Zoom Out
-Button item10 8 268 324 29 x:fit - Actual Size
+Label extra1 8 72 324 16 x - 
+Button extra2 8 90 324 29 x:alignleft - Align Left
+Button extra3 8 122 324 29 x:alignright - Align Right
+Button extra4 8 154 324 29 x:aligntop - Align Top
+Button extra5 8 186 324 29 x:alignbottom - Align Bottom
+Button extra6 8 218 324 29 x:samewidth - Same Width
+Button extra7 8 250 324 29 x:sameheight - Same Height
+Button extra8 8 282 324 29 x:spreadx - Space Evenly Across
+Button extra9 8 314 324 29 x:spready - Space Evenly Down
+Label item3 8 346 324 16 x - 
+Button item4 8 364 324 29 x:front - Bring to Front
+Button item5 8 396 324 29 x:back - Send to Back
+Label item6 8 428 324 16 x - 
+Button item7 8 446 324 29 x:grid - Snap to Grid
+Button item8 8 478 324 29 x:zoomin - Zoom In
+Button item9 8 510 324 29 x:zoomout - Zoom Out
+Button item10 8 542 324 29 x:fit - Actual Size

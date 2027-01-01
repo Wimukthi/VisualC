@@ -271,7 +271,8 @@ int integration_test(void) {
     wchar_t base[MAX_PATH]; GetFullPathNameW(L"Examples\\Contacts.form",MAX_PATH,base,NULL);
     load_project(base);
     if (wcscmp(doc.title,L"Contacts") || wcscmp(doc.controls[2].binding,L"people.name")) return 86;
-    swprintf_s(doc.controls[0].text,220,L"sqlite:+%s\\db%llu.db|contacts",jobdir,GetTickCount64());
+    wchar_t folder[MAX_PATH]; GetFullPathNameW(jobdir,MAX_PATH,folder,NULL);
+    swprintf_s(doc.controls[0].text,220,L"sqlite:+%s\\db%llu.db|contacts",folder,GetTickCount64());
     wcscpy(source[0],L"#include \"Main.ui.h\"\r\n"
         L"void add_click(Main *f){ui_db_new(f->people);}\r\n"
         L"void save_click(Main *f){ui_db_save(f->people);}\r\n"
@@ -403,6 +404,7 @@ int paint_test(void) {
     return folding_test();
 }
 #include "visual_test.inc"
+#include "project_test.inc"
 int self_test(void) {
     open_self();
     if(hostFile!=1 || !view || !wcsstr(source[0],L"static void host_open")) return 220;

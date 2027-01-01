@@ -89,7 +89,7 @@ static int run_analysis(Analysis *a) {
     if(!checked) {
         checked=1;
         if(GetFileAttributesW(L"build\\includes.txt")==INVALID_FILE_ATTRIBUTES)
-            system("compile.cmd includePaths only >nul 2>nul");
+            build_includes();
     }
     static wchar_t *last;
     static char *priorState;
@@ -128,7 +128,14 @@ static void schedule_analysis(Analysis *a) {
     if (!analysisThread) free_analysis(a);
 }
 static Analysis *analysis_input(int mode,int pos,int start) {
-    if(hostFile>=0) return NULL;
+    if(hostFile>=0 || view==3) return NULL;
+    /* Forms can include the project's headers. Keep copies for the service. */
+    static int writtenExtras;
+    if(writtenExtras!=extraRevision) {
+        wchar_t dir[160]; swprintf_s(dir,160,L"%s\\semantic",jobdir);
+        CreateDirectoryW(jobdir,NULL);
+        if(snapshot_extras(dir)) writtenExtras=extraRevision;
+    }
     Analysis *a=calloc(1,sizeof *a);
     if (!a) return NULL;
     Request *r=&a->result;
@@ -147,6 +154,7 @@ static Analysis *analysis_input(int mode,int pos,int start) {
 }
 static void semantic_query(int mode) {
     if(hostFile>=0) { if(mode!=VC_IDLE) note(L"Use F5 for full IDE project diagnostics"); return; }
+    if(view==3) { if(mode!=VC_IDLE) note(L"Code analysis covers form source and state headers. F5 checks every file."); return; }
     if (!view) switch_view(1);
     KillTimer(frame,45);
     if(mode!=VC_IDLE) { revision++; ShowWindow(completion,SW_HIDE); }
