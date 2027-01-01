@@ -12,7 +12,39 @@
 #include "build.h"
 #include "version.h"
 
-enum { MAX_ITEMS=128, DEPTH=40, CAP=262144, PROPS=9 };
+/* The shell and the generator share symbolic command IDs. The generated
+   header only holds immutable data, never the user's editable C handlers. */
+#include "command_ids.h"
+typedef struct { int id; PCWSTR name,key; int w,h; } Action;
+struct Menu { PCWSTR name; int width; const Action *actions; };
+typedef struct { int x,y,w,h; PCWSTR text; } Slot;
+#include "extensions.h"
+typedef struct { int action,tool,anchor; Slot box; int controlId; } ExtItem;
+typedef struct {
+    int kind,index,count;
+    Slot box;
+    const ExtItem *fields;
+    const Action *actions;
+    int role,identity;
+} ExtSpec;
+#include "designer.h"
+/* The last two lists are reserved for designer and editor context menus. */
+enum { MENU_COUNT=_countof(menus)-2 };
+static const ExtSpec **extraPane,**extraBar,**paneSpec,*rootSpec,*editorSpec;
+static int *barHidden;
+static int designer_notify(const ExtSpec *,WPARAM,LPARAM);
+#define COMMAND(key,id,label,shortcut) {VC_WIDEN(#key),{id,VC_WIDEN(label),VC_WIDEN(shortcut)},VC_WIDEN(#id)},
+static const struct CommandInfo { PCWSTR key; Action action; PCWSTR symbol; } catalog[]={
+#include "commands.def"
+};
+#undef COMMAND
+static void flat(HDC,int,int,int,int,int,int);
+static int command_surface(void);
+static int design_kind(void);
+static int surface_kind(void);
+
+/* Each live document owns its widget vector. No HWNDs are serialized. */
+enum { DEPTH=40, CAP=262144, PROPS=9 };
 typedef struct {
     wchar_t kind[16], name[64], text[220], anchor[8], event[64];
     int x,y,w,h;
@@ -21,7 +53,9 @@ typedef struct {
 typedef struct {
     int width,height,count,sel,startX,startY;
     wchar_t title[64];
-    Widget controls[MAX_ITEMS];
+    wchar_t descriptor[96];
+    Widget *controls;
+    size_t capacity;
 } Design;
 static const struct Tool { PCWSTR type,base,caption,event; int w,h; } tools[]={
     {L"Button",L"button",L"Button",L"click",112,36},
@@ -50,9 +84,9 @@ static const struct Tool { PCWSTR type,base,caption,event; int w,h; } tools[]={
 #define NT ((int)_countof(tools))
 static Main *app;
 static HWND labels[PROPS],heading,hint;
-enum { TOOLS, PROJECT, PROPERTIES, LAYOUT, PANELS };
-static HWND frame,canvas,prop[PROPS],output,header,pane[PANELS];
-static int floating[PANELS],hidden[PANELS],fullWidth,toolbar=1,zoomMode=100;
+enum { TOOLS, PROJECT, PROPERTIES, LAYOUT, FIRST_PANE, PANELS=FIRST_PANE+customPaneCount };
+static HWND frame,canvas,prop[PROPS],output,header,*pane;
+static int *floating,*hidden,fullWidth,toolbar=1,zoomMode=100;
 void set_theme(Main *,int);
 void theme_window(HWND);
 typedef struct { DWORD theme,completion,diagnostics,syntax,spaces,updates,autoOutput,gridSize,editorSize,confirmRemove,remember; } Options;
@@ -71,6 +105,7 @@ static int vc_message(HWND,PCWSTR,PCWSTR,UINT);
 static void check_updates(int manual);
 static void popup(int index,int x,int y);
 static void command(int cmd);
+static void designer_handler(int slot);
 static void place(HWND,int,int,int,int,int);
 static COLORREF blend(COLORREF,COLORREF,int);
 static void commit(int);
@@ -83,8 +118,8 @@ static HFONT ui,bold;
 static COLORREF ink,panel,back,tile,blue,muted,line;
 static UINT scale;
 static wchar_t source[2][CAP],path[MAX_PATH],jobdir[128];
-enum { FORM_LIMIT=12 };
-typedef struct { Design layout; wchar_t code[2][CAP]; } Document;
+/* Only the two active editor buffers need the editor's full capacity. */
+typedef struct { Design layout; wchar_t *code[2]; } Document;
 static Document *pages;
 static int active,forms=1,first=1,buildCount,buildFirst,debugBuild;
 static void highlight(void);
@@ -102,7 +137,8 @@ static HANDLE job,child;
 static int buildKind,showlog;
 static void sync_props(void);
 static void arrange(void);
-static int hostFile=-1;
+static int hostFile=-1,lastDesign;
+static void toggle_panel(int,int);
 static void host_open(int);
 static int host_save(void);
 static void switch_view(int next);
@@ -114,9 +150,14 @@ static void note(PCWSTR s) {
     wchar_t prior[512]; GetWindowTextW(app->status,prior,512);
     if (wcscmp(prior,s)) SetWindowTextW(app->status,s);
 }
+static void *shell_memory(size_t n,size_t size) {
+    void *p=calloc(n?n:1,size);
+    if(!p) ExitProcess(ERROR_OUTOFMEMORY);
+    return p;
+}
 static void redraw(void) { if (canvas) InvalidateRect(canvas,NULL,FALSE);
     if (header) InvalidateRect(header,NULL,FALSE);
-    for(int i=0;i<PANELS;i++) if(pane[i]) InvalidateRect(pane[i],NULL,FALSE); }
+    for(int i=0;pane && i<PANELS;i++) if(pane[i]) InvalidateRect(pane[i],NULL,FALSE); }
 static int clamp(int n,int a,int b) { return max(a,min(n,b)); }
 static int dip(int x) { return MulDiv(x,scale,96); }
 static int logical(int x) { return MulDiv(x,96,scale); }
@@ -137,26 +178,54 @@ static int taken(PCWSTR s,int skip) {
     for (int i=0;i<doc.count;i++) if (i!=skip && !wcscmp(doc.controls[i].name,s)) return 1;
     return 0;
 }
-static size_t design_bytes(const Design *d) {
-    return offsetof(Design,controls)+sizeof(Widget)*d->count;
+/* Retain spare capacity only on active documents. A history entry is
+   an exact-length copy. Popping it transfers ownership without copying. */
+static int reserve_controls(Design *d,size_t needed) {
+    if(needed<=d->capacity) return 1;
+    if(needed>INT_MAX || needed>SIZE_MAX/sizeof(Widget)) return 0;
+    size_t cap=max(needed,d->capacity+d->capacity/2+8);
+    Widget *items=realloc(d->controls,cap*sizeof *items);
+    if(!items) return 0;
+    d->controls=items; d->capacity=cap;
+    return 1;
 }
+static int copy_design(Design *dst,const Design *src) {
+    if(!reserve_controls(dst,src->count)) return 0;
+    Widget *items=dst->controls;
+    size_t capacity=dst->capacity;
+    *dst=*src; dst->controls=items; dst->capacity=capacity;
+    if(src->count) memcpy(items,src->controls,src->count*sizeof *items);
+    return 1;
+}
+static void move_design(Design *dst,Design *src) {
+    free(dst->controls); *dst=*src; *src=(Design){.sel=-1};
+}
+static int same_design(const Design *a,const Design *b) {
+    return a->count==b->count && a->width==b->width && a->height==b->height &&
+        a->sel==b->sel && a->startX==b->startX && a->startY==b->startY &&
+        !wcscmp(a->title,b->title) && !wcscmp(a->descriptor,b->descriptor) &&
+        (!a->count || !memcmp(a->controls,b->controls,a->count*sizeof(Widget)));
+}
+static void discard(Design *d) { free(d->controls); free(d); }
 static void clear_stack(Design **stack,int *n) {
-    while (*n) free(stack[--*n]);
+    while(*n) discard(stack[--*n]);
 }
 static void push(Design **stack,int *n,const Design *value) {
-    size_t bytes=design_bytes(value);
-    Design *entry=malloc(bytes);
-    if (!entry) return;
-    memcpy(entry,value,bytes);
-    if (*n==DEPTH) {
-        free(stack[0]); memmove(stack,stack+1,(DEPTH-1)*sizeof *stack); (*n)--;
+    Design *entry=calloc(1,sizeof *entry);
+    if(!entry || !copy_design(entry,value)) {
+        free(entry); clear_stack(stack,n); note(L"Insufficient memory for undo history."); return;
+    }
+    if(*n==DEPTH) {
+        discard(stack[0]); memmove(stack,stack+1,(DEPTH-1)*sizeof *stack); (*n)--;
     }
     stack[(*n)++]=entry;
 }
 static void pop(Design **stack,int *n) {
     Design *entry=stack[--*n];
-    memcpy(&doc,entry,design_bytes(entry)); free(entry);
+    move_design(&doc,entry); free(entry);
 }
+/* Call once at the start of a logical edit. After the first new change,
+   the previous redo branch no longer describes this document. */
 static void remember(void) { push(undo,&nu,&doc); clear_stack(redo,&nr); }
 static void title(void) {
     redraw();
@@ -174,8 +243,15 @@ void redo_click(Main *m) {
     if (view) { SendMessageW(m->source,EM_REDO,0,0); return; }
     if (nr) { push(undo,&nu,&doc); pop(redo,&nr); changed(); }
 }
+/* Toolbox drops, paste and Duplicate converge here. Preserve a copied
+   control’s presentation and binding, but give it its own name and event. */
 static void add(int k,int x,int y,const Widget *copy) {
-    if (doc.count>=MAX_ITEMS) { note(L"Form limit reached"); return; }
+    /* Duplicate may pass a pointer into the vector about to move. */
+    Widget saved;
+    if(copy) { saved=*copy; copy=&saved; }
+    if(!reserve_controls(&doc,(size_t)doc.count+1)) { note(L"Out of memory adding control"); return; }
+    if((surface_kind()==EXT_PANE || surface_kind()==EXT_ROOT || surface_kind()==EXT_EDITOR) && k>7) { note(L"Dock windows support Button through Multiline."); return; }
+    if(command_surface() && k>1) { note(L"Use Button for an action or Label for a separator."); return; }
     remember();
     const struct Tool *t=&tools[k];
     Widget *a=&doc.controls[doc.count];
@@ -185,11 +261,28 @@ static void add(int k,int x,int y,const Widget *copy) {
         wcscpy(a->kind,t->type); wcscpy(a->text,t->caption);
         wcscpy(a->anchor,L"-"); a->w=t->w; a->h=t->h;
     }
+    if(!copy && surface_kind() && !k) wcscpy(a->binding,L"output");
+    if(command_surface() && !copy) {
+        *a->text=0;
+        if(k==0) wcscpy(a->binding,L"output");
+    }
     wcscpy(a->event,L"-");
+    /* Mark suffixes in a single pass. Checking every candidate against
+       every name made repeated drops of the same type cubic overall. */
+    size_t prefix=wcslen(t->base);
+    unsigned char *used=calloc((size_t)doc.count+2,1);
+    if(used) for(int i=0;i<doc.count;i++) {
+        PCWSTR id=doc.controls[i].name;
+        if(wcsncmp(id,t->base,prefix) || id[prefix]<'1' || id[prefix]>'9') continue;
+        wchar_t *end;
+        unsigned long n=wcstoul(id+prefix,&end,10);
+        if(!*end && n<=(unsigned long)doc.count) used[n]=1;
+    }
     for (int n=1;;n++) {
         swprintf_s(a->name,64,L"%s%d",t->base,n);
-        if (!taken(a->name,-1)) break;
+        if (used ? !used[n] : !taken(a->name,-1)) break;
     }
+    free(used);
     a->w=min(a->w,doc.width); a->h=min(a->h,doc.height);
     a->x=clamp(snap(x),0,doc.width-a->w); a->y=clamp(snap(y),0,doc.height-a->h);
     doc.sel=doc.count++; changed();
@@ -201,6 +294,8 @@ static void erase(void) {
     memmove(current(),current()+1,(doc.count-doc.sel-1)*sizeof(Widget));
     doc.count--; doc.sel=-1; changed();
 }
+/* RichEdit stores paragraph breaks differently from source files. Request
+   CRLF here so saved offsets and diagnostics use the same representation. */
 static void capture_source(void) {
     if (view) {
         GETTEXTEX g={sizeof source[0],GT_USECRLF,1200,NULL,NULL};
@@ -211,6 +306,9 @@ static void switch_view(int next) {
     if(hostFile>=0) { host_open(next); return; }
     set_view(next);
 }
+/* Keep one RichEdit window for both source tabs. Capture the outgoing
+   text before changing view, which also selects the destination buffer.
+   Programmatic SetWindowText must not mark a freshly opened file dirty. */
 static void set_view(int next) {
     if (view==next && view) { SetFocus(app->source); return; }
     capture_source(); reset_editor(); view=next;
@@ -230,6 +328,9 @@ void design_click(Main *m) { (void)m; switch_view(0); }
 void code_click(Main *m) { (void)m; switch_view(1); }
 void state_click(Main *m) { (void)m; switch_view(2); }
 
+/* These modules share a single UI thread and translation unit. Project
+   owns persistence, canvas owns design gestures, editor owns RichEdit.
+   Shell and dock call those modules through the workspace message loop. */
 #include "project.inc"
 #include "canvas.inc"
 #include "debug.inc"
@@ -241,4 +342,5 @@ void workspace_settings(int);
 #include "update.inc"
 #include "dock.inc"
 #include "workspace.inc"
+#include "handlers.inc"
 

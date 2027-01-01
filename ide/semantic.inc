@@ -118,6 +118,8 @@ static DWORD WINAPI analyze_worker(void *arg) {
     PostMessageW(frame,SEMANTIC_READY,ok,(LPARAM)a);
     return 0;
 }
+/* At most one libclang job and one pending snapshot. A burst of typing
+   replaces the pending copy. The UI thread rejects stale results by revision. */
 static void schedule_analysis(Analysis *a) {
     if (analysisThread) {
         free_analysis(pending); pending=a; return;
@@ -132,7 +134,8 @@ static Analysis *analysis_input(int mode,int pos,int start) {
     Request *r=&a->result;
     r->mode=mode; r->page=active; r->tab=view; r->serial=revision; r->pos=pos; r->start=start;
     r->text=utf8(view==1?codeText:source[0]); r->state=utf8(view==2?codeText:source[1]);
-    a->layout=_wcsdup(serialize_page(&doc));
+    PCWSTR serialized=serialize_page(&doc);
+    a->layout=serialized?_wcsdup(serialized):NULL;
     if (!r->text || !r->state || !a->layout) { free_analysis(a); return NULL; }
     int at=mode==VC_COMPLETE?start:pos;
     int begin=0; r->row=1;
@@ -155,13 +158,13 @@ static void display_choices(int pos,int rows) {
     if (!rows) { ShowWindow(completion,SW_HIDE); return; }
     POINT p={0}; SendMessageW(app->source,EM_POSFROMCHAR,(WPARAM)&p,pos);
     MapWindowPoints(app->source,frame,&p,1);
-    int h=dip(24*min(rows,8)+4);
-    SetWindowPos(completion,HWND_TOP,clamp(p.x,0,dip(fullWidth-280)),p.y+h+dip(30)>dip(fullHeight)?p.y-h:p.y+dip(23),
-        dip(280),h,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    int h=dip(min(24*rows+4,uiEditor_choices.h));
+    SetWindowPos(completion,HWND_TOP,clamp(p.x,0,dip(fullWidth-uiEditor_choices.w)),p.y+h+dip(30)>dip(fullHeight)?p.y-h:p.y+dip(23),
+        dip(uiEditor_choices.w),h,SWP_NOACTIVATE|SWP_SHOWWINDOW);
     SendMessageW(completion,LB_SETCURSEL,0,0);
 }
 static void damage_gutter(void) {
-    RECT area={0,dip(35),dip(72),dip(ch)};
+    RECT area={0,dip(uiEditor_gutter.y),dip(uiEditor_gutter.x+uiEditor_gutter.w),dip(ch)};
     InvalidateRect(canvas,&area,FALSE);
 }
 static void semantic_result(int ok,Analysis *a) {

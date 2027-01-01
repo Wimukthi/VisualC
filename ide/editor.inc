@@ -34,7 +34,7 @@ static void highlight(void) {
     loading++;
     if(needScan) {
         scan_regions(n);
-        RECT area={0,dip(35),dip(72),dip(ch)};
+        RECT area={0,dip(uiEditor_gutter.y),dip(uiEditor_gutter.x+uiEditor_gutter.w),dip(ch)};
         InvalidateRect(canvas,&area,FALSE);
     }
     ITextDocument *textDoc=suspend_format(w);
@@ -194,12 +194,14 @@ static int completion_key(int key) {
 static void paint_gutter(HDC dc) {
     int firstLine=(int)SendMessageW(app->source,EM_GETFIRSTVISIBLELINE,0,0);
     int total=(int)SendMessageW(app->source,EM_GETLINECOUNT,0,0);
-    box(dc,0,35,72,ch-35,panel); box(dc,70,35,1,ch-35,line);
+    const Slot *g=&uiEditor_gutter;
+    box(dc,g->x,g->y,g->w,ch+g->h-uiEditorHeight,panel);
+    box(dc,g->x+g->w-2,g->y,1,ch+g->h-uiEditorHeight,line);
     for (int n=firstLine;n<total && n<firstLine+160;n++) {
         int at=(int)SendMessageW(app->source,EM_LINEINDEX,n,0);
         if (at<0) break;
         POINT p={0}; SendMessageW(app->source,EM_POSFROMCHAR,(WPARAM)&p,at);
-        int y=36+logical(p.y);
+        int y=uiEditor_document.y+logical(p.y);
         if (y>=ch) break;
         if (y<30) continue;
         int row=source_row(at,n)+1;
@@ -219,7 +221,7 @@ static void paint_gutter(HDC dc) {
     }
 }
 static void click_gutter(int x,int y) {
-    POINT p={0,dip(y-36)};
+    POINT p={0,dip(y-uiEditor_document.y)};
     int n=(int)SendMessageW(app->source,EM_CHARFROMPOS,0,(LPARAM)&p);
     if (n<0) return;
     if(x>=51) {

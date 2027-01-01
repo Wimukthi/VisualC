@@ -1,0 +1,12 @@
+Menu bar|1 840 100 0 0 1 1 @headings 0
+Button file 16 16 48 30 - - File
+Button edit 67 16 48 30 - - Edit
+Button view 118 16 56 30 - - View
+Button project 177 16 73 30 - - Project
+Button insert 253 16 61 30 - - Insert
+Button format 317 16 71 30 - - Format
+Button run 391 16 48 30 - - Run
+Button debug 442 16 66 30 - - Debug
+Button tools 511 16 58 30 - - Tools
+Button window 572 16 81 30 - - Window
+Button help 656 16 54 30 - - Help

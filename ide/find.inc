@@ -2,8 +2,9 @@
 static HWND findBox;
 static int finding;
 static void place_find(int left,int top) {
-    int width=clamp(cw-364,150,270);
-    place(findBox,left+cw-width-5,top+4,width,26,finding && view);
+    const Slot *s=&uiEditor_search;
+    int width=clamp(cw-364,min(150,s->w),s->w);
+    place(findBox,left+cw-uiEditorWidth+s->x+s->w-width,top+s->y,width,s->h,finding && view);
 }
 static void close_find(void) {
     if(!finding) return;

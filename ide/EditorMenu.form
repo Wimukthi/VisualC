@@ -1,0 +1,14 @@
+Editor menu|1 340 404 0 0 1 1 @context 1
+Button item1 8 8 324 29 x:gotodef - Go to Definition
+Button item2 8 40 324 29 x:refs - Find References
+Button item3 8 72 324 29 x:typeinfo - Symbol Type
+Button item4 8 104 324 29 x:params - Parameter Info
+Button item5 8 136 324 29 x:complete - Complete Symbol
+Label item6 8 168 324 16 x -
+Button item7 8 186 324 29 x:quickfind - Find…
+Button item8 8 218 324 29 x:fold - Toggle Block
+Button item9 8 250 324 29 x:mark - Toggle Breakpoint
+Label item10 8 282 324 16 x -
+Button item11 8 300 324 29 x:cut - Cut
+Button item12 8 332 324 29 x:copy - Copy
+Button item13 8 364 324 29 x:paste - Paste

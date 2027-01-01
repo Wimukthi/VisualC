@@ -5,6 +5,9 @@ call bootstrap.cmd || exit /b 1
 build\seed\VisualC.exe --next || exit /b 2
 build\next\VisualC.exe --verify || exit /b 3
 fc /b build\next\Main.ui.h build\verify\Main.ui.h || exit /b 4
+fc /b build\next\designer.h build\verify\designer.h || exit /b 4
+fc /b build\next\handlers.inc build\verify\handlers.inc || exit /b 4
+fc /b build\next\designer.rc build\verify\designer.rc || exit /b 4
 build\verify\VisualC.exe --counter || exit /b 5
 build\verify\VisualC.exe --test || exit /b 6
 build\test\Counter.exe || exit /b 7
@@ -16,5 +19,6 @@ build\verify\VisualC.exe --integration-test || exit /b 12
 build\verify\VisualC.exe --paint-test || exit /b 13
 build\verify\VisualC.exe --visual-test || exit /b 14
 build\verify\VisualC.exe --self-test || exit /b 15
-echo Self-host editor, dark controls, dialogs, flat icons, resizing, folding, search, project settings, semantic references, parameter hints, SQLite, ActiveX, hover, multi-form, debugger, self-build, counter, theme, DPI, docking and designer tests passed.
+build\verify\VisualC.exe --extension-test || exit /b 16
+echo Custom panes, menus, toolbars, commands, self-host editor, dark controls, dialogs, flat icons, resizing, folding, search, project settings, semantic references, parameter hints, SQLite, ActiveX, hover, multi-form, debugger, self-build, counter, theme, DPI, docking and designer tests passed.
 

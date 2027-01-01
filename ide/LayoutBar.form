@@ -1,0 +1,9 @@
+Layout toolbar|1 338 100 0 0 1 1 @bar 1 formatbar
+Label slot0 8 16 12 30 - -
+Button slot1 20 16 34 30 -:grid -
+Button slot2 54 16 34 30 -:centerx -
+Button slot3 88 16 34 30 -:centery -
+Button slot4 122 16 34 30 -:front -
+Button slot5 156 16 34 30 -:back -
+Button slot6 190 16 34 30 -:zoomin -
+Button slot7 224 16 34 30 -:zoomout -

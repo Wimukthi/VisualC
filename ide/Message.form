@@ -1,0 +1,5 @@
+VisualC|1 720 270 50 50 1 1 @dialog 105
+Label field501 28 28 664 152 - -
+Button yes 230 200 144 44 - - Yes
+Button no 388 200 144 44 - - No
+Button cancel 546 200 144 44 - - Cancel

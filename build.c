@@ -1,5 +1,6 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include <stdio.h>
+#include <limits.h>
 #include <string.h>
 #include <stdlib.h>
 #include <direct.h>
@@ -12,7 +13,7 @@ static int identifier(const char *s) {
 }
 
 /* Emit one header containing the public form and a private binding table. */
-static int generate(FILE *in, FILE *out,int index,int *extras) {
+static int generate(FILE *in, FILE *out,int index,int *extras,int ide) {
     char title[256], line[2048];
     int startX=0,startY=0,db=0,ax=0;
     int version, width, height, count = 0;
@@ -24,6 +25,9 @@ static int generate(FILE *in, FILE *out,int index,int *extras) {
     fprintf(out,"#pragma once\n#include <stddef.h>\n#include \"state.h\"\n"
         "typedef struct HWND__ *UiControl;\n"
         "typedef struct { MainState state;\n");
+    /* Read the same rows three times to emit handles, handler declarations
+       and the runtime item table in a consistent order. This avoids building
+       a second in-memory document model in the application compiler. */
     long start = ftell(in);
     for (int pass=0; pass<3; ++pass) {
         if (fseek(in,start,SEEK_SET)) return 1;
@@ -32,6 +36,7 @@ static int generate(FILE *in, FILE *out,int index,int *extras) {
             int x,y,w,h,n=0;
             if (sscanf(line,"%15s %63s %d %d %d %d %123s %63s%n",
                 kind,name,&x,&y,&w,&h,anchor,fn,&n)!=8) return 1;
+            if (ide && strcmp(name,"source") && strcmp(name,"status")) continue; /* Other controls use the shared surface factory. */
             char *binding=strchr(anchor,':');
             if (binding) {
                 *binding++=0;
@@ -59,7 +64,7 @@ static int generate(FILE *in, FILE *out,int index,int *extras) {
                  strcmp(kind,"OLE") && strcmp(kind,"ActiveX")) ||
                 x<0 || y<0 || w<1 || h<1 || strspn(anchor,"-xyb")!=strlen(anchor)) return 1;
             if (!pass) {
-                if (++count>128) return 1;
+                count++;
                 fprintf(out,"    UiControl %s;\n",name);
             } else if (pass==1) {
                 if (*fn!='-') {
@@ -103,11 +108,14 @@ int semantic_header(const char *dir) {
     if (!in) return 1;
     sprintf(path,"%s/Main.ui.h",dir);
     FILE *out=fopen(path,"w");
-    int rc=!out || generate(in,out,0,NULL);
+    int rc=!out || generate(in,out,0,NULL,0);
     fclose(in);
     if(out && fclose(out)) rc=1;
     return rc;
 }
+/* Bootstrap and self-host builds share this entry point. The target selects
+   an output directory, never an arbitrary command line. The IDE also runs
+   ide/generate.c in the compiler script to build its additional surfaces. */
 int build_project(const char *target) {
     int test=!strcmp(target,"test");
     int app=test || !strcmp(target,"counter");
@@ -120,7 +128,7 @@ int build_project(const char *target) {
     FILE *in=fopen(app?"Counter/Main.form":"ide/Main.form","rb");
     if (!in) return 2;
     FILE *out=fopen(path,"w");
-    int bad=!out || generate(in,out,0,NULL);
+    int bad=!out || generate(in,out,0,NULL,!app);
     fclose(in);
     if (out && fclose(out)) bad=1;
     if (bad) return 3;
@@ -133,7 +141,7 @@ int build_project(const char *target) {
 int build_workspace(unsigned id,int count,int startup,int debug,const Settings *config) {
     int extras=0;
     char path[256], cmd[320];
-    if (count<1 || count>12 || startup<1 || startup>count) return 1;
+    if (count<1 || count>INT_MAX/3 || startup<1 || startup>count) return 1;
     sprintf(path,"build/work%u/units.rsp",id);
     FILE *rsp=fopen(path,"w");
     if (!rsp) return 1;
@@ -157,7 +165,7 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
         FILE *in=fopen(path,"rb");
         sprintf(path,"build/work%u/F%d/Main.ui.h",id,n);
         FILE *out=fopen(path,"w");
-        int failed=!in || !out || generate(in,out,n,&extras);
+        int failed=!in || !out || generate(in,out,n,&extras,0);
         if (in) fclose(in);
         if (out && fclose(out)) failed=1;
         if (failed) { fclose(rsp); return 3; }

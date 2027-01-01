@@ -1,8 +1,12 @@
-static PCWSTR panelName[]={L"Toolbox",L"Project Explorer",L"Properties",L"Form Layout"};
+/* Slot pointers remain valid for the process lifetime. The floating
+   and docked views share the same HWND, title and designer width. */
+static const Slot **panelSlot;
+static const Slot *propertyKey[]={&uiProperties_key0,&uiProperties_key1,&uiProperties_key2,&uiProperties_key3,&uiProperties_key4,&uiProperties_key5,&uiProperties_key6,&uiProperties_key7,&uiProperties_key8};
+static const Slot *propertyValue[]={&uiProperties_value0,&uiProperties_value1,&uiProperties_value2,&uiProperties_value3,&uiProperties_value4,&uiProperties_value5,&uiProperties_value6,&uiProperties_value7,&uiProperties_value8};
 static int moving=-1,startDrag=-1,layoutDrag;
 static POINT origin;
-static int dockWidth(int i) { return i==TOOLS?196:294; }
-static int dockHeight(int i) { return i==TOOLS?610:i==PROJECT?190:i==PROPERTIES?422:218; }
+static int dockWidth(int i) { return panelSlot[i]->w; }
+static int dockHeight(int i) { return i>=FIRST_PANE?panelSlot[i]->h+28:i==TOOLS?610:i==PROJECT?190:i==PROPERTIES?422:218; }
 static void dock_panel(int id,int detach) {
     HWND w=pane[id];
     if (floating[id]==detach) return;
@@ -25,10 +29,22 @@ static void dock_panel(int id,int detach) {
     arrange();
 }
 static int toolTop;
+_Static_assert(_countof(toolRows)==NT,"Every toolbox control needs one designer row");
+/* A row number is a display position. Only translate it to a tool kind
+   after checking the scroll range, including on drag-capture messages. */
+static int tool_row(int kind) {
+    for(int i=0;i<NT;i++) if(toolRows[i].kind==kind) return i;
+    return -1;
+}
+static void dock_label(HDC dc,const Slot *a,int dx,COLORREF color,int style) {
+    label(dc,a->x+dx,a->y,a->w,a->h,a->text,color,style);
+}
 static int rows_for(int height) { return clamp((height-180)/29,8,NT); }
 static void form_picker(HWND w) {
     HMENU list=CreatePopupMenu();
-    Action choices[FORM_LIMIT+1]={0}; wchar_t captions[FORM_LIMIT][128];
+    Action *choices=calloc((size_t)forms+1,sizeof *choices);
+    wchar_t (*captions)[128]=calloc(forms,sizeof *captions);
+    if(!choices || !captions) { free(choices); free(captions); DestroyMenu(list); return; }
     HBRUSH menuBrush=CreateSolidBrush(panel);
     MENUINFO info={sizeof info,MIM_BACKGROUND,0,0,menuBrush}; SetMenuInfo(list,&info);
     for (int i=0;i<forms;i++) {
@@ -38,23 +54,52 @@ static void form_picker(HWND w) {
     }
     AppendMenuW(list,MF_SEPARATOR,0,NULL);
     choices[forms]=(Action){NEW,L"Add Form…",NULL};
-    AppendMenuW(list,MF_OWNERDRAW,100,(PCWSTR)&choices[forms]);
-    POINT p={dip(30),dip(56)}; ClientToScreen(w,&p);
+    AppendMenuW(list,MF_OWNERDRAW,forms+1,(PCWSTR)&choices[forms]);
+    POINT p={dip(30),dip(uiExplorer_files.y)}; ClientToScreen(w,&p);
     int pick=TrackPopupMenu(list,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,header,NULL);
     DestroyMenu(list); DeleteObject(menuBrush);
-    if (pick==100) command(ADDFORM); else if (pick) goto_page(pick-1,0);
+    free(choices); free(captions);
+    if (pick==forms+1) command(ADDFORM); else if (pick) goto_page(pick-1,0);
+}
+/* The short docked explorer may show only three rows. Its header opens
+   every form in one click without scrolling past implementation files. */
+static void surface_picker(HWND w) {
+    HMENU menu=CreatePopupMenu();
+    Action *items=calloc(hostCount,sizeof *items);
+    if(!items) { DestroyMenu(menu); return; }
+    HBRUSH brush=CreateSolidBrush(panel);
+    MENUINFO info={sizeof info,MIM_BACKGROUND,0,0,brush};
+    SetMenuInfo(menu,&info);
+    append_creators(menu);
+    for(int i=BASE_FILES;i<designEnd;i++) {
+        int k=additions[i-BASE_FILES].kind;
+        items[i]=(Action){k==EXT_PANE?PANE0+2:k==EXT_MENU?DESIGN:k==EXT_BAR?TOOLBAR:RUN,host_caption(i),NULL};
+        AppendMenuW(menu,MF_OWNERDRAW,i+1,(PCWSTR)&items[i]);
+    }
+    if(designEnd>BASE_FILES) AppendMenuW(menu,MF_SEPARATOR,0,NULL);
+    for(int i=0;i<formsEnd;i++) if(host_visual(i) && (i<BASE_FILES || i>=designEnd)) {
+        items[i]=(Action){DESIGN,host_files[i]+4,NULL};
+        AppendMenuW(menu,MF_OWNERDRAW,i+1,(PCWSTR)&items[i]);
+    }
+    POINT p={0,dip(uiExplorer_files.y)}; ClientToScreen(w,&p);
+    int pick=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,header,NULL);
+    DestroyMenu(menu); DeleteObject(brush);
+    free(items);
+    if(pick>CREATE_BASE) command(pick-CREATE_BASE);
+    else if(pick) host_open(pick-1);
 }
 static void project_draw(HDC dc,int width,int height) {
     if(hostFile>=0) {
-        int rows=max(1,(height-56)/26);
+        int rows=max(1,(height-uiExplorer_files.y)/26);
         hostTop=clamp(hostTop,0,max(0,HOST_COUNT-rows));
         flat(dc,8,28,26,28,PANE0+1,1);
-        label(dc,40,28,width-48,28,L"VisualC    /    Source",ink,2);
+        label(dc,40,uiExplorer_picker.y,width-68,uiExplorer_picker.h,uiExplorer_picker.text,ink,2);
+        label(dc,width-26,uiExplorer_picker.y,22,uiExplorer_picker.h,L"▾",blue,1);
         for(int j=0;j<rows && j+hostTop<HOST_COUNT;j++) {
-            int i=j+hostTop,y=56+26*j;
+            int i=j+hostTop,y=uiExplorer_files.y+26*j;
             if(i==hostFile) { box(dc,3,y,width-6,26,tile); box(dc,3,y,3,26,blue); }
-            flat(dc,12,y,28,26,i?CODE:DESIGN,1);
-            label(dc,46,y,width-50,26,host_files[i],i==hostFile?blue:ink,0);
+            flat(dc,12,y,28,26,host_visual(i)?DESIGN:CODE,1);
+            label(dc,46,y,width-50,26,host_caption(i),i==hostFile?blue:ink,0);
         }
         return;
     }
@@ -62,14 +107,15 @@ static void project_draw(HDC dc,int width,int height) {
     flat(dc,30,28,23,28,PANE0+1,1);
     wchar_t caption[100]; swprintf_s(caption,100,L"%s%d  %s",first==active+1?L"★ ":L"",active+1,doc.title);
     label(dc,54,28,width-145,28,caption,ink,2);
-    label(dc,width-85,28,28,28,L"‹",blue,3); label(dc,width-57,28,28,28,L"›",blue,3);
-    label(dc,width-29,28,28,28,L"+",blue,3);
+    dock_label(dc,&uiExplorer_previous,width-uiExplorerWidth,blue,3);
+    dock_label(dc,&uiExplorer_next,width-uiExplorerWidth,blue,3);
+    dock_label(dc,&uiExplorer_create,width-uiExplorerWidth,blue,3);
     if (projectFold) return;
     wchar_t layoutName[32],codeName[32]; swprintf_s(layoutName,32,L"Form%d.form",active+1);
     swprintf_s(codeName,32,L"Form%d.c",active+1);
     PCWSTR files[]={layoutName,codeName,L"state.h"};
     for (int i=0;i<3;i++) {
-        int y=56+i*26;
+        int y=uiExplorer_files.y+i*26;
         if (i==view) { box(dc,4,y,width-8,26,tile); box(dc,4,y,3,26,blue); }
         flat(dc,42,y,28,26,i?CODE:DESIGN,1);
         label(dc,74,y,width-80,26,files[i],ink,0);
@@ -77,19 +123,23 @@ static void project_draw(HDC dc,int width,int height) {
 }
 static void toolbox_draw(HDC dc,int width,int height) {
     int shown=rows_for(height),split=60+shown*29;
-    label(dc,12,30,width-74,26,L"Controls",muted,2);
-    label(dc,width-64,30,30,26,L"▲",blue,1); label(dc,width-34,30,30,26,L"▼",blue,1);
+    dock_label(dc,&uiToolbox_controls,0,muted,2);
+    dock_label(dc,&uiToolbox_up,width-uiToolboxWidth,blue,1);
+    dock_label(dc,&uiToolbox_down,width-uiToolboxWidth,blue,1);
     toolTop=clamp(toolTop,0,NT-shown);
     for (int i=toolTop;i<toolTop+shown;i++) {
         int y=60+(i-toolTop)*29;
-        if (i==hot || i==tool) box(dc,5,y,width-10,28,tile);
-        if (i==tool) box(dc,5,y,3,28,blue);
-        flat(dc,10,y,32,28,INSERT0+i,1);
-        label(dc,49,y,width-52,28,i==7?L"Multiline":tools[i].type,ink,0);
+        int kind=toolRows[i].kind;
+        const Slot *row=toolRows[i].slot;
+        int rw=row->w+width-uiToolboxWidth;
+        if(kind==hot || kind==tool) box(dc,row->x,y,rw,row->h,tile);
+        if(kind==tool) box(dc,row->x,y,3,row->h,blue);
+        flat(dc,row->x+5,y,32,row->h,INSERT0+kind,1);
+        label(dc,row->x+44,y,rw-44,row->h,row->text,ink,0);
     }
     if (height<380) return;
     box(dc,0,split,width,28,tile);
-    label(dc,10,split,width-16,28,L"Document Outline",ink,2);
+    label(dc,uiToolbox_outline.x,split,width-16,uiToolbox_outline.h,uiToolbox_outline.text,ink,2);
     int rows=max(1,(height-split-31)/26);
     outlineStart=clamp(outlineStart,0,max(0,doc.count+1-rows));
     for (int j=0;j<rows && j+outlineStart<=doc.count;j++) {
@@ -104,9 +154,11 @@ static void toolbox_draw(HDC dc,int width,int height) {
     }
 }
 static RECT monitor_rect(int width,int height) {
-    int mw=min(width-32,(height-64)*16/9),mh=mw*9/16;
-    int x=(width-mw)/2;
-    return (RECT){x,36,x+mw,36+mh};
+    const Slot *a=&uiFormLayout_monitor;
+    int available=width+a->w-uiFormLayoutWidth;
+    int mw=max(8,min(available,(height+a->h-uiFormLayoutHeight)*16/9)),mh=mw*9/16;
+    int x=a->x+(available-mw)/2;
+    return (RECT){x,a->y,x+mw,a->y+mh};
 }
 static void layout_draw(HDC dc,int width,int height) {
     if (height<104) return;
@@ -117,7 +169,8 @@ static void layout_draw(HDC dc,int width,int height) {
     box(dc,r.left-3,r.top-3,w+6,h+6,line);
     box(dc,r.left,r.top,w,h,back);
     box(dc,x,y,a,b,tile); outline(dc,x,y,a,b,blue); box(dc,x,y,a,5,blue);
-    label(dc,3,height-26,width-6,24,L"Drag to set startup position",muted,1);
+    const Slot *tip=&uiFormLayout_instruction;
+    label(dc,tip->x,height+tip->y-uiFormLayoutHeight,width+tip->w-uiFormLayoutWidth,tip->h,tip->text,muted,1);
 }
 static void start_position(int x,int y,int width,int height) {
     RECT r=monitor_rect(width,height);
@@ -128,15 +181,22 @@ static void start_position(int x,int y,int width,int height) {
     if (!dirty) { dirty=1; title(); }
     InvalidateRect(pane[LAYOUT],NULL,FALSE);
 }
+/* Scale the editable rows together when docked. Leave the heading at
+   its designed height and hide help before shrinking below 21 DIP. */
+static void property_cell(HWND control,const Slot *slot,int width,int step,int visible) {
+    int y=62+MulDiv(slot->y-62,step,32);
+    place(control,slot->x,y,slot->w+(slot->x>=90?width-uiPropertiesWidth:0),
+        MulDiv(slot->h,step,32),visible);
+}
 static void arrange_properties(int width,int height) {
     int step=clamp((height-64)/PROPS,21,32);
-    place(heading,9,30,width-18,28,1);
-    for (int i=0;i<PROPS;i++) {
-        int y=62+i*step;
-        place(labels[i],12,y,76,step-1,1);
-        place(prop[i],92,y,width-101,step-1,1);
+    const Slot *a=&uiProperties_heading,*b=&uiProperties_hint;
+    place(heading,a->x,a->y,width+a->w-uiPropertiesWidth,a->h,1);
+    for(int i=0;i<PROPS;i++) {
+        property_cell(labels[i],propertyKey[i],width,step,1);
+        property_cell(prop[i],propertyValue[i],width,step,1);
     }
-    place(hint,10,72+step*PROPS,width-20,48,height>=120+step*PROPS);
+    place(hint,b->x,b->y,width+b->w-uiPropertiesWidth,b->h,height>=b->y+b->h);
 }
 static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if (msg==WM_NCCREATE) SetWindowLongPtrW(w,GWLP_USERDATA,(LONG_PTR)((CREATESTRUCTW *)lp)->lpCreateParams);
@@ -146,23 +206,27 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     int x=logical(GET_X_LPARAM(lp)),y=logical(GET_Y_LPARAM(lp));
     int split=60+rows_for(height)*29;
     int k=y>=60 && y<split?toolTop+(y-60)/29:-1;
-    if (k>=NT) k=-1;
+    k=k>=0 && k<NT?toolRows[k].kind:-1;
     switch (msg) {
     case WM_ERASEBKGND: return 1;
     case WM_SIZE:
+        if(scale && paneSpec[id]->count) resize_fields(paneSpec[id],width,height);
         if (id==PROPERTIES && prop[PROPS-1]) arrange_properties(width,height);
         return 0;
     case WM_GETMINMAXINFO:
         if (floating[id]) ((MINMAXINFO *)lp)->ptMinTrackSize=(POINT){dip(dockWidth(id)),dip(id==PROPERTIES?310:id==TOOLS?375:166)};
         return 0;
-    case WM_COMMAND: case WM_DRAWITEM: case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC:
+    case WM_COMMAND:
+        if(designer_notify(paneSpec[id],wp,lp) || id>=FIRST_PANE) return 0;
+        return SendMessageW(frame,msg,wp,lp);
+    case WM_DRAWITEM: case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORBTN:
         return SendMessageW(frame,msg,wp,lp);
     case WM_PAINT: {
         PAINTSTRUCT ps; HDC target=BeginPaint(w,&ps);
         HDC dc=begin_buffer(&panelBuffer[id],target,ps.rcPaint); SetBkMode(dc,TRANSPARENT);
         box(dc,0,0,width,height,panel);
         box(dc,0,0,width,28,tile);
-        label(dc,10,0,width-61,28,panelName[id],ink,2);
+        label(dc,10,0,width-61,28,panelSlot[id]->text,ink,2);
         flat(dc,width-52,0,25,28,floating[id]?PIN_ICON:FLOAT_ICON,1);
         label(dc,width-27,0,26,28,L"×",ink,1);
         if (id==TOOLS) toolbox_draw(dc,width,height);
@@ -195,24 +259,24 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             GetCursorPos(&origin); startDrag=id; SetCapture(w); return 0;
         }
         if (id==PROJECT) {
-            if(hostFile>=0) { if(y>=56) host_open(hostTop+(y-56)/26); return 0; }
-            if (y<56 && x>=width-85) { command(x<width-57?PREVFORM:x<width-29?NEXTFORM:ADDFORM); }
-            else if (y<56 && x>28) form_picker(w);
-            else if (y<56) { projectFold=!projectFold; InvalidateRect(w,NULL,FALSE); }
-            else if (!projectFold && y<134) switch_view((y-56)/26);
+            if(hostFile>=0) { if(y>=uiExplorer_files.y) host_open(hostTop+(y-uiExplorer_files.y)/26); else surface_picker(w); return 0; }
+            if (y<uiExplorer_files.y && x>=width-uiExplorerWidth+uiExplorer_previous.x) { command(x<width-uiExplorerWidth+uiExplorer_next.x?PREVFORM:x<width-uiExplorerWidth+uiExplorer_create.x?NEXTFORM:ADDFORM); }
+            else if (y<uiExplorer_files.y && x>28) form_picker(w);
+            else if (y<uiExplorer_files.y) { projectFold=!projectFold; InvalidateRect(w,NULL,FALSE); }
+            else if (!projectFold && y<uiExplorer_files.y+78) switch_view((y-uiExplorer_files.y)/26);
         } else if (id==TOOLS) {
-            if (y<60 && x>=width-64) { toolTop+=x>=width-34?4:-4; InvalidateRect(w,NULL,FALSE); }
+            if (y<60 && x>=width-uiToolboxWidth+uiToolbox_up.x) { toolTop+=x>=width-uiToolboxWidth+uiToolbox_down.x?4:-4; InvalidateRect(w,NULL,FALSE); }
             else if (k>=0) { if (view) switch_view(0); tool=k; SetCapture(w); redraw(); }
             else if (y>=split+31) {
                 int i=(y-split-31)/26+outlineStart-1;
-                if (i>=-1 && i<doc.count) { switch_view(0); select_item(i); }
+                if (i>=-1 && i<doc.count) { if(view) switch_view(0); select_item(i); }
             }
         } else if (id==LAYOUT && height>104) {
             remember(); layoutDrag=1; SetCapture(w); start_position(x,y,width,height);
         }
         return 0;
     case WM_MOUSELEAVE:
-        if (id==TOOLS && hot>=0) { damage(w,4,60+(hot-toolTop)*29,width-8,29); hot=-1; }
+        if (id==TOOLS && hot>=0) { damage(w,4,60+(tool_row(hot)-toolTop)*29,width-8,29); hot=-1; }
         return 0;
     case WM_MOUSEMOVE: {
         POINT pt; GetCursorPos(&pt);
@@ -230,8 +294,8 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
                 SendMessageW(canvas,WM_MOUSEMOVE,wp,MAKELPARAM(pt.x,pt.y));
             } else if (hot!=k) {
                 TRACKMOUSEEVENT track={sizeof track,TME_LEAVE,w,0}; TrackMouseEvent(&track);
-                if (hot>=0) damage(w,4,60+(hot-toolTop)*29,width-8,29);
-                if (k>=0) damage(w,4,60+(k-toolTop)*29,width-8,29);
+                if (hot>=0) damage(w,4,60+(tool_row(hot)-toolTop)*29,width-8,29);
+                if (k>=0) damage(w,4,60+(tool_row(k)-toolTop)*29,width-8,29);
                 hot=k;
             }
         }
@@ -260,11 +324,18 @@ static void create_shell(void) {
     cls.hInstance=GetModuleHandleW(NULL); cls.hCursor=LoadCursorW(NULL,IDC_ARROW);
     cls.lpfnWndProc=chrome_proc; cls.lpszClassName=L"VCCommands";
     RegisterClassW(&cls);
-    header=CreateWindowW(cls.lpszClassName,L"Menus and toolbar",WS_CHILD,0,0,1,1,frame,NULL,cls.hInstance,NULL);
+    header=CreateWindowW(cls.lpszClassName,uiMain_chrome.text,WS_CHILD,0,0,1,1,frame,NULL,cls.hInstance,NULL);
     cls.lpfnWndProc=dock_proc; cls.lpszClassName=L"VCToolWindow"; cls.style=CS_DBLCLKS;
     RegisterClassW(&cls);
+    index_actions();
+    panelSlot=shell_memory(PANELS,sizeof *panelSlot);
+    const Slot *docks[]={&uiMain_toolbox,&uiMain_explorer,&uiMain_inspector,&uiMain_layout};
+    for(int i=0;i<PANELS;i++) panelSlot[i]=i<FIRST_PANE?docks[i]:&paneSpec[i]->box;
     for (int i=0;i<PANELS;i++) pane[i]=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_CONTROLPARENT,
-        cls.lpszClassName,panelName[i],WS_CHILD|WS_CLIPCHILDREN,0,0,1,1,frame,NULL,cls.hInstance,(void *)(INT_PTR)i);
+        cls.lpszClassName,panelSlot[i]->text,WS_CHILD|WS_CLIPCHILDREN,0,0,1,1,frame,NULL,cls.hInstance,(void *)(INT_PTR)i);
+    for(int i=0;i<PANELS;i++) pane_fields(pane[i],paneSpec[i]);
+    pane_fields(frame,rootSpec);
+    pane_fields(canvas,editorSpec);
     SetParent(heading,pane[PROPERTIES]); SetParent(hint,pane[PROPERTIES]);
     for (int i=0;i<PROPS;i++) { SetParent(labels[i],pane[PROPERTIES]); SetParent(prop[i],pane[PROPERTIES]); }
 }
@@ -280,7 +351,9 @@ void workspace_settings(int save) {
         if (fscanf(f,"%d %d %d",&a,&b,&g)!=3) { fclose(f); return; }
         toolbar=!!a; layoutBar=!!b; grid=g==1?1:(int)options.gridSize;
     }
-    for (int i=0;i<PANELS;i++) {
+    /* Legacy preferences have four positional rows. Store additions by
+       stable slot so a changed build cannot inherit another pane's state. */
+    for (int i=0;i<FIRST_PANE;i++) {
         RECT r; GetWindowRect(pane[i],&r);
         if (save) fprintf(f,"%d %d %ld %ld %ld %ld\n",hidden[i],floating[i],r.left,r.top,r.right,r.bottom);
         else {
@@ -288,6 +361,37 @@ void workspace_settings(int save) {
             if (fscanf(f,"%d %d %ld %ld %ld %ld",&hide,&detach,&r.left,&r.top,&r.right,&r.bottom)!=6) break;
             hidden[i]=!!hide;
             if (detach && MonitorFromRect(&r,MONITOR_DEFAULTTONULL) && r.right>r.left && r.bottom>r.top) {
+                dock_panel(i,1);
+                SetWindowPos(pane[i],NULL,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOACTIVATE|SWP_NOZORDER);
+            }
+        }
+    }
+    if(save) {
+        for(int j=0;j<numberedCount;j++) {
+            const ExtSpec *e=builtExtensions+j;
+            if(e->kind==EXT_PANE) {
+                int i=FIRST_PANE+e->index;
+                RECT r; GetWindowRect(pane[i],&r);
+                fprintf(f,"%d %d %d %d %ld %ld %ld %ld\n",e->identity,e->kind,hidden[i],floating[i],r.left,r.top,r.right,r.bottom);
+            } else if(e->kind==EXT_BAR) fprintf(f,"%d %d %d 0 0 0 0 0\n",e->identity,e->kind,barHidden[e->index]);
+        }
+    } else {
+        int j,k,hide,detach; RECT r;
+        while(fscanf(f,"%d%d%d%d%ld%ld%ld%ld",&j,&k,&hide,&detach,&r.left,&r.top,&r.right,&r.bottom)==8) {
+            /* Persist file identity, never a compact per-build index. */
+            int lo=0,hi=numberedCount;
+            while(lo<hi) {
+                int mid=lo+(hi-lo)/2;
+                if(builtExtensions[mid].identity<j) lo=mid+1; else hi=mid;
+            }
+            if(lo==numberedCount || builtExtensions[lo].identity!=j || builtExtensions[lo].kind!=k) continue;
+            j=lo;
+            int n=builtExtensions[j].index;
+            if(k==EXT_BAR) barHidden[n]=!!hide;
+            if(k!=EXT_PANE) continue;
+            int i=FIRST_PANE+n;
+            hidden[i]=!!hide;
+            if(detach && r.right>r.left && r.bottom>r.top && MonitorFromRect(&r,MONITOR_DEFAULTTONULL)) {
                 dock_panel(i,1);
                 SetWindowPos(pane[i],NULL,r.left,r.top,r.right-r.left,r.bottom-r.top,SWP_NOACTIVATE|SWP_NOZORDER);
             }

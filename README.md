@@ -18,7 +18,7 @@ VisualC pairs a VB6-style form designer with native C17. Create a Windows applic
 
 ### Change the IDE itself
 
-Choose **File → Open VisualC Source** and press **F5** to build and launch a second VisualC. Edit the form or C sources, save and repeat in the rebuilt copy. [Follow the self-hosting walkthrough](docs/development.md).
+Choose **File → Open VisualC Source** and press **F5** to build and launch a second VisualC. Open **Designer forms ▾** in Project Explorer to [edit the IDE itself](docs/designing-visualc.md), or add dockable windows, menus, toolbars and commands without manual registration. [Follow the self-hosting walkthrough](docs/development.md).
 
 
 | Design | Code | Ship |
@@ -133,7 +133,7 @@ Choose Insert → ActiveX. Set ProgID to a locally registered, trusted 64-bit co
 
 ## Performance
 
-Release applications default to speed optimization. The MSVC backend can use up to four concurrent compilation workers. Repeated launches within the same session can reuse a successful build when the source snapshots, runtime inputs, target executable and debug mode match. Projects with additional preprocessor directives bypass reuse. Code painting is debounced and applied around visible lines. The designer reuses a drawing buffer. Undo snapshots store the populated part of each form. The debugger library loads on demand. The compiler service runs on a background thread and coalesces pending requests. Its native DLLs load on demand and unload after 45 seconds idle. Generated applications do not ship libclang. SQLite and ActiveX support are included only when used. Hover updates use clipped, buffered painting. The designer reuses its canvas bitmap and limits control-move invalidation to the old and new bounds and the position readout.
+Release applications default to speed optimization. The MSVC backend can use up to four concurrent compilation workers. Repeated launches within the same session can reuse a successful build when the source snapshots, runtime inputs, target executable and debug mode match. Projects with additional preprocessor directives bypass reuse. Code painting is debounced and applied around visible lines. The designer reuses a drawing buffer. Undo snapshots copy the populated controls. Inactive application forms store only their actual C and state text. Designer files are discovered during compilation and when opening the source project. The running IDE uses compiled tables, cached child handles and indexed command dispatch. The debugger library loads on demand. The compiler service runs on a background thread and coalesces pending requests. Its native DLLs load on demand and unload after 45 seconds idle. Generated applications do not ship libclang. SQLite and ActiveX support are included only when used. Hover updates use clipped, buffered painting. The designer reuses its canvas bitmap and limits control-move invalidation to the old and new bounds and the position readout.
 
 ## Building and testing
 
@@ -149,4 +149,4 @@ The shell lives in [ide](ide), the form compiler in [build.c](build.c), and the 
 
 ## Limits
 
-A project supports 12 forms and 128 controls per form. Each form has one C source and one state header. The preview approximates native controls. Save replaces files individually. Only run trusted project code. The debugger requires a Windows installation that provides DbgEng and compatible symbol support. Test mixed-DPI monitor moves on the target hardware.
+Projects, designer surfaces and control lists grow on demand. Available memory and Windows resources constrain practical project sizes. Each form has one C source and one state header. The preview approximates native controls. Save replaces files individually. Only run trusted project code. The debugger requires a Windows installation that provides DbgEng and compatible symbol support. Test mixed-DPI monitor moves on the target hardware.

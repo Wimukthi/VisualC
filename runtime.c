@@ -13,6 +13,9 @@ enum { None, Label, Button, Edit, TextBox, CheckBox, Radio, ListBox, ComboBox, F
 #ifdef IDE
 #include "build.h"
 #include "installed.inc"
+int fixture_headers(PCWSTR dest) {
+    return CreateDirectoryW(dest,NULL) && copy_inputs(L"native\\clang-c",dest,1);
+}
 void on_load(Main *);
 void set_theme(Main *,int);
 void startup_preferences(void);
@@ -28,6 +31,7 @@ int integration_test(void);
 int paint_test(void);
 int visual_test(void);
 int self_test(void);
+int extension_test(int childMode);
 void workspace_settings(int save);
 #endif
 #ifdef TEST_COUNTER
@@ -44,6 +48,8 @@ static COLORREF fg,bg,field,face,accent;
 #define VC_THEME 0
 #endif
 static int theme=VC_THEME; /* Project default, independently of IDE preferences. */
+/* The generated item table stores field offsets, not HWNDs. Resolve them
+   against this form instance so the metadata itself stays read-only. */
 static HWND control(const Item *i) {
     return *(HWND *)((char *)&form+i->offset);
 }
@@ -141,6 +147,9 @@ static HFONT font(PCWSTR name) {
     return CreateFontW(-px(16),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,name);
 }
+/* Always recompute from design coordinates and the current monitor DPI.
+   Scaling a previously rounded rectangle would accumulate error each time
+   a window moves between monitors. Reassign fonts before deleting old ones. */
 static void layout(HWND w, UINT scale) {
     RECT r;
     GetClientRect(w,&r);
@@ -208,6 +217,9 @@ static void set_icons(HWND w,UINT scale) {
     }
 }
 #endif
+/* Shared native window procedure for generated applications and the IDE.
+   IDE-only branches delegate workspace commands to Main.c. Ordinary forms
+   dispatch control notifications through their generated binding tables. */
 static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
 #ifdef IDE
     if (form.state.loaded && ide_message(msg,wp,lp)) return 0;
@@ -280,7 +292,7 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
 #ifdef VC_DB
         if (syncing) return 0;
 #endif
-        unsigned j=LOWORD(wp)-100u;
+        unsigned j=(lp?(unsigned)GetDlgCtrlID((HWND)lp):LOWORD(wp))-100u;
         if (j<_countof(items) && items[j].kind==Data && HIWORD(wp)==BN_CLICKED) {
 #ifdef VC_DB
             if (!wcsncmp(items[j].text,L"sqlite:",7)) {
@@ -385,6 +397,8 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR a
         if (!end) return 8;
         *end=0;
     }
+    /* The executable lives under build/<target>. An installed copy redirects
+       writable sources and outputs to the user workspace before building. */
     if (!prepare_root(path,args)) {
         MessageBoxW(NULL,L"Unable to initialize the VisualC build directory. Check permissions and path length.",L"VisualC",MB_ICONERROR); return 8;
     }
@@ -437,6 +451,8 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR a
     return test_counter(&form);
 #else
 #ifdef IDE
+    if (!wcscmp(args,L"--extension-test")) return extension_test(0);
+    if (!wcscmp(args,L"--extension-child")) return extension_test(1);
     if (!wcscmp(args,L"--self-test")) return self_test();
     if (!wcscmp(args,L"--visual-test")) return visual_test();
     if (!wcscmp(args,L"--paint-test")) return paint_test();

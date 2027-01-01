@@ -20,7 +20,9 @@ set "IDEARGS="
 set "EXTRAS="
 if "%4"=="/DTEST_COUNTER" set "EXTRAS=-DTEST_COUNTER"
 if "%2"=="ide" (
-    llvm-rc /I "%LLVMROOT%\include" /fo "build\%1\VisualC.res" assets\VisualC.rc || exit /b 1
+    clang %BASE% -O1 ide\generate.c -o build\%1\designer.exe || exit /b 1
+    build\%1\designer.exe build\%1 || exit /b 1
+    llvm-rc /C 65001 /I "build\%1" /I "%LLVMROOT%\include" /fo "build\%1\VisualC.res" assets\VisualC.rc || exit /b 1
     llvm-dlltool -m i386:x86-64 -d native\clang.def -l build\%1\clang.a || exit /b 1
     clang %BASE% -shared -O2 -Inative native\service.c build\%1\clang.a -o build\%1\semantic.dll || exit /b 1
     set "IDEARGS=-DIDE build.c build\%1\VisualC.res -lmsimg32 -lwinhttp -lbcrypt"

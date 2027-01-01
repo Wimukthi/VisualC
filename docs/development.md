@@ -7,13 +7,13 @@
 ## Start inside the installed IDE
 
 1. Choose **File → Open VisualC Source** or press **Ctrl+Shift+V**. Save changes to the current project when prompted.
-2. Select a file in Project Explorer. The tree lists the form, C translation units, included modules, resource scripts and compiler commands. Ctrl+Page Up and Ctrl+Page Down cycle through the list.
-3. Open **Main.form** to inspect the base window. Preserve the `source` Edit and `status` Label. The menu, docking, toolbars, editor, property controls and designer canvas are implemented in C. Use `ide/shell.inc`, `ide/dock.inc` and `ide/workspace.inc` for those changes.
-4. Try a small change in `ide/shell.inc`, such as changing the About menu caption. Press Ctrl+S. The editor checks for external changes before replacing a source file.
+2. Select a file in Project Explorer. The tree lists the designer forms, C translation units, included modules, resource scripts and compiler commands. Ctrl+Page Up and Ctrl+Page Down cycle through the list.
+3. Click **Designer forms ▾** in Project Explorer. Choose **Main.form** for the shell, **Settings.form** for the settings dialog, or **HelpMenu.form** for Help commands.
+4. In **HelpMenu.form**, select **About VisualC**. Change **Text** to **About my build**, press Enter and save with Ctrl+S. Double-click the row to inspect its C handler. Press F7 to return to the design.
 5. Press F5. The running IDE generates its own header, compiles the source, links another copy and launches it in self-host mode. Verify your change in the new window. You can repeat the process there. **Run → Rebuild VisualC** compiles without launching.
 6. Close the child before rebuilding from its parent. The parent executable stays intact. A failed build reports errors in Output. Use File → New Project or File → Open Project to return to app development.
 
-The code editor supports highlighting, local suggestions, search and folding in this mode. Form-specific libclang requests and application debugging are disabled while editing VisualC itself. Run F5 for full compiler diagnostics. The project edits one file at a time and prompts on a switch. It does not regenerate the C shell from the designer.
+The code editor supports highlighting, local suggestions, search and folding in this mode. Form-specific libclang requests and application debugging are disabled while editing VisualC itself. Run F5 for full compiler diagnostics. The project edits one file at a time and prompts on a switch. The [designer walkthrough](designing-visualc.md) explains which fields control the shell and how to extend it.
 
 ## Reproduce from a checkout
 
@@ -43,12 +43,12 @@ If the bundled compiler is absent, the build scripts also support MSVC with an x
 
 Run `check.cmd` before packaging. It creates successive IDE generations and compares generated headers. It tests the designer, source navigation, compiler service, native control behavior, SQLite, ActiveX, breakpoints, stepping, theme changes, DPI transitions and repaint bounds. The ActiveX test requires a registered Shell.Explorer.2 component. The debugger test uses Windows DbgEng.
 
-The self-host editor test reads each listed file, opens the actual IDE form, builds a child and runs its UI checks. The installation smoke test uses a separate non-elevating build of the same file list and runs inside a temporary staging folder.
+The self-host editor test reads each listed file, round-trips every IDE form, checks a menu-to-C navigation jump, builds a child and runs its UI checks. The designer test compiles a 160-control application and reloads 15 forms with a 1,400-control startup form. The extension fixture exercises 105 numbered designs, a sparse command number of 100000 and a click on the 140th additional control in the built-in Properties pane. It also binds the sparse command to Help, the standard toolbar and About, rebuilds the IDE and clicks the dialog button. The extension test creates a command, pane, toolbar and menu in a fresh build directory. It checks binding after a rename, automatic C handler registration, button activation, toolbar hit testing, overflow on small screens and dock restoration in the rebuilt IDE. The installation smoke test uses a separate non-elevating build of the same file list and runs inside a temporary staging folder.
 
 ## Keep the guide current
 
 - After changing commands, controls, dialog fields or runtime declarations, run `node tools/reference.mjs`. Commit [the generated reference](reference.md) with the code. CI runs `node tools/reference.mjs --check` on pushes and pull requests to catch stale reference content and broken local guide links.
-- For UI changes set `VISUALC_DOCS=1` in a Windows terminal, run `check.cmd`, then run `node tools/screenshots.mjs` with Node 22 or newer. Inspect all six window captures and the self-host screenshot before committing. Keep the test windows unobstructed.
+- For UI changes set `VISUALC_DOCS=1` in a Windows terminal, run `check.cmd`, then run `node tools/screenshots.mjs` with Node 22 or newer. Inspect the six window captures and four self-host screenshots before committing. Keep the test windows unobstructed.
 - Update the matching tutorial and release notes when behavior changes. The generator cannot determine whether narrative guidance or screenshots are still accurate.
 
 ## Package a release

@@ -1,0 +1,21 @@
+Properties|1 294 408 0 0 1 1 @pane 2 properties
+Label heading 9 30 276 28 x - Selected control
+Label key0 12 62 76 31 - - Name
+TextBox value0 92 62 193 31 x -
+Label key1 12 94 76 31 - - Text
+TextBox value1 92 94 193 31 x -
+Label key2 12 126 76 31 - - Left
+TextBox value2 92 126 193 31 x -
+Label key3 12 158 76 31 - - Top
+TextBox value3 92 158 193 31 x -
+Label key4 12 190 76 31 - - Width
+TextBox value4 92 190 193 31 x -
+Label key5 12 222 76 31 - - Height
+TextBox value5 92 222 193 31 x -
+Label key6 12 254 76 31 - - Anchor
+TextBox value6 92 254 193 31 x -
+Label key7 12 286 76 31 - - Event
+Button value7 92 286 193 31 x -
+Label key8 12 318 76 31 - - Binding
+TextBox value8 92 318 193 31 x -
+Label hint 10 360 274 48 x - Property help

@@ -2,7 +2,7 @@
 
 [Guide](README.md) · [Settings](settings.md) · [Build and release](development.md)
 
-Generated from the toolbox, menu tables, dialog templates, and public C declarations. Run `node tools/reference.mjs` after changing them.
+Generated from the toolbox, menu forms, dialog forms, and public C declarations. Run `node tools/reference.mjs` after changing them.
 
 ## Controls
 
@@ -64,6 +64,10 @@ Generated from the toolbox, menu tables, dialog templates, and public C declarat
 | View | Output | Ctrl+L |
 | View | Standard Toolbar |  |
 | View | Layout Toolbar |  |
+| Project | New dockable window |  |
+| Project | New menu |  |
+| Project | New toolbar |  |
+| Project | New command |  |
 | Project | Project Properties… | Alt+Enter |
 | Project | Add Form | Ctrl+M |
 | Project | Next Form | Ctrl+PgDn |
@@ -121,8 +125,8 @@ Generated from the toolbox, menu tables, dialog templates, and public C declarat
 | Tools | Check C | Ctrl+Shift+D |
 | Tools | Cycle Theme |  |
 | Tools | Snap to Grid |  |
-| Window | Main.form |  |
-| Window | Main.c |  |
+| Window | Main.form | Shift+F7 |
+| Window | Main.c | F7 |
 | Window | state.h |  |
 | Window | Reset Window Layout |  |
 | Help | VisualC Guide |  |
@@ -153,7 +157,6 @@ Generated from the toolbox, menu tables, dialog templates, and public C declarat
 - Show output on build errors
 - Confirm control deletion
 - Restore window layout
-- Check for updates at startup
 - Check for updates at startup
 
 ## Runtime interface

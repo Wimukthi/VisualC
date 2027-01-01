@@ -11,7 +11,9 @@ set "ICONRES="
 if "%2"=="ide" (
 
     set "ICONRES=build\%1\VisualC.res"
-    rc.exe /nologo /fo "build\%1\VisualC.res" assets\VisualC.rc || exit /b 1
+    cl /nologo /utf-8 /std:c17 /MT /O2 /Fobuild\%1\designer.obj /Febuild\%1\designer.exe ide\generate.c || exit /b 1
+    build\%1\designer.exe build\%1 || exit /b 1
+    rc.exe /nologo /c65001 /i "build\%1" /fo "build\%1\VisualC.res" assets\VisualC.rc || exit /b 1
     call :includes
     lib /nologo /machine:x64 /def:native\clang.def /out:build\%1\clang.lib || exit /b 1
     cl /nologo /std:c17 /utf-8 /O2 /MT /W4 /WX /LD /Inative native\service.c build\%1\clang.lib /Fobuild\%1\ /Febuild\%1\semantic.dll || exit /b 1

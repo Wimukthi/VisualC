@@ -1,0 +1,27 @@
+Toolbox|1 193 730 0 0 1 1 @pane 0 toolbox
+Label controls 12 30 119 26 - - Controls
+Button up 129 30 30 26 - - ▲
+Button down 159 30 30 26 - - ▼
+Button tool0 5 60 183 28 x - Button
+Button tool1 5 89 183 28 x - Label
+Button tool2 5 118 183 28 x - TextBox
+Button tool3 5 147 183 28 x - CheckBox
+Button tool4 5 176 183 28 x - Radio
+Button tool5 5 205 183 28 x - ComboBox
+Button tool6 5 234 183 28 x - ListBox
+Button tool7 5 263 183 28 x - Multiline
+Button tool8 5 292 183 28 x - Frame
+Button tool9 5 321 183 28 x - PictureBox
+Button tool10 5 350 183 28 x - Image
+Button tool11 5 379 183 28 x - HScrollBar
+Button tool12 5 408 183 28 x - VScrollBar
+Button tool13 5 437 183 28 x - Timer
+Button tool14 5 466 183 28 x - DriveListBox
+Button tool15 5 495 183 28 x - DirListBox
+Button tool16 5 524 183 28 x - FileListBox
+Button tool17 5 553 183 28 x - Shape
+Button tool18 5 582 183 28 x - Line
+Button tool19 5 611 183 28 x - Data
+Button tool20 5 640 183 28 x - OLE
+Button tool21 5 669 183 28 x - ActiveX
+Label outline 10 698 177 28 x - Document Outline

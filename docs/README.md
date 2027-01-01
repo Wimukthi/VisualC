@@ -39,7 +39,7 @@ Here is the dark control test application with an active checkbox, two radio opt
 
 ## Build the IDE from inside itself
 
-Choose **File → Open VisualC Source**. The Project Explorer lists the IDE sources and its base form. Press F5 to launch a rebuilt copy. [Explore the self-hosting workflow](development.md).
+Choose **File → Open VisualC Source**. In Project Explorer, click **Designer forms ▾** to [design the IDE’s own interface](designing-visualc.md). Press F5 to launch a rebuilt copy. [Explore the self-hosting workflow](development.md).
 
 ## Learn from the examples
 

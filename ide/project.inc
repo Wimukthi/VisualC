@@ -4,6 +4,7 @@ static void sibling(wchar_t *s,PCWSTR base,int i) {
     wcscpy(s,base); wcscpy(wcsrchr(s,L'.'),ext[i]);
 }
 static int write_file(PCWSTR dest,PCWSTR text) {
+    if(!text) return 0;
     int len=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,text,-1,NULL,0,NULL,NULL);
     char *b=malloc(len);
     if (!len || !b) { free(b); return 0; }
@@ -13,6 +14,8 @@ static int write_file(PCWSTR dest,PCWSTR text) {
     if (f && fclose(f)) ok=0;
     free(b); return ok;
 }
+/* Disk files are UTF-8. Normalize LF to CRLF once at the boundary and
+   reject malformed or oversized input before it reaches the editor. */
 static int read_file(PCWSTR name,wchar_t *dst) {
     FILE *f=_wfopen(name,L"rb");
     if (!f) return 0;
@@ -32,41 +35,87 @@ static int read_file(PCWSTR name,wchar_t *dst) {
     }
     dst[j]=0; return 1;
 }
-static void store_page(void) {
+/* Designs may be much larger than the RichEdit text buffer. The UI
+   thread reuses one UTF-16 scratch area for the next parse or save. */
+static wchar_t *layoutText;
+static size_t layoutCapacity;
+static int layout_space(size_t n) {
+    if(n<=layoutCapacity) return 1;
+    if(n>SIZE_MAX/sizeof(wchar_t)) return 0;
+    wchar_t *p=realloc(layoutText,n*sizeof *p);
+    if(!p) return 0;
+    layoutText=p; layoutCapacity=n; return 1;
+}
+static wchar_t *read_layout(PCWSTR pathName) {
+    FILE *f=_wfopen(pathName,L"rb");
+    if(!f) return NULL;
+    __int64 size=_filelengthi64(_fileno(f));
+    char *bytes=size>0 && size<INT_MAX?malloc((size_t)size):NULL;
+    int ok=bytes && fread(bytes,1,(size_t)size,f)==(size_t)size && !ferror(f);
+    fclose(f);
+    int n=ok && layout_space((size_t)size+1)?
+        MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,bytes,(int)size,layoutText,(int)size):0;
+    free(bytes);
+    if(!n) return NULL;
+    layoutText[n]=0;
+    if(wcslen(layoutText)!=(size_t)n) return NULL;
+    return layoutText+(*layoutText==0xfeff);
+}
+static void free_page(Document *p) {
+    free(p->layout.controls);
+    free(p->code[0]); free(p->code[1]);
+    *p=(Document){0};
+}
+static int page_code(Document *p,PCWSTR body,PCWSTR state) {
+    wchar_t *a=_wcsdup(body),*b=_wcsdup(state);
+    if(!a || !b) { free(a); free(b); return 0; }
+    free(p->code[0]); free(p->code[1]);
+    p->code[0]=a; p->code[1]=b;
+    return 1;
+}
+static void release_pages(Document *list,int count) {
+    if(list) for(int i=0;i<count;i++) free_page(list+i);
+    free(list);
+}
+/* Only the active page has live UI state. Flush it before switching
+   forms, saving the project or preparing input for a background build. */
+static int store_page(void) {
     capture_source();
-    pages[active].layout=doc;
-    wcscpy(pages[active].code[0],source[0]);
-    wcscpy(pages[active].code[1],source[1]);
+    if(!copy_design(&pages[active].layout,&doc)) { note(L"Cannot snapshot this form."); return 0; }
+    if(page_code(pages+active,source[0],source[1])) return 1;
+    note(L"Not enough memory to save source.");
+    return 0;
 }
 static void load_page(int n,int tab) {
+    if(!copy_design(&doc,&pages[n].layout)) { note(L"Out of memory loading form."); return; }
     clear_stack(undo,&nu); clear_stack(redo,&nr);
     active=n; view=0; tool=-1; outlineStart=0;
-    doc=pages[n].layout; wcscpy(source[0],pages[n].code[0]); wcscpy(source[1],pages[n].code[1]);
+    wcscpy(source[0],pages[n].code[0]); wcscpy(source[1],pages[n].code[1]);
     switch_view(tab); title(); sync_props(); redraw();
 }
 static void goto_page(int n,int tab) {
     if (n<0 || n>=forms) return;
     if (n==active) { switch_view(tab); return; }
-    store_page(); load_page(n,tab);
+    if(store_page()) load_page(n,tab);
 }
 static void add_form(void) {
-    if (forms==FORM_LIMIT) { note(L"Up to 12 forms per project"); return; }
-    store_page();
+    if(forms>=INT_MAX/3) return; /* Three files per form. */
+    if(!store_page()) return;
     Document *grown=realloc(pages,(forms+1)*sizeof *pages);
     if (!grown) { note(L"Not enough memory for another form"); return; }
     pages=grown;
     Document *p=&pages[forms];
+    *p=(Document){0};
     p->layout=(Design){.width=440,.height=300,.sel=-1,.startX=50,.startY=50};
     swprintf_s(p->layout.title,64,L"Form%d",forms+1);
-    wcscpy(p->code[0],L"#include \"Main.ui.h\"\r\n");
-    wcscpy(p->code[1],L"typedef struct { unsigned count; } MainState;\r\n");
+    if(!page_code(p,L"#include \"Main.ui.h\"\r\n",L"typedef struct { unsigned count; } MainState;\r\n")) { note(L"Cannot allocate form source."); return; }
     forms++; dirty=1; load_page(forms-1,0);
     note(L"Use ui_show(form number) in a handler to open this form.");
 }
 static void file_for(wchar_t *dest,PCWSTR base,int n,int i) {
     if (!n) { sibling(dest,base,i); return; }
     wcscpy(dest,base);
-    swprintf_s(wcsrchr(dest,L'.'),22,L".Form%d%s",n+1,ext[i]);
+    swprintf_s(wcsrchr(dest,L'.'),MAX_PATH-(wcsrchr(dest,L'.')-dest),L".Form%d%s",n+1,ext[i]);
 }
 
 static Settings settings={0,1,L"Application",0,0,0,1},buildSettings;
@@ -75,24 +124,48 @@ static int valid_export(PCWSTR name) {
     if (!_wcsicmp(name,L"con") || !_wcsicmp(name,L"prn") || !_wcsicmp(name,L"aux") || !_wcsicmp(name,L"nul")) return 0;
     return !(wcslen(name)==4 && (!_wcsnicmp(name,L"com",3) || !_wcsnicmp(name,L"lpt",3)) && iswdigit(name[3]));
 }
+/* Header fields after the rectangle store project options. Control rows
+   have eight tokens followed by free text, which may itself contain pipes.
+   The returned buffer is shared and must be consumed before the next call. */
 static wchar_t *serialize_page(const Design *page) {
-    static wchar_t out[CAP];
-    int n=swprintf_s(out,CAP,L"%s|1 %d %d %d %d %d %d %d %d %s %d %d %d %d %d %d\r\n",page->title,page->width,page->height,page->startX,page->startY,forms,first,settings.optimize,settings.strict,settings.name,settings.theme,settings.warn,settings.symbols,settings.major,settings.minor,settings.patch);
+    /* Reserve the actual string lengths plus numeric fields and separators. */
+    size_t needed=512;
+    for(int j=0;j<page->count;j++) {
+        const Widget *a=page->controls+j;
+        needed+=64+wcslen(a->name)+wcslen(a->kind)+wcslen(a->anchor)+wcslen(a->binding)+wcslen(a->event)+wcslen(a->text);
+    }
+    if(!layout_space(needed)) return NULL;
+    wchar_t *out=layoutText;
+    size_t n=swprintf_s(out,needed,L"%s|1 %d %d %d %d %d %d %d %d %s %d %d %d %d %d %d%s\r\n",page->title,page->width,page->height,page->startX,page->startY,forms,first,settings.optimize,settings.strict,settings.name,settings.theme,settings.warn,settings.symbols,settings.major,settings.minor,settings.patch,page->descriptor);
     for (int j=0;j<page->count;j++) {
         const Widget *a=&page->controls[j];
-        n+=swprintf_s(out+n,CAP-n,L"%s %s %d %d %d %d %s%s%s %s %s\r\n",
+        n+=swprintf_s(out+n,needed-n,L"%s %s %d %d %d %d %s%s%s %s %s\r\n",
             a->kind,a->name,a->x,a->y,a->w,a->h,a->anchor,*a->binding?L":":L"",a->binding,a->event,a->text);
     }
     return out;
 }
+static int compare_names(const void *a,const void *b) {
+    return wcscmp(*(PCWSTR const *)a,*(PCWSTR const *)b);
+}
+/* Tokenization modifies buf. Parse into a scratch Design so a bad row
+   cannot replace a good document halfway through loading. The same parser
+   handles application forms and the IDE’s own visual surfaces. */
 static int parse(wchar_t *buf,Design *d) {
-    *d=(Design){.sel=-1};
+    if(!buf) return 0;
+    Widget *items=d->controls;
+    *d=(Design){.sel=-1,.controls=items,.capacity=d->capacity};
     wchar_t *ctx,*row=wcstok_s(buf,L"\r\n",&ctx);
     if (!row || swscanf(row,L"%63[^|]|1 %d %d %d %d",d->title,&d->width,&d->height,&d->startX,&d->startY)<3 || d->startX<0 || d->startX>100 || d->startY<0 || d->startY>100 ||
         wcspbrk(d->title,L"\"\\") || d->width<120 || d->height<100 || d->width>2400 || d->height>1600) return 0;
+    wchar_t *meta=wcsstr(wcschr(row,L'|'),L" @");
+    if(meta) {
+        if(wcslen(meta)>=_countof(d->descriptor)) return 0;
+        wcscpy(d->descriptor,meta);
+    }
     while ((row=wcstok_s(NULL,L"\r\n",&ctx))) {
-        if (d->count>=MAX_ITEMS) return 0;
+        if(!reserve_controls(d,(size_t)d->count+1)) return 0;
         Widget *a=&d->controls[d->count++];
+        *a=(Widget){0};
         int n=0;
         wchar_t flags[124];
         if (swscanf(row,L"%15ls %63ls %d %d %d %d %123ls %63ls%n",a->kind,a->name,&a->x,&a->y,&a->w,&a->h,flags,a->event,&n)!=8) return 0;
@@ -109,24 +182,37 @@ static int parse(wchar_t *buf,Design *d) {
             a->x<0 || a->y<0 || a->w<1 || a->h<1 || a->w>d->width || a->h>d->height ||
             a->x>d->width-a->w || a->y>d->height-a->h || wcslen(row+n)>220 ||
             a->anchor[wcsspn(a->anchor,L"xyb-")]) return 0;
-        for (int j=0;j<d->count-1;j++) if (!wcscmp(a->name,d->controls[j].name)) return 0;
         if (row[n]==' ') n++;
         if (wcslen(row+n)>=220) return 0;
         wcscpy(a->text,row+n);
     }
+    /* Compare sorted references so validation preserves designer z-order. */
+    if(d->count>1) {
+        PCWSTR *names=malloc((size_t)d->count*sizeof *names);
+        if(!names) return 0;
+        for(int i=0;i<d->count;i++) names[i]=d->controls[i].name;
+        qsort(names,d->count,sizeof *names,compare_names);
+        for(int i=1;i<d->count;i++) if(!wcscmp(names[i-1],names[i])) { free(names); return 0; }
+        free(names);
+    }
     return 1;
 }
+static int host_document(PCWSTR absolute);
+static void host_load(int file);
 static int save_project(int saveas) {
     if(hostFile>=0) return host_save();
-    store_page();
+    if(!store_page()) return 0;
     wchar_t base[MAX_PATH]={0},dest[MAX_PATH],tmp[MAX_PATH];
     if (!saveas) wcscpy(base,path);
     if (!*base) {
         OPENFILENAMEW of={sizeof of};
         of.hwndOwner=frame; of.lpstrFilter=L"VisualC form\0*.form\0"; of.lpstrFile=base;
-        of.nMaxFile=MAX_PATH-24; of.lpstrDefExt=L"form"; of.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
+        of.nMaxFile=MAX_PATH-36; of.lpstrDefExt=L"form"; of.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
         if (!GetSaveFileNameW(&of)) return 0;
         if (!wcsrchr(base,L'.') || _wcsicmp(wcsrchr(base,L'.'),L".form")) { note(L"Use a .form extension"); return 0; }
+        if(host_document(base)>=0) {
+            note(L"Choose a project name outside the IDE source files."); return 0;
+        }
         for (int j=0;j<3*forms;j++) {
             file_for(dest,base,j/3,j%3);
             if (GetFileAttributesW(dest)!=INVALID_FILE_ATTRIBUTES && _wcsicmp(base,path)) {
@@ -169,8 +255,9 @@ void new_click(Main *m) {
     Document *one=calloc(1,sizeof *pages);
     if (!one) return;
     reference_reset();
-    hostFile=-1; free(pages); pages=one;
+    hostFile=-1; release_pages(pages,forms); pages=one;
     active=0; forms=first=1; settings=(Settings){0,1,L"Application",0,0,0,1};
+    free(doc.controls);
     doc=(Design){.width=480,.height=320,.sel=-1,.title=L"Main"};
     *path=0;
     wcscpy(source[0],L"#include \"Main.ui.h\"\r\n");
@@ -183,17 +270,17 @@ void open_click(Main *m) {
     wchar_t base[MAX_PATH]={0};
     OPENFILENAMEW of={sizeof of};
     of.hwndOwner=frame; of.lpstrFilter=L"VisualC form\0*.form\0"; of.lpstrFile=base;
-    of.nMaxFile=MAX_PATH-24; of.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
+    of.nMaxFile=MAX_PATH-36; of.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
     if (!GetOpenFileNameW(&of)) return;
-    wchar_t own[MAX_PATH]; GetFullPathNameW(L"ide\\Main.form",MAX_PATH,own,NULL);
-    if(!_wcsicmp(base,own)) { host_open(0); return; }
+    int surface=host_document(base);
+    if(surface>=0) { host_load(surface); return; }
     load_project(base);
 }
 static void load_project(PCWSTR base) {
     wchar_t file[MAX_PATH];
-    static wchar_t buf[CAP];
+    wchar_t *buf=read_layout(base);
     int count=1,start=1;
-    if (!read_file(base,buf)) { note(L"Cannot read project"); return; }
+    if (!buf) { note(L"Cannot read project"); return; }
     wchar_t *tail=wcschr(buf,L'|');
     Settings incomingSettings={0,1,L"Application",0,0,0,1};
     if (tail) swscanf(tail,L"|1 %*d %*d %*d %*d %d %d %d %d %48ls %d %d %d %d %d %d",&count,&start,
@@ -204,23 +291,34 @@ static void load_project(PCWSTR base) {
         (unsigned)incomingSettings.optimize>2 || (unsigned)incomingSettings.strict>1 || !valid_export(incomingSettings.name)) {
         note(L"Invalid project settings"); return;
     }
-    if (!tail || count<1 || count>FORM_LIMIT || start<1 || start>count) { note(L"Invalid project"); return; }
-    Document *incoming=calloc(count,sizeof *incoming);
-    if (!incoming) return;
+    if (!tail || count<1 || count>INT_MAX/3 || start<1 || start>count) { note(L"Invalid project"); return; }
+    /* A malformed header must not force allocation for missing siblings. */
+    Document *incoming=NULL;
+    int loaded=0;
+    static wchar_t scratch[CAP];
     for (int n=0;n<count;n++) {
         file_for(file,base,n,0);
-        if (n && !read_file(file,buf)) goto invalid;
+        if (n && !(buf=read_layout(file))) goto invalid;
+        if(!n || !(n&(n-1))) {
+            size_t cap=n?min(count,n*2):1;
+            Document *more=realloc(incoming,cap*sizeof *more);
+            if(!more) goto invalid;
+            incoming=more;
+        }
+        incoming[n]=(Document){0};
+        loaded++;
         if (!parse(buf,&incoming[n].layout)) goto invalid;
         for (int k=0;k<2;k++) {
             file_for(file,base,n,k+1);
-            if (!read_file(file,incoming[n].code[k])) goto invalid;
+            if (!read_file(file,scratch) || !(incoming[n].code[k]=_wcsdup(scratch))) goto invalid;
         }
     }
+    if(!reserve_controls(&doc,incoming[start-1].layout.count)) goto invalid;
     reference_reset();
-    hostFile=-1; free(pages); pages=incoming; settings=incomingSettings;
+    hostFile=-1; release_pages(pages,forms); pages=incoming; settings=incomingSettings;
     wcscpy(path,base); forms=count; first=start; load_page(start-1,0); reset_view(); return;
 invalid:
-    free(incoming); note(L"Missing or invalid project files. Current project unchanged.");
+    release_pages(incoming,loaded); note(L"Missing or invalid project files. Current project unchanged.");
 }
 /* Reuse a successful, unchanged, self-contained build during this session only. */
 static int cached,cacheMode,identical;
@@ -240,11 +338,14 @@ static int inputs_match(int rememberTimes) {
 }
 static int snapshot(PCWSTR name,PCWSTR text) {
     static wchar_t prior[CAP];
+    if(!text) return 0;
     if (identical && read_file(name,prior) && !wcscmp(prior,text)) return 1;
     identical=0; return write_file(name,text);
 }
 static void start_build(int);
 #include "self.inc"
+/* The worker uses the snapshot captured by start_build. It posts completion
+   rather than touching controls. The UI thread collects the exit status. */
 static DWORD WINAPI worker(void *arg) {
     (void)arg;
     DWORD result=0;
@@ -255,6 +356,9 @@ static DWORD WINAPI worker(void *arg) {
     return result;
 }
 static int buildOnly;
+/* Kind zero builds the user project, 1 and 2 advance the bootstrap chain,
+   and 3 builds an isolated IDE child. For applications, reuse a binary only
+   when its inputs match and there are no untracked include dependencies. */
 static void start_build(int kind) {
     if (job) return;
     if (child && WaitForSingleObject(child,0)==WAIT_TIMEOUT && !kind) {
@@ -262,7 +366,7 @@ static void start_build(int kind) {
     }
     if (child && !kind) { CloseHandle(child); child=NULL; }
     if (!kind) {
-        store_page();
+        if(!store_page()) return;
         identical=cached && buildCount==forms && buildFirst==first && cacheMode==debugBuild && inputs_match(0);
         cached=0; buildSettings=settings; buildCount=forms; buildFirst=first;
         for (int i=0;i<forms && identical;i++) {

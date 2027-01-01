@@ -1,0 +1,7 @@
+Debug menu|1 340 208 0 0 1 1 @menu 7 debug D
+Button item1 8 8 324 29 x:debugrun - Debug / Continue
+Button item2 8 40 324 29 x:mark - Toggle Breakpoint
+Button item3 8 72 324 29 x:step - Step Over
+Button item4 8 104 324 29 x:into - Step Into
+Button item5 8 136 324 29 x:pauseapp - Pause
+Button item6 8 168 324 29 x:stop - Stop Debugging

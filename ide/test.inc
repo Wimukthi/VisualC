@@ -17,11 +17,11 @@ int designer_test(void) {
         if (GetWindowLongPtrW(pane[i],GWL_STYLE)&WS_CHILD) return 40+i;
         dock_panel(i,0);
         if (GetParent(pane[i])!=frame) return 44+i;
-        command(PANE0+i);
+        command(i<FIRST_PANE?PANE0+i:EXT_BASE+(int)(extraPane[i-FIRST_PANE]-builtExtensions));
         if (!hidden[i]) return 48+i;
     }
     command(RESET);
-    for (int j=0;j<(int)_countof(bar);j++) if (bar[j] && (!lookup(bar[j]))) return 52;
+    for(int j=0;j<customBarCount;j++) for(const Action *a=extraBar[j]->actions;a->id;a++) if(a->id>0 && !lookup(a->id)) return 52;
     SendMessageW(pane[PROJECT],WM_LBUTTONDOWN,0,MAKELPARAM(dip(55),dip(90)));
     if (view!=1) return 53;
     command(DESIGN);
@@ -58,9 +58,17 @@ int designer_test(void) {
     CreateDirectoryW(jobdir,NULL);
     GetFullPathNameW(jobdir,MAX_PATH,path,NULL); wcscat(path,L"\\Roundtrip.form");
     wcscpy(doc.title,L"Designer test");
+    /* Exercise growth, history ownership and a real compiled HWND past 128. */
+    while(doc.count<160) {
+        int previous=doc.count;
+        add(1,20,220,&doc.controls[1]);
+        if(doc.count!=previous+1) return 260;
+    }
+    undo_click(app); if(doc.count!=159) return 261;
+    redo_click(app); if(doc.count!=160) return 262;
     if (!save_project(0)) return 29;
     static wchar_t text[CAP]; static Design reload;
-    if (!read_file(path,text) || !parse(text,&reload) || reload.startX!=doc.startX || reload.startY!=doc.startY || reload.count!=NT ||
+    if (!read_file(path,text) || !parse(text,&reload) || reload.startX!=doc.startX || reload.startY!=doc.startY || reload.count!=160 ||
         wcscmp(reload.controls[0].event,L"greet_click") || wcscmp(reload.title,doc.title)) return 30;
     settings.optimize=1; settings.strict=0;
     ULONGLONG start=GetTickCount64();
@@ -76,7 +84,7 @@ int designer_test(void) {
     swprintf_s(logPath,180,L"%s\\timing.txt",jobdir); write_file(logPath,benchmark);
     WaitForInputIdle(child,5000);
     EnumWindows(find_app,GetProcessId(child));
-    if (!testWindow) return 33;
+    if (!testWindow || !GetDlgItem(testWindow,259)) return 33;
     SendMessageW(GetDlgItem(testWindow,100),BM_CLICK,0,0);
     SendMessageW(GetDlgItem(testWindow,101),WM_GETTEXT,128,(LPARAM)text);
     PostMessageW(testWindow,WM_CLOSE,0,0);
@@ -90,6 +98,27 @@ int designer_test(void) {
     write_file(logPath,benchmark);
     WaitForInputIdle(child,5000);
     EnumWindows(stop_window,GetProcessId(child));
+    /* Force a layout larger than the separate source editor limit, then
+       round-trip it as the startup page of a project beyond twelve forms. */
+    for(int n=2;n<=15;n++) { add_form(); if(forms!=n) return 271; }
+    first=15;
+    add(1,10,10,NULL);
+    if(!reserve_controls(&doc,1400)) return 272;
+    for(int i=1;i<1400;i++) {
+        Widget *w=doc.controls+i;
+        *w=doc.controls[0];
+        swprintf_s(w->name,64,L"stress%d",i);
+        for(int k=0;k<210;k++) w->text[k]='x';
+        w->text[210]=0;
+    }
+    doc.count=1400;
+    if(!save_project(0)) return 273;
+    wchar_t project[MAX_PATH]; wcscpy(project,path);
+    new_click(app);
+    load_project(project);
+    if(forms!=15 || active!=14 || doc.count!=1400 || wcscmp(doc.controls[1399].name,L"stress1399")) return 274;
+    goto_page(0,0);
+    if(doc.count!=160 || !wcsstr(source[0],L"greet_click")) return 275;
     return 0;
 }
 static int wait_debug(int timeout) {
@@ -322,7 +351,7 @@ static int icon_test(void) {
     DWORD *bits=dib.dsBm.bmBits;
     for(int id=1;id<ICONS;id++) {
         int check=id>=INSERT0 && id<=FLOAT_ICON;
-        for(int j=0;j<(int)_countof(bar);j++) if(bar[j]==id) check=1;
+        for(int j=0;j<customBarCount;j++) for(const Action *a=extraBar[j]->actions;a->id;a++) if(a->id==id) check=1;
         if(!check) continue;
         for(int row=0;row<=1;row++) {
             int painted=0;
@@ -379,9 +408,41 @@ int self_test(void) {
     if(hostFile!=1 || !view || !wcsstr(source[0],L"static void host_open")) return 220;
     host_open(0);
     if(hostFile || view || !valid_host_form(&doc)) return 221;
+    if(host_document(path)!=0) return 231;
+    for(int j=0;j<doc.count;j++) if(!wcscmp(doc.controls[j].name,L"chrome")) {
+        select_item(j);
+        if(!host_drill() || !wcsstr(path,L"MenuBar.form")) return 232;
+        select_item(0);
+        if(!host_drill() || !command_surface()) return 233;
+        host_open(0);
+        break;
+    }
+    if(_wgetenv(L"VISUALC_DOCS")) {
+        SetWindowPos(frame,NULL,20,20,dip(1360),dip(900),SWP_NOZORDER);
+        preview(frame,L"build\\shell-design.bgra");
+    }
     for(int i=1;i<HOST_COUNT;i++) {
         host_open(i);
-        if(hostFile!=i || !view || !*source[0]) return 222;
+        if(hostFile!=i || view==host_visual(i) || !*source[0]) return 222;
+        if(!view) {
+            if(wcsstr(host_files[i],L"Settings.form")) preview(frame,L"build\\dialog-design.bgra");
+            static Design copy;
+            if(!check_surface(&doc) || !parse(serialize_page(&doc),&copy) ||
+               !same_design(&doc,&copy)) return 227;
+        }
+    }
+    /* Exercise a menu-to-handler jump and its F7 return path. */
+    for(int i=0;i<HOST_COUNT;i++) if(!wcscmp(host_files[i],L"ide\\HelpMenu.form")) {
+        host_open(i);
+        if(!command_surface()) return 228;
+        if(doc.count) {
+            select_item(0);
+            open_event();
+            if(!view || !wcsstr(path,L"\\shell.inc") || !caret()) return 229;
+            MSG back={0}; back.message=WM_KEYDOWN; back.wParam=VK_F7;
+            ide_key(&back);
+            if(hostFile!=i || view) return 230;
+        }
     }
     host_open(1);
     preview(frame,L"build\\self.bgra");
@@ -397,4 +458,181 @@ int self_test(void) {
     WaitForSingleObject(pi.hProcess,30000); GetExitCodeProcess(pi.hProcess,&result);
     CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
     return result?226:0;
+}
+
+/* Keep the developer's tree untouched. Exercise the real property commit,
+   action assignment, atomic save, compiler and a second process. Only copy
+   the files needed for a native self-build into a fresh test directory. */
+static int extension_fixture(void) {
+    wchar_t root[MAX_PATH],dst[MAX_PATH],tree[80];
+    if(!GetCurrentDirectoryW(MAX_PATH,root) || wcslen(root)>MAX_PATH-110) return 0;
+    swprintf_s(tree,80,L"build\\fixture%lu_%lu",GetCurrentProcessId(),GetTickCount());
+    if(!CreateDirectoryW(tree,NULL)) return 0;
+    PCWSTR dirs[]={L"ide",L"native",L"assets",L"build"};
+    for(int i=0;i<4;i++) {
+        swprintf_s(dst,MAX_PATH,L"%s\\%s",tree,dirs[i]);
+        if(!CreateDirectoryW(dst,NULL)) return 0;
+    }
+    if(!source_catalog()) return 0;
+    for(int i=0;i<formsEnd;i++) {
+        if(i>=BASE_FILES && i<designEnd) continue;
+        swprintf_s(dst,MAX_PATH,L"%s\\%s",tree,host_files[i]);
+        if(!CopyFileW(host_files[i],dst,TRUE)) return 0;
+    }
+    extern int fixture_headers(PCWSTR);
+    swprintf_s(dst,MAX_PATH,L"%s\\native\\clang-c",tree);
+    if(!fixture_headers(dst)) return 0;
+    swprintf_s(dst,MAX_PATH,L"%s\\assets\\VisualC.ico",tree);
+    if(!CopyFileW(L"assets\\VisualC.ico",dst,TRUE)) return 0;
+    swprintf_s(dst,MAX_PATH,L"%s\\build\\compiler.path",tree);
+    if(GetFileAttributesW(L"build\\compiler.path")!=INVALID_FILE_ATTRIBUTES) {
+        if(!CopyFileW(L"build\\compiler.path",dst,TRUE)) return 0;
+    } else if(GetFileAttributesW(L"build\\compiler\\bin\\clang.exe")!=INVALID_FILE_ATTRIBUTES) {
+        FILE *f=_wfopen(dst,L"wb");
+        if(!f) return 0;
+        fprintf(f,"%ls\\build\\compiler\n",root);
+        if(fclose(f)) return 0;
+    }
+    return SetCurrentDirectoryW(tree);
+}
+static void fixture_caption(PCWSTR text) {
+    SetWindowTextW(prop[1],text);
+    SendMessageW(prop[1],EM_SETMODIFY,TRUE,0);
+    commit(1);
+}
+int extension_test(int childMode) {
+    if(childMode) {
+        if(numberedCount<105 || builtExtensions[numberedCount-1].identity!=100000) return 263;
+        command(EXT_BASE+numberedCount-1);
+        wchar_t sparse[64]; GetWindowTextW(app->status,sparse,64);
+        if(wcscmp(sparse,L"Sparse command")) return 264;
+        int bound=0;
+        for(int i=numberedCount;i<surfaceCount;i++) {
+            const ExtSpec *e=builtExtensions+i;
+            if(e->kind==EXT_DIALOG && e->role==104 && e->count && e->fields[0].action==EXT_BASE+numberedCount-1) {
+                HWND dlg=CreateDialogW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(104),frame,about_dialog);
+                if(!dlg) return 278;
+                note(L"Before dialog");
+                SendDlgItemMessageW(dlg,e->fields[0].controlId,BM_CLICK,0,0);
+                GetWindowTextW(app->status,sparse,64);
+                DestroyWindow(dlg);
+                if(wcscmp(sparse,L"Sparse command")) return 279;
+                bound|=1;
+            }
+            if((e->kind==EXT_MENU || e->kind==EXT_BAR) && e->actions[0].id==EXT_BASE+numberedCount-1)
+                bound|=e->kind==EXT_BAR?2:4;
+        }
+        if(bound!=7) return 280;
+        HWND added=GetDlgItem(pane[PROPERTIES],FIELD_BASE+139);
+        if(!added) return 265;
+        int prior=showlog;
+        SendMessageW(added,BM_CLICK,0,0);
+        if(showlog==prior) return 266;
+        SendMessageW(added,BM_CLICK,0,0);
+        if(customBarCount<13 || customPaneCount<6) return 241;
+        if(builtExtensions[0].kind!=EXT_COMMAND || builtExtensions[1].kind!=EXT_PANE ||
+           builtExtensions[2].kind!=EXT_MENU || builtExtensions[3].kind!=EXT_BAR) return 241;
+        if(wcscmp(menus[MENU_COUNT-1].name,L"Actions") || menus[MENU_COUNT-1].actions->id!=EXT_BASE) return 242;
+        set_theme(app,2);
+        SetWindowPos(frame,NULL,20,20,dip(1400),dip(860),SWP_NOZORDER);
+        arrange();
+        HWND dock=NULL;
+        for(int i=FIRST_PANE;i<PANELS;i++) if(i==FIRST_PANE) dock=pane[i];
+        if(!dock || GetParent(dock)!=frame || !GetDlgItem(dock,FIELD_BASE+1)) return 243;
+        int beforeLog=showlog;
+        SendDlgItemMessageW(dock,FIELD_BASE+1,BM_CLICK,0,0);
+        wchar_t status[256]; GetWindowTextW(app->status,status,256);
+        if(showlog==beforeLog || wcscmp(status,L"Handler called")) return 244;
+        int hit=custom_strip(NULL,stripTitle[0]+6,stripTop[0]+6,NULL);
+        if(hit!=EXT_BASE || !lookup(hit)) return 245;
+        command(hit);
+        if(showlog!=beforeLog) return 246;
+        command(EXT_BASE+3);
+        if(stripTop[0]!=-1) return 247;
+        command(EXT_BASE+3);
+        dock_panel(FIRST_PANE,1);
+        if(GetWindowLongPtrW(dock,GWL_STYLE)&WS_CHILD) return 248;
+        dock_panel(FIRST_PANE,0);
+        SendMessageW(dock,WM_CLOSE,0,0);
+        if(checked(EXT_BASE+1)) return 249;
+        command(EXT_BASE+1);
+        if(!checked(EXT_BASE+1) || GetParent(dock)!=frame) return 250;
+        /* The additional fixtures force horizontal packing, toolbar
+           overflow and a dock stack deeper than the small screen allows. */
+        SetWindowPos(frame,NULL,0,0,dip(1020),dip(660),SWP_NOZORDER|SWP_NOMOVE);
+        arrange();
+        int second=builtExtensions[9].index,lastPane=builtExtensions[8].index;
+        if(overflowTop<0 || stripTop[second]!=stripTop[0] || stripLeft[second]<=stripLeft[0] || !collapsed[lastPane]) return 255;
+        if(custom_strip(NULL,stripLeft[second]+stripTitle[second]+5,stripTop[second]+6,NULL)!=OUTPUT) return 256;
+        command(EXT_BASE+8);
+        if(collapsed[lastPane] || !checked(EXT_BASE+8) || cw<200 || ch<300) return 257;
+        for(int i=FIRST_PANE+1;i<PANELS;i++) hidden[i]=1;
+        for(int i=1;i<customBarCount;i++) barHidden[i]=1;
+        SetWindowPos(frame,NULL,20,20,dip(1400),dip(860),SWP_NOZORDER);
+        arrange();
+        preview(frame,L"build\\extensions.bgra");
+        return 0;
+    }
+    if(!extension_fixture()) return 234;
+    open_self();
+    command(NEWCOMMAND);
+    if(design_kind()!=EXT_COMMAND) return 235;
+    fixture_caption(L"Show log");
+    if(!host_save()) return 236;
+    int kinds[]={EXT_PANE,EXT_MENU,EXT_BAR};
+    PCWSTR captions[]={L"Quick tools",L"Actions",L"Workspace"};
+    for(int i=0;i<3;i++) {
+        if(!create_surface(kinds[i])) return 237;
+        fixture_caption(captions[i]);
+        select_item(i?0:1);
+        assign_command(command_info(L"custom00"));
+        if(!current() || wcscmp(current()->text,L"Show log") || !host_save()) return 238;
+    }
+    for(int j=0;j<5;j++) if(!create_surface(EXT_PANE)) return 258;
+    for(int j=0;j<12;j++) if(!create_surface(EXT_BAR)) return 259;
+    /* Cross the former inventory boundary, then leave a very large gap.
+       These files live only in the isolated self-build fixture. */
+    for(int i=21;i<=104;i++) {
+        wchar_t file[80];
+        swprintf_s(file,80,L"ide\\Custom%02dCommand.form",i==104?100000:i);
+        if(!write_file(file,L"Stress|1 340 240 0 0 1 1\nLabel result 8 48 324 26 x - Sparse command\n")) return 267;
+    }
+    if(!source_catalog() || !command_info(L"custom100000")) return 268;
+    for(int i=designEnd;i<formsEnd;i++)
+        if(!wcscmp(host_files[i],L"ide\\Properties.form")) host_open(i);
+    if(surface_kind()!=EXT_PANE) return 269;
+    for(int j=0;j<140;j++) {
+        add(0,10,360,NULL);
+        assign_command(command_info(L"custom00"));
+    }
+    if(!host_save()) return 270;
+    /* Use the same saved binding in native menu, toolbar and dialog hosts. */
+    PCWSTR targets[]={L"ide\\HelpMenu.form",L"ide\\StandardBar.form",L"ide\\About.form"};
+    for(int n=0;n<3;n++) {
+        for(int i=designEnd;i<formsEnd;i++) if(!wcscmp(host_files[i],targets[n])) host_open(i);
+        if(wcscmp(host_files[hostFile],targets[n])) return 276;
+        add(0,0,0,NULL);
+        assign_command(command_info(L"custom100000"));
+        if(!host_save()) return 277;
+    }
+    /* Renaming the command must leave all three existing bindings intact. */
+    host_open(BASE_FILES);
+    fixture_caption(L"Toggle build log");
+    if(!host_save()) return 239;
+    edit_handler();
+    if(!view || !wcsstr(path,L"Custom00Command.inc")) return 253;
+    SendMessageW(app->source,EM_REPLACESEL,TRUE,(LPARAM)L"note(L\"Handler called\");");
+    if(!dirty || !host_save()) return 254;
+    host_build(0);
+    if(!job || WaitForSingleObject(job,120000)!=WAIT_OBJECT_0) return 240;
+    DWORD result=1; GetExitCodeThread(job,&result); poll_build();
+    if(result) return 251;
+    wchar_t exe[180],args[220];
+    swprintf_s(exe,180,L"%s\\VisualC.exe",hostDir);
+    swprintf_s(args,220,L"\"%s\" --extension-child",exe);
+    STARTUPINFOW si={sizeof si}; PROCESS_INFORMATION pi;
+    if(!CreateProcessW(exe,args,NULL,NULL,FALSE,0,NULL,NULL,&si,&pi)) return 252;
+    WaitForSingleObject(pi.hProcess,30000); GetExitCodeProcess(pi.hProcess,&result);
+    CloseHandle(pi.hProcess); CloseHandle(pi.hThread);
+    return (int)result;
 }

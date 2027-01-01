@@ -5,7 +5,7 @@ static HDC atlas;
 static HBITMAP sprites;
 static int iconSize;
 static COLORREF iconPanel,iconInk;
-enum { PIN_ICON=82, FLOAT_ICON, ICONS=FINDNEXT+1 };
+enum { PIN_ICON=82, FLOAT_ICON, ICONS=NEWCOMMAND+1 };
 static void art(HDC dc,int id) {
     COLORREF b=RGB(255,0,0),m=RGB(0,255,0),clear=0;
 #define F(c) SetDCBrushColor(dc,c)
@@ -15,7 +15,7 @@ static void art(HDC dc,int id) {
 #define B(x,y,w,h) do { R(b,x,y,w,h); R(clear,(x)+2,(y)+2,(w)-4,(h)-4); } while(0)
 #define PLUS(x,y) do { R(m,(x)-4,(y)-1,8,2); R(m,(x)-1,(y)-4,2,8); } while(0)
     switch(id) {
-    case NEW: R(b,4,2,13,19); R(clear,6,4,9,15); R(clear,10,11,10,11); PLUS(16,17); break;
+    case NEWPANE: case NEWMENU: case NEWBAR: case NEWCOMMAND: case NEW: R(b,4,2,13,19); R(clear,6,4,9,15); R(clear,10,11,10,11); PLUS(16,17); break;
     case OPEN: case PANE0+1: case 75:
         P(b,{2,4},{10,4},{12,6},{21,6},{21,19},{2,19});
         P(m,{5,9},{23,9},{20,20},{2,20}); break;
@@ -76,6 +76,9 @@ static void art(HDC dc,int id) {
     case 77: R(b,2,3,13,13); O(m,8,8,14,14); break;
     case 78: P(b,{3,19},{19,3},{21,5},{5,21}); O(m,1,17,6,6); O(m,17,1,6,6); break;
     case 79: R(b,4,6,16,12); O(b,4,14,16,8); O(m,4,2,16,8); R(clear,4,12,16,2); break;
+    /* Commands that previously only appeared in text menus can now be
+       placed on either strip. Give them a visible generic command glyph. */
+    default: B(3,4,18,16); R(m,6,8,12,2); R(m,6,13,8,2); break;
     case 80: B(2,2,13,13); B(9,9,13,13); R(m,10,10,4,4); break;
     }
 #undef PLUS
@@ -123,6 +126,10 @@ static void prepare_icons(void) {
     sprites=next; iconSize=n; iconPanel=panel; iconInk=ink;
 }
 static void flat(HDC dc,int x,int y,int w,int h,int id,int enabledIcon) {
+    if(id>=EXT_BASE && id<EXT_BASE+numberedCount) {
+        int kind=builtExtensions[id-EXT_BASE].kind;
+        id=kind==EXT_PANE?PANE0+2:kind==EXT_BAR?TOOLBAR:RUN;
+    }
     int n=iconSize,l=dip(x+w/2)-n/2,t=dip(y+h/2)-n/2;
     RECT bounds={l,t,l+n,t+n};
     if(n && id>0 && id<ICONS && RectVisible(dc,&bounds))

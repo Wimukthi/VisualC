@@ -8,6 +8,7 @@ static INT_PTR dialog_colors(UINT msg,WPARAM wp) {
 }
 typedef struct { PCWSTR text,title; UINT flags; } Prompt;
 static INT_PTR CALLBACK message_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+    if(msg==WM_COMMAND && dialog_notify(105,wp,lp)) return TRUE;
     if(msg==WM_INITDIALOG) {
         Prompt *p=(Prompt *)lp;
         SetWindowTextW(w,p->title); SetDlgItemTextW(w,501,p->text);
@@ -51,6 +52,7 @@ static void option_fields(HWND w,Options o) {
     for(int i=0;i<7;i++) CheckDlgButton(w,305+i,states[i]?BST_CHECKED:BST_UNCHECKED);
 }
 static INT_PTR CALLBACK options_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+    if(msg==WM_COMMAND && dialog_notify(103,wp,lp)) return TRUE;
     (void)lp;
     if(msg==WM_INITDIALOG) { option_fields(w,options); theme_window(w); return TRUE; }
     if(msg==WM_COMMAND) switch(LOWORD(wp)) {
@@ -76,59 +78,58 @@ void startup_preferences(void) {
     set_theme(app,options.theme);
     if(options.updates) SetTimer(frame,60,4000,NULL);
 }
-/* Use the actual control rectangle to stay aligned at fractional DPIs.
-   The icon alpha blends onto the same brush as the rest of the dialog. */
+/* Each piece of the About page is a real designer control. Paint in
+   its local coordinates, so Windows handles positioning and DPI changes.
+   Keep version and build time dynamic even in translated captions. */
+static void about_token(HWND w,int id,PCWSTR token,PCWSTR value) {
+    wchar_t text[256],result[320];
+    GetDlgItemTextW(w,id,text,256);
+    wchar_t *at=wcsstr(text,token);
+    if(!at) return;
+    *at=0;
+    swprintf_s(result,320,L"%s%s%s",text,value,at+wcslen(token));
+    SetDlgItemTextW(w,id,result);
+}
 static void about_art(HWND w,DRAWITEMSTRUCT *item) {
     HDC dc=item->hDC;
-    int saved=SaveDC(dc);
-    RECT bounds=item->rcItem;
-    int width=bounds.right,height=bounds.bottom;
-    int x=width/20,unit=height/10,n=height*39/100;
-    int dark=GetRValue(panel)<128;
-    COLORREF green=dark?RGB(63,218,178):RGB(0,123,96);
-    SetDCBrushColor(dc,panel); FillRect(dc,&bounds,GetStockObject(DC_BRUSH));
+    int saved=SaveDC(dc),id=(int)item->CtlID;
+    RECT r=item->rcItem;
+    int detail=id>=430 && id<438;
+    SetDCBrushColor(dc,detail?back:panel);
+    FillRect(dc,&r,GetStockObject(DC_BRUSH));
     SetBkMode(dc,TRANSPARENT);
-    HICON mark=LoadImageW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(101),IMAGE_ICON,n,n,0);
-    if(mark) { DrawIconEx(dc,x-unit/4,unit/3,mark,n,n,0,NULL,DI_NORMAL); DestroyIcon(mark); }
-    HFONT large=CreateFontW(-height*13/100,0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
-    HFONT body=(HFONT)SendMessageW(w,WM_GETFONT,0,0);
-    int left=x+n+unit/4;
-    RECT titleRect={left,unit/2,width-x,unit*2+unit/3};
-    SelectObject(dc,large); SetTextColor(dc,ink);
-    DrawTextW(dc,L"VisualC",-1,&titleRect,DT_SINGLELINE|DT_VCENTER);
-    SelectObject(dc,body); DeleteObject(large);
-    RECT sub={left,unit*2+unit/6,width-x,3*unit};
-    SetTextColor(dc,muted);
-    DrawTextW(dc,L"Visual form designer and native C development",-1,&sub,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
-    sub.top=unit*3; sub.bottom=unit*4;
-    SetTextColor(dc,green);
-    DrawTextW(dc,L"Version " VC_VERSION_W L"   ·   Windows x64   ·   C17",-1,&sub,DT_SINGLELINE|DT_VCENTER);
-    RECT card={x,unit*5,width-x,height-unit/2};
-    SetDCBrushColor(dc,back); SetDCPenColor(dc,line);
-    SelectObject(dc,GetStockObject(DC_BRUSH)); SelectObject(dc,GetStockObject(DC_PEN));
-    RoundRect(dc,card.left,card.top,card.right,card.bottom,unit/2,unit/2);
-    PCWSTR names[]={L"Developer",L"Build",L"Code analysis",L"LLVM license"};
-    PCWSTR values[]={L"Wimukthi Bandara",VC_WIDEN(__DATE__) L"   ·   " VC_WIDEN(__TIME__),
-        L"LLVM libclang 18.1.1",L"Apache 2.0 with LLVM exceptions"};
-    for(int i=0;i<4;i++) {
-        int y=card.top+unit/4+i*unit;
-        RECT row={card.left+unit/2,y,card.left+width/4,y+unit};
-        SetTextColor(dc,muted);
-        DrawTextW(dc,names[i],-1,&row,DT_SINGLELINE|DT_VCENTER);
-        row.left=row.right; row.right=card.right-unit/3;
-        SetTextColor(dc,ink);
-        DrawTextW(dc,values[i],-1,&row,DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS);
+    HFONT titleFont=NULL;
+    if(id==402) {
+        int n=min(r.right,r.bottom);
+        HICON mark=LoadImageW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(101),IMAGE_ICON,n,n,0);
+        if(mark) {
+            DrawIconEx(dc,(r.right-n)/2,(r.bottom-n)/2,mark,n,n,0,NULL,DI_NORMAL);
+            DestroyIcon(mark);
+        }
+    } else {
+        wchar_t text[320];
+        GetWindowTextW(item->hwndItem,text,320);
+        if(id==401) titleFont=CreateFontW(-r.bottom*7/10,0,0,0,FW_BOLD,0,0,0,
+            DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+        SelectObject(dc,titleFont?titleFont:(HFONT)SendMessageW(w,WM_GETFONT,0,0));
+        COLORREF green=GetRValue(panel)<128?RGB(63,218,178):RGB(0,123,96);
+        SetTextColor(dc,id==407?green:id==403 || (detail && !(id&1))?muted:ink);
+        if(detail) r.left+=dip(10);
+        DrawTextW(dc,text,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
     }
     RestoreDC(dc,saved);
+    if(titleFont) DeleteObject(titleFont);
 }
 static INT_PTR CALLBACK about_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+    if(msg==WM_COMMAND && dialog_notify(104,wp,lp)) return TRUE;
     if(msg==WM_INITDIALOG) {
-        SetDlgItemTextW(w,401,L"VisualC " VC_VERSION_W L" by Wimukthi Bandara. Native C17 IDE. LLVM libclang 18.1.1.");
+        about_token(w,407,L"{version}",VC_VERSION_W);
+        about_token(w,433,L"{build}",VC_WIDEN(__DATE__) L"   ·   " VC_WIDEN(__TIME__));
         CheckDlgButton(w,404,options.updates?BST_CHECKED:BST_UNCHECKED);
         SetPropW(GetDlgItem(w,406),L"VisualC.Primary",(HANDLE)1);
         theme_window(w); return TRUE;
     }
-    if(msg==WM_DRAWITEM && wp==401) { about_art(w,(DRAWITEMSTRUCT *)lp); return TRUE; }
+    if(msg==WM_DRAWITEM && (wp==401 || wp==402 || wp==403 || wp==407 || (wp>=430 && wp<438))) { about_art(w,(DRAWITEMSTRUCT *)lp); return TRUE; }
     if(msg==WM_COMMAND) switch(LOWORD(wp)) {
     case 404: options.updates=IsDlgButtonChecked(w,404)==BST_CHECKED; preferences(1); return TRUE;
     case 405: ShellExecuteW(w,L"open",L"https://github.com/Wimukthi/VisualC",NULL,NULL,SW_SHOWNORMAL); return TRUE;
@@ -138,6 +139,7 @@ static INT_PTR CALLBACK about_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     return dialog_colors(msg,wp);
 }
 static INT_PTR CALLBACK settings_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+    if(msg==WM_COMMAND && dialog_notify(102,wp,lp)) return TRUE;
     if (msg==WM_INITDIALOG) {
         theme_window(w);
         themes(w,206,settings.theme);

@@ -38,7 +38,7 @@ static void debug_report(IDebugControl *ctrl,IDebugSymbols3 *sym) {
         sym->lpVtbl->GetLineByOffsetWide(sym,stack[j].InstructionOffset,&ln,file,512,NULL,NULL);
         PCWSTR base=wcsrchr(file,L'\\'); base=base?base+1:file;
         int n=0;
-        if (!j && swscanf(base,L"Form%d.c",&n)==1 && n>0 && n<=FORM_LIMIT) {
+        if (!j && swscanf(base,L"Form%d.c",&n)==1 && n>0 && n<=buildCount) {
             session.page=n-1; session.line=(int)ln;
         }
         _snwprintf_s(row,256,_TRUNCATE,L"   %s     %.80s  %lu\r\n",name,base,ln);
@@ -59,6 +59,8 @@ static void debug_report(IDebugControl *ctrl,IDebugSymbols3 *sym) {
         locals->lpVtbl->Release(locals);
     }
 }
+/* Keep debugger engine calls on the worker thread. A paused program can
+   wait for a step or resume request without blocking the IDE message pump. */
 static DWORD WINAPI debug_worker(void *unused) {
     (void)unused;
     IDebugClient4 *client=NULL; IDebugControl *ctrl=NULL; IDebugSymbols3 *sym=NULL;

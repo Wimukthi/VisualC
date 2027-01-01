@@ -11,6 +11,9 @@ static void label(HDC dc,int x,int y,int w,int h,PCWSTR s,COLORREF color,int sty
     SetTextColor(dc,color); SelectObject(dc,(style&2)?bold:ui);
     DrawTextW(dc,s,-1,&r,DT_SINGLELINE|DT_NOPREFIX|DT_VCENTER|DT_END_ELLIPSIS|((style&1)?DT_CENTER:0));
 }
+/* Layout uses logical DIPs. Only the drawing primitives convert to physical
+   pixels. Freeze zoom while resizing the form so the corner under the
+   pointer does not move merely because the fit calculation changed. */
 static void metrics(void) {
     if (drag==6) return;
     int available=cw;
@@ -18,6 +21,7 @@ static void metrics(void) {
     ox=(available-z(doc.width))/2;
     oy=82+max(0,(ch-116-z(doc.height))/5);
 }
+static const Slot *tabSlot[]={&uiEditor_design,&uiEditor_code,&uiEditor_statefile};
 static void render(HDC dc) {
     metrics();
     SetBkMode(dc,TRANSPARENT);
@@ -27,14 +31,17 @@ static void render(HDC dc) {
     swprintf_s(layoutName,32,L"Form%d.form",active+1); swprintf_s(codeName,32,L"Form%d.c",active+1);
     PCWSTR tabs[]={layoutName,codeName,L"state.h"};
     if(hostFile>=0) {
-        tabs[0]=L"Main.form"; tabs[1]=L"Main.c";
-        if(cw>400) label(dc,368,0,cw-375,34,host_files[hostFile],muted,0);
+        for(int i=0;i<3;i++) tabs[i]=tabSlot[i]->text;
+        if(lastDesign) tabs[0]=host_files[lastDesign]+4;
+        if(view && hostFile>2) tabs[1]=wcsrchr(host_files[hostFile],L'\\')?wcsrchr(host_files[hostFile],L'\\')+1:host_files[hostFile];
+        if(cw>530) label(dc,368,0,cw-522,34,host_files[hostFile],muted,0);
     }
     for(int i=0;i<3;i++) {
-        int tx=i*119;
-        box(dc,tx,0,118,34,(hostFile>=0?hostFile:view)==i?back:tile);
-        if (i==(hostFile>=0?hostFile:view)) box(dc,tx,0,118,2,blue);
-        label(dc,tx,1,118,33,tabs[i],i==(hostFile>=0?hostFile:view)?blue:ink,i==(hostFile>=0?hostFile:view)?3:1);
+        const Slot *t=tabSlot[i];
+        int selected=(hostFile>=0 && hostFile<3?hostFile:view)==i;
+        box(dc,t->x,t->y,t->w,t->h,selected?back:tile);
+        if(selected) box(dc,t->x,t->y,t->w,2,blue);
+        label(dc,t->x,t->y+1,t->w,t->h-1,tabs[i],selected?blue:ink,selected?3:1);
     }
     if (view) { paint_gutter(dc); return; }
     wchar_t buf[128];
@@ -55,7 +62,27 @@ static void render(HDC dc) {
     for (int j=0;j<doc.count;j++) {
         Widget *a=&doc.controls[j];
         int x=ox+z(a->x),y=oy+z(a->y),w=z(a->w),h=z(a->h),k=type_of(a->kind);
-        if (k==17 || k==18) {
+        /* Use the real atlas and command bindings in toolbar previews.
+           A separator occupies a selectable rectangle even at low zoom. */
+        if(command_surface()) {
+            const struct CommandInfo *entry=command_info(a->binding);
+            int row=design_kind()==EXT_COMMAND || wcsstr(host_files[hostFile],L"Menu.form")!=NULL;
+            if(k==1 && design_kind()==EXT_COMMAND) label(dc,x,y,w,h,a->text,muted,0);
+            else if(k==1) box(dc,row?x:x+w/2,row?y+h/2:y,row?w:1,row?1:h,line);
+            else {
+                box(dc,x,y,w,h,tile);
+                if(entry && w>=20) flat(dc,x,y,min(32,w),h,entry->action.id,1);
+                if(w>34) label(dc,x+32,y,w-32,h,*a->text?a->text:row && entry?entry->action.name:L"",ink,0);
+            }
+        } else if(!hostFile && (k==8 || k==7)) {
+            box(dc,x,y,w,h,k==7?back:tile);
+            outline(dc,x,y,w,h,line);
+            label(dc,x,y,w,h,k==7?L"Designer / Code":a->text,ink,3);
+        } else if(hostFile>=0 && k==10 && !wcscmp(a->name,L"logo") && wcsstr(path,L"About.form")) {
+            HICON icon=(HICON)SendMessageW(frame,WM_GETICON,ICON_BIG,0);
+            int size=min(w,h);
+            if(icon) DrawIconEx(dc,dip(x+(w-size)/2),dip(y+(h-size)/2),icon,dip(size),dip(size),0,NULL,DI_NORMAL);
+        } else if (k==17 || k==18) {
             SelectObject(dc,GetStockObject(DC_PEN)); SetDCPenColor(dc,ink); SelectObject(dc,GetStockObject(NULL_BRUSH));
             if(k==18) { MoveToEx(dc,dip(x),dip(y),NULL); LineTo(dc,dip(x+w),dip(y+h)); }
             else if (!_wcsicmp(a->text,L"Ellipse")) Ellipse(dc,dip(x),dip(y),dip(x+w),dip(y+h));
@@ -71,9 +98,13 @@ static void render(HDC dc) {
         } else if (k==0 || k==1) {
             box(dc,x,y,w,h,k?panel:tile);
             if (!k) outline(dc,x,y,w,h,muted);
-            label(dc,x,y,w,h,a->text,ink,1);
+            label(dc,x,y,w,h,a->text,ink,hostFile>0 && k==1?0:1);
         } else if (k==3 || k==4) {
-            label(dc,x,y,20,h,k==3?L"□":L"○",ink,1);
+            /* A real outline stays legible at every DPI, even when the
+               selected UI font has a tiny ballot-box glyph. */
+            int size=clamp(h-4,8,14),ty=y+(h-size)/2;
+            if(k==3) { box(dc,x+2,ty,size,size,back); outline(dc,x+2,ty,size,size,muted); }
+            else label(dc,x,y,20,h,L"○",ink,1);
             label(dc,x+21,y,w-21,h,a->text,ink,0);
         } else {
             box(dc,x,y,w,h,back); outline(dc,x,y,w,h,line);
@@ -100,6 +131,8 @@ static void render(HDC dc) {
     label(dc,0,ch-32,cw,32,buf,muted,1);
     if (tool>=0 && mx>=ox && my>=oy) outline(dc,mx,my,z(tools[tool].w),z(tools[tool].h),blue);
 }
+/* Paint order is back to front. Hit testing walks the same array in
+   reverse so an overlapping click selects the visible control. */
 static int hit(int x,int y) {
     for (int j=doc.count-1;j>=0;j--) {
         Widget *a=&doc.controls[j];
@@ -115,6 +148,9 @@ static int handle(int x,int y) {
             abs(y-oy-z(a->y)-(j&2?z(a->h)+3:-3))<=6) return 2+j;
     return 0;
 }
+/* Derive each move from the mouse-down snapshot, never the previous
+   snapped position. This prevents rounding drift at fractional zoom.
+   Drag 1 moves, 2..5 encode the corner, and 6 resizes the form. */
 static void move_item(int x,int y) {
     if (drag==6) {
         int minw=120,minh=100;
@@ -138,6 +174,8 @@ static void move_item(int x,int y) {
         a->w=right-a->x; a->h=bottom-a->y;
     }
     if (previous.x==a->x && previous.y==a->y && previous.w==a->w && previous.h==a->h) return;
+    /* Invalidate only the previous and next selection rectangles plus the
+       coordinate readout. The margin covers the handles and selection border. */
     RECT old={dip(ox+z(previous.x)-9),dip(oy+z(previous.y)-9),dip(ox+z(previous.x+previous.w)+9),dip(oy+z(previous.y+previous.h)+9)};
     RECT next={dip(ox+z(a->x)-9),dip(oy+z(a->y)-9),dip(ox+z(a->x+a->w)+9),dip(oy+z(a->y+a->h)+9)};
     RECT info={0,dip(ch-33),dip(cw),dip(ch)};
@@ -149,6 +187,9 @@ static LRESULT CALLBACK surface_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     int k=-1;
     int inside=fx>=0 && fy>=0 && fx<doc.width && fy<doc.height;
     switch (msg) {
+    case WM_COMMAND: return designer_notify(editorSpec,wp,lp);
+    case WM_DRAWITEM: case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORBTN:
+        return SendMessageW(frame,msg,wp,lp);
     case WM_ERASEBKGND: return 1;
     case WM_PAINT: {
         PAINTSTRUCT ps; HDC target=BeginPaint(w,&ps);
@@ -175,23 +216,31 @@ static LRESULT CALLBACK surface_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     }
     case WM_RBUTTONUP: {
         POINT p={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
-        ClientToScreen(w,&p); if(view) { popup(12,p.x,p.y); return 0; } select_item(hit(fx,fy)); popup(11,p.x,p.y); return 0;
+        ClientToScreen(w,&p); if(view) { popup(MENU_COUNT+1,p.x,p.y); return 0; } select_item(hit(fx,fy)); popup(MENU_COUNT,p.x,p.y); return 0;
     }
     case WM_LBUTTONDBLCLK:
         if (k>=0) { tool=-1; add(k,16+doc.count*8,16+doc.count*8,NULL); }
-        else if (hit(fx,fy)>=0) { select_item(hit(fx,fy)); open_event(); }
+        else if (hit(fx,fy)>=0) { select_item(hit(fx,fy)); if(!host_drill()) open_event(); }
         return 0;
     case WM_LBUTTONDOWN:
         SetFocus(w);
-        if (y<35 && x>=0 && x<357) { switch_view(x/119); return 0; }
+        for(int i=0;i<3;i++) {
+            const Slot *t=tabSlot[i];
+            if(x>=t->x && x<t->x+t->w && y>=t->y && y<t->y+t->h) {
+                if(hostFile>=0 && !i) host_open(lastDesign);
+                else if(hostFile>=0 && i==1 && view && hostFile>2) SetFocus(app->source);
+                else switch_view(i);
+                return 0;
+            }
+        }
         if (k>=0) { tool=k; SetCapture(w); redraw(); return 0; }
-        if (view) { if (x<72) click_gutter(x,y); return 0; }
+        if (view) { if (x<uiEditor_gutter.x+uiEditor_gutter.w) click_gutter(x,y); return 0; }
         if (tool>=0 && inside) { add(tool,fx,fy,NULL); tool=-1; return 0; }
         tool=-1;
         if (cw>512 && x>cw-150 && y<38) { grid=grid>1?1:(int)options.gridSize; redraw(); return 0; }
         drag=handle(x,y);
         if (!drag) { select_item(hit(fx,fy)); drag=current()!=NULL; }
-        if (drag) { sx=fx; sy=fy; before=doc; SetCapture(w); }
+        if (drag) { sx=fx; sy=fy; if(copy_design(&before,&doc)) SetCapture(w); else drag=0; }
         return 0;
     case WM_MOUSEMOVE:
         if (tool>=0) {
@@ -213,10 +262,10 @@ static LRESULT CALLBACK surface_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_LBUTTONUP:
         if (tool>=0 && inside) { add(tool,fx,fy,NULL); tool=-1; }
         else if (tool>=0 && k<0) tool=-1;
-        if (drag && memcmp(&before,&doc,sizeof doc)) { push(undo,&nu,&before); clear_stack(redo,&nr); changed(); }
+        if (drag && !same_design(&before,&doc)) { push(undo,&nu,&before); clear_stack(redo,&nr); changed(); }
         drag=0; metrics(); ReleaseCapture(); redraw(); return 0;
     case WM_CAPTURECHANGED:
-        if (drag) { doc=before; drag=0; redraw(); }
+        if (drag) { move_design(&doc,&before); drag=0; redraw(); }
         return 0;
     }
     return DefWindowProcW(w,msg,wp,lp);

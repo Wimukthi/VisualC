@@ -1,9 +1,11 @@
 
-static PCWSTR names[PROPS]={L"Name",L"Text",L"Left",L"Top",L"Width",L"Height",L"Anchor",L"Event",L"Binding"};
+
 static void update_field(HWND w,PCWSTR value) {
     wchar_t text[320]; GetWindowTextW(w,text,_countof(text));
     if(wcscmp(text,value)) SetWindowTextW(w,value);
 }
+/* Updating the inspector sends normal edit notifications. The loading
+   guard prevents that feedback from creating phantom undo entries. */
 static void sync_props(void) {
     Widget *a=current();
     loading++;
@@ -31,11 +33,27 @@ static void sync_props(void) {
             k==11||k==12?L"Initial scroll position, 0 to 100":k==15?L"Folder path":k==16?L"File pattern, e.g. *.txt":
             k==17?L"Ellipse or Rectangle":k==19?L"sqlite:database.db|table or pipe-separated records":k==20?L"Paste rich text or embedded content at runtime":k==21?L"Registered x64 control ProgID or CLSID":k==1||k==2||k==3||k==7?L"Binding: data1.column_name":NULL;
         if (prompt) tip=prompt;
-        update_field(labels[1],k==13?L"Interval":k==9||k==10?L"Picture":k==11||k==12?L"Value":k==19?L"Source":k==21?L"ProgID":L"Text");
+        update_field(labels[1],k==13?L"Interval":k==9||k==10?L"Picture":k==11||k==12?L"Value":k==19?L"Source":k==21?L"ProgID":propertyKey[1]->text);
     } else update_field(labels[1],L"Title");
+    /* Self-host buttons have a command in place of a database binding.
+       Keep the underlying widget format identical to application forms. */
+    int action=binds_action(a);
+    update_field(labels[8],(command_surface() || action)?L"Command":propertyKey[8]->text);
+    if(hostFile>=0) {
+        EnableWindow(prop[8],action);
+        if(a) update_field(prop[7],action?L"Choose action…":L"View C →");
+        tip=command_surface()?L"Button = command. Label = separator. Double-click for C.":L"Double-click to open the native C implementation.";
+    }
+    if(design_kind()==EXT_COMMAND && !a) {
+        EnableWindow(prop[7],TRUE); update_field(prop[7],L"Edit C handler…");
+    }
+    if(design_kind()==EXT_COMMAND) tip=L"Top to bottom: Button runs an action. Label writes status.";
+    if(design_kind()==EXT_PANE) tip=L"Choose an action for buttons, check boxes or radio buttons.";
     update_field(hint,tip);
     loading--;
 }
+/* Validate the complete field when focus leaves it. Invalid intermediate
+   input is common while typing a dimension or renaming a control. */
 static void commit(int i) {
     if (loading || i<0 || i==7 || i>=PROPS || !SendMessageW(prop[i],EM_GETMODIFY,0,0)) return;
     SendMessageW(prop[i],EM_SETMODIFY,FALSE,0);
@@ -58,7 +76,8 @@ static void commit(int i) {
             note(timer?L"Timer interval must be at least 10 milliseconds":L"Enter a value from 0 to 100"); sync_props(); return;
         }
     }
-    if (i==8 && *s && (wcslen(s)>110 || !wcschr(s,'.') || s[wcsspn(s,L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.")])) {
+    if(i==8 && binds_action(a) && (*s || !type_of(a->kind)) && !command_info(s)) { note(L"Unknown command. Use Choose action."); sync_props(); return; }
+    if (i==8 && !binds_action(a) && *s && (wcslen(s)>110 || !wcschr(s,'.') || s[wcsspn(s,L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.")])) {
         note(L"Enter a binding such as data1.name"); sync_props(); return;
     }
     int n=0;
@@ -88,8 +107,97 @@ static void commit(int i) {
     if (i==6) wcscpy(a->anchor,*s?s:L"-");
     changed();
 }
+/* Use the catalog, not the visible menu contents. A removed menu entry
+   must remain available for reassignment. Each submenu fits a short screen. */
+static void assign_command(const struct CommandInfo *item) {
+    if(!item || !binds_action(current())) return;
+    remember();
+    wcscpy(current()->binding,item->key);
+    if(wcsstr(path,L"Menu.form") || design_kind())
+        wcscpy(current()->text,item->action.name);
+    changed();
+}
+static void pick_command(void) {
+    HMENU root=CreatePopupMenu(),group=NULL;
+    HBRUSH brush=CreateSolidBrush(panel);
+    MENUINFO info={sizeof info,MIM_BACKGROUND,0,0,brush};
+    SetMenuInfo(root,&info);
+    /* Unsaved running binaries can still wire up newly saved designs. */
+    int extras=0;
+    for(int i=0;i<designEnd-BASE_FILES;i++) {
+        DesignEntry *e=additions+i;
+        if(e->kind==EXT_MENU || (design_kind()==EXT_COMMAND && e->kind==EXT_COMMAND)) continue;
+        extras++;
+        AppendMenuW(root,MF_OWNERDRAW,1001+i,(PCWSTR)&e->info.action);
+    }
+    if(extras) AppendMenuW(root,MF_SEPARATOR,0,NULL);
+    for(int i=0;i<(int)_countof(catalog);i++) {
+        if(!(i%14)) {
+            group=CreatePopupMenu(); SetMenuInfo(group,&info);
+            wchar_t range[160];
+            swprintf_s(range,160,L"%s  …  %s",catalog[i].action.name,
+                catalog[min(i+13,(int)_countof(catalog)-1)].action.name);
+            AppendMenuW(root,MF_POPUP,(UINT_PTR)group,range);
+        }
+        AppendMenuW(group,MF_OWNERDRAW,i+1,(PCWSTR)&catalog[i].action);
+    }
+    RECT r; GetWindowRect(prop[7],&r);
+    int choice=TrackPopupMenu(root,TPM_RETURNCMD|TPM_RIGHTALIGN,r.right,r.bottom,0,header,NULL);
+    DestroyMenu(root); DeleteObject(brush);
+    if(choice && current()) {
+        const struct CommandInfo *item=choice>=1001?&additions[choice-1001].info:catalog+choice-1;
+        assign_command(item);
+    }
+}
+/* The design project edits a real translation unit split across .inc files.
+   Navigate to the existing implementation instead of appending an unused
+   application-style callback to a .form file. RichEdit uses CR offsets. */
+static void host_handler(void) {
+    if(design_kind()==EXT_COMMAND && !current()) { edit_handler(); return; }
+    PCWSTR file=L"ide\\workspace.inc",target=L"static void arrange(";
+    wchar_t match[96];
+    if(current() && binds_action(current())) {
+        for(int i=BASE_FILES;i<designEnd;i++) if(!wcscmp(current()->binding,additions[i-BASE_FILES].key)) {
+            host_open(i); return;
+        }
+    }
+    if(design_kind() && !current()) {
+        file=L"ide\\custom.inc"; target=L"static void invoke_extension(";
+    } else if((current() && binds_action(current())) || command_surface() || design_kind()==EXT_PANE || wcsstr(path,L"MenuBar.form")) {
+        file=L"ide\\shell.inc"; target=L"static void command(";
+        const struct CommandInfo *action=current()?command_info(current()->binding):NULL;
+        if(action) {
+            swprintf_s(match,96,L"case %s:",action->symbol);
+            target=action->action.id>=INSERT0 && action->action.id<INSERT0+NT?L"id>=INSERT0":match;
+        }
+    } else if(wcsstr(path,L"Properties.form")) target=L"static void commit(";
+    else if(wcsstr(path,L"\\Editor.form")) {
+        file=L"ide\\editor.inc"; target=L"static void paint_gutter(";
+    } else if(wcsstr(path,L"\\Toolbox.form") || wcsstr(path,L"\\FormLayout.form") || wcsstr(path,L"\\Explorer.form")) {
+        file=L"ide\\dock.inc";
+        target=wcsstr(path,L"\\Toolbox.form")?L"static void toolbox_draw(":wcsstr(path,L"\\Explorer.form")?L"static void project_draw(":L"static void layout_draw(";
+    } else if(hostFile) {
+        file=L"ide\\settings.inc";
+        target=wcsstr(path,L"About.form")?L"CALLBACK about_dialog(":
+               wcsstr(path,L"Project.form")?L"CALLBACK settings_dialog(":
+               wcsstr(path,L"Settings.form")?L"CALLBACK options_dialog(":L"CALLBACK message_dialog(";
+    }
+    for(int i=0;i<HOST_COUNT;i++) if(!wcscmp(host_files[i],file)) {
+        host_open(i);
+        if(hostFile!=i) return; /* Save prompt was cancelled. */
+        editor_text();
+        PCWSTR found=wcsstr(codeText,target);
+        if(!found) found=wcsstr(codeText,L"static void command(");
+        if(found) {
+            int pos=(int)(found-codeText);
+            SendMessageW(app->source,EM_SETSEL,pos,pos);
+            SendMessageW(app->source,EM_SCROLLCARET,0,0);
+        }
+        return;
+    }
+}
 static void open_event(void) {
-    if(hostFile>=0) { host_open(1); return; }
+    if(hostFile>=0) { host_handler(); return; }
     Widget *a=current();
     if (!a) return;
     capture_source();
@@ -123,6 +231,9 @@ static void open_event(void) {
     SendMessageW(app->source,EM_SCROLLCARET,0,0);
     note(L"Event handler    •    ui_text(form->label1, L\"Hello\");     |     F7  Design     |     F5  Run");
 }
+/* Compare in parent-client pixels before moving a child. Repositioning
+   an unchanged HWND generates unnecessary resize and repaint messages.
+   Convert the far edge separately to avoid one-pixel gaps at 125% DPI. */
 static void place(HWND w,int x,int y,int width,int height,int visible) {
     int shown=(GetWindowLongPtrW(w,GWL_STYLE)&WS_VISIBLE)!=0;
     if (!visible) { if (shown) ShowWindow(w,SW_HIDE); return; }
@@ -135,34 +246,56 @@ static void arrange(void) {
     if (!scale) return;
     RECT r; GetClientRect(frame,&r);
     fullWidth=logical(r.right); fullHeight=logical(r.bottom);
-    int hostEditor=hostFile>0;
-    int top=(toolbar||layoutBar)?67:30,left=hostEditor||hidden[TOOLS]||floating[TOOLS]?0:196;
-    int right=0,h=fullHeight-top-35;
-    int shown[PANELS];
+    /* Main.form is the reference size with Output expanded. Reclaim
+       hidden panes for the canvas, and split extra height between the
+       three right docks. Floating windows own their screen rectangles. */
+    int hostEditor=hostFile>=0 && view;
+    int shown[FIRST_PANE],right=0;
     for(int i=0;i<PANELS;i++) {
+        if(i>=FIRST_PANE) {
+            if(hidden[i] || floating[i]) ShowWindow(pane[i],hidden[i]?SW_HIDE:SW_SHOWNA);
+            continue;
+        }
         if(hostEditor && i!=PROJECT) { shown[i]=0; ShowWindow(pane[i],SW_HIDE); continue; }
         shown[i]=!hidden[i] && !floating[i];
-        if (i && shown[i]) right=294;
-        if (!shown[i]) ShowWindow(pane[i],hidden[i]?SW_HIDE:SW_SHOWNA);
+        if(i && shown[i]) right=max(right,uiMainWidth-panelSlot[i]->x);
+        if(!shown[i]) ShowWindow(pane[i],hidden[i]?SW_HIDE:SW_SHOWNA);
     }
-    int h1=shown[PROJECT]?clamp(h/4,136,196):0;
-    int h3=shown[LAYOUT]?clamp(h/4,110,224):0;
-    if (shown[PROPERTIES] && h-h1-h3<257) { h1=min(h1,136); h3=max(0,min(h3,h-h1-257)); }
-    if (!shown[PROPERTIES]) {
-        if (h1 && h3) h1=h-h3; else if(h1) h1=h; else h3=h;
+    const Slot *barSlot=&uiMain_chrome,*toolSlot=&uiMain_toolbox;
+    const Slot *code=&uiMain_source,*out=&uiMain_output;
+    int dx=fullWidth-uiMainWidth,dy=fullHeight-uiMainHeight;
+    int reclaim=(toolbar||layoutBar?0:barSlot->h-30)-strip_space();
+    int top=code->y-reclaim,left=shown[TOOLS]?code->x:0;
+    int grow=dy+reclaim;
+    int upper=shown[PROJECT]?clamp(grow/4,0,60):0;
+    int lower=shown[LAYOUT]?clamp(grow/4,0,114):0;
+    int before=shown[PROJECT]?0:uiMain_inspector.y-uiMain_explorer.y;
+    int after=shown[LAYOUT]?0:uiMain_layout.y+uiMain_layout.h-uiMain_inspector.y-uiMain_inspector.h;
+    if(shown[TOOLS]) place(pane[TOOLS],toolSlot->x,toolSlot->y-reclaim,toolSlot->w,toolSlot->h+grow,1);
+    for(int i=PROJECT;i<=LAYOUT;i++) if(shown[i]) {
+        const Slot *slot=panelSlot[i];
+        int y=slot->y-reclaim,h=slot->h;
+        if(i==PROJECT) h+=shown[PROPERTIES]?upper:grow+uiMain_inspector.h+3+after-lower;
+        if(i==PROPERTIES) { y+=upper-before; h+=grow-upper-lower+before+after; }
+        if(i==LAYOUT) {
+            if(!shown[PROJECT] && !shown[PROPERTIES]) { y=top; h=toolSlot->h+grow; }
+            else { y+=grow-lower; h+=lower; }
+        }
+        place(pane[i],dx+slot->x,y,slot->w,h,1);
     }
-    if (left) place(pane[TOOLS],0,top,left-3,h,1);
-    int rx=fullWidth-right;
-    if (shown[PROJECT]) place(pane[PROJECT],rx,top,right,h1-3,1);
-    if (shown[PROPERTIES]) place(pane[PROPERTIES],rx,top+h1,right,h-h1-h3,1);
-    if (shown[LAYOUT]) place(pane[LAYOUT],rx,top+h-h3+3,right,h3-3,h3>30);
-    place(header,0,0,fullWidth,top,1);
-    cw=rx-left-3; ch=h-(showlog?140:0);
+    place(header,barSlot->x,barSlot->y,barSlot->w+dx,barSlot->h-reclaim,1);
+    int extra=dx+code->x-left+(right?0:uiMainWidth-uiMain_explorer.x);
+    extra-=arrange_extensions(right,left,top,toolSlot->h+grow);
+    cw=max(1,code->w+extra);
+    ch=max(1,code->h+grow+(showlog?0:out->y+out->h-code->y-code->h));
     place(canvas,left,top,cw,ch,1);
-    place(app->source,left+72,top+36,cw-73,ch-37,view);
+    const Slot *editor=&uiEditor_document;
+    place(app->source,left+editor->x,top+editor->y,cw+editor->w-uiEditorWidth,ch+editor->h-uiEditorHeight,view);
     if (view && GetWindow(frame,GW_CHILD)!=app->source && !IsWindowVisible(completion)) SetWindowPos(app->source,HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
     if(finding) place_find(left,top);
-    place(output,left,top+ch+3,cw,137,showlog);
+    place(output,left+out->x-code->x,out->y+dy,out->w+extra,out->h,showlog);
+    resize_fields(rootSpec,fullWidth,fullHeight);
+    resize_fields(editorSpec,cw,ch);
     metrics(); redraw();
 }
 static COLORREF blend(COLORREF a,COLORREF b,int p) {
@@ -178,6 +311,12 @@ void ide_layout(UINT dpi,HFONT font,COLORREF fg,COLORREF bg,COLORREF field,COLOR
     previousSize=options.editorSize; scale=dpi;
     ui=font; ink=fg; panel=bg; back=field; tile=face; blue=accent;
     for(int i=0;i<PANELS;i++) if(floating[i]) theme_window(pane[i]);
+    measure_chrome();
+    for(int i=-2;i<PANELS;i++) {
+        const ExtSpec *e=i==-2?rootSpec:i==-1?editorSpec:paneSpec[i];
+        HWND *handles=fieldHandles[e-builtExtensions];
+        if(handles) for(int j=0;j<e->count;j++) SendMessageW(handles[j],WM_SETFONT,(WPARAM)ui,TRUE);
+    }
     prepare_icons();
     muted=blend(ink,panel,74); line=blend(ink,panel,20);
     LOGFONTW lf; GetObjectW(ui,sizeof lf,&lf); lf.lfWeight=600;
@@ -201,7 +340,11 @@ void ide_layout(UINT dpi,HFONT font,COLORREF fg,COLORREF bg,COLORREF field,COLOR
 static HWND make(PCWSTR cls,PCWSTR s,DWORD flags,int id) {
     return CreateWindowExW(0,cls,s,WS_CHILD|flags,0,0,1,1,frame,(HMENU)(INT_PTR)id,GetModuleHandleW(NULL),NULL);
 }
+/* The generated runtime has created source and status. Attach the custom
+   panes once, subclass the native editors, then apply DPI and preferences.
+   Docking changes parents without recreating controls or losing focus state. */
 void on_load(Main *m) {
+    connect_extensions();
     pages=calloc(1,sizeof *pages);
     if (!pages) ExitProcess(ERROR_OUTOFMEMORY);
     app=m; frame=GetParent(m->source);
@@ -210,12 +353,12 @@ void on_load(Main *m) {
     cls.style=CS_DBLCLKS; cls.lpfnWndProc=surface_proc;
     cls.hInstance=GetModuleHandleW(NULL); cls.lpszClassName=L"VisualCDesigner";
     RegisterClassW(&cls);
-    canvas=make(cls.lpszClassName,L"Form designer",WS_CLIPSIBLINGS|WS_TABSTOP,500);
+    canvas=make(cls.lpszClassName,L"Form designer",WS_CLIPSIBLINGS|WS_CLIPCHILDREN|WS_TABSTOP,500);
     heading=make(L"STATIC",L"",SS_CENTERIMAGE,501);
     hint=make(L"STATIC",L"",0,502);
     output=make(L"EDIT",L"",ES_MULTILINE|ES_READONLY|WS_VSCROLL|WS_HSCROLL,503);
     for (int i=0;i<PROPS;i++) {
-        labels[i]=make(L"STATIC",names[i],SS_CENTERIMAGE,510+i);
+        labels[i]=make(L"STATIC",propertyKey[i]->text,SS_CENTERIMAGE,510+i);
         prop[i]=make(i==7?L"BUTTON":L"EDIT",L"",WS_TABSTOP|(i==7?BS_OWNERDRAW:WS_BORDER|ES_AUTOHSCROLL),530+i);
         if (i!=7) SendMessageW(prop[i],EM_SETLIMITTEXT,219,0);
     }
@@ -231,12 +374,15 @@ void on_load(Main *m) {
     SetWindowTextW(output,L"Build output   •   Press F5 to compile and run.");
     SendMessageW(m->source,EM_SETLIMITTEXT,CAP-1,0);
     swprintf_s(jobdir,128,L"build\\work%u",GetCurrentProcessId());
-    doc=(Design){.width=448,.height=288,.sel=3,.title=L"Click counter",.count=4,.controls={
+    static const Widget sample[]={
         {L"Label",L"heading",L"How many clicks?",L"x",L"-",48,40,352,32},
         {L"Label",L"total",L"0",L"x",L"-",48,88,352,48},
         {L"Button",L"reset",L"Reset",L"-",L"reset_click",72,184,144,44},
         {L"Button",L"add",L"Add one",L"-",L"add_click",232,184,144,44}
-    }};
+    };
+    doc=(Design){.width=448,.height=288,.sel=3,.title=L"Click counter",.count=_countof(sample)};
+    if(!reserve_controls(&doc,doc.count)) ExitProcess(ERROR_OUTOFMEMORY);
+    memcpy(doc.controls,sample,sizeof sample);
     wcscpy(source[0],L"#include \"Main.ui.h\"\r\n\r\nvoid add_click(Main *form)\r\n{\r\n    ui_set_number(form->total, ++form->state.count);\r\n}\r\n\r\nvoid reset_click(Main *form)\r\n{\r\n    form->state.count = 0;\r\n    ui_set_number(form->total, 0);\r\n}\r\n");
     wcscpy(source[1],L"typedef struct {\r\n    unsigned count;\r\n} MainState;\r\n");
     SetWindowTextW(m->source,source[0]);
@@ -265,6 +411,7 @@ int ide_message(UINT msg,WPARAM wp,LPARAM lp) {
         KillTimer(frame,43); redraw(); note(L"Application closed"); return 1;
     }
     if (msg==WM_COMMAND && !loading) {
+        if(rootSpec && lp && GetParent((HWND)lp)==frame && designer_notify(rootSpec,wp,lp)) return 1;
         if ((HWND)lp==completion && HIWORD(wp)==LBN_DBLCLK) { accept_completion(); return 1; }
         if ((HWND)lp==app->source && HIWORD(wp)==EN_VSCROLL && view) {
             damage_gutter();
@@ -273,7 +420,7 @@ int ide_message(UINT msg,WPARAM wp,LPARAM lp) {
             if(IsWindowVisible(completion)) { revision++; ShowWindow(completion,SW_HIDE); }
         }
         int i=LOWORD(wp)-530;
-        if (i==7 && HIWORD(wp)==BN_CLICKED) { open_event(); return 1; }
+        if (i==7 && HIWORD(wp)==BN_CLICKED) { if(binds_action(current())) pick_command(); else open_event(); return 1; }
         if (i>=0 && i<PROPS && i!=7) {
             if (HIWORD(wp)==EN_SETFOCUS) selectedProp=i;
             if (HIWORD(wp)==EN_KILLFOCUS) { selectedProp=-1; commit(i); }
@@ -291,12 +438,25 @@ int ide_key(MSG *m) {
     if (m->message==WM_LBUTTONDOWN && m->hwnd!=completion) { revision++; ShowWindow(completion,SW_HIDE); }
     if (m->message==WM_SYSKEYDOWN && (m->lParam & (1L<<29))) {
         if (m->wParam==VK_RETURN) { command(PROJSET); return 1; }
-        PCWSTR keys=L"FEVPIMRDTWH"; PCWSTR p=wcschr(keys,(wchar_t)m->wParam);
+        PCWSTR keys=menuKeys; PCWSTR p=wcschr(keys,(wchar_t)m->wParam);
         if(p) { menu_open((int)(p-keys)); return 1; }
     }
     if (m->message!=WM_KEYDOWN) return 0;
     int ctrl=GetKeyState(VK_CONTROL)<0,shift=GetKeyState(VK_SHIFT)<0;
     int key=(int)m->wParam;
+    /* A docked edit box owns navigation, Delete and clipboard shortcuts.
+       Do not let these keystrokes reach the selected designer control. */
+    if(GetDlgCtrlID(m->hwnd)>=FIELD_BASE) {
+        HWND parent=GetParent(m->hwnd);
+        for(int i=-2;i<PANELS;i++) if(parent==(i==-2?frame:i==-1?canvas:pane[i])) {
+            int j=GetDlgCtrlID(m->hwnd)-FIELD_BASE;
+            const ExtSpec *e=i==-2?rootSpec:i==-1?editorSpec:paneSpec[i];
+            if(j>=e->count) break;
+            int k=e->fields[j].tool;
+            if(ctrl && key=='A' && (k==2 || k==7)) { SendMessageW(m->hwnd,EM_SETSEL,0,-1); return 1; }
+            if(key!=VK_F5 && key!=VK_F7 && !(ctrl && key=='S')) return 0;
+        }
+    }
     if (selectedProp>=0) {
         if (key==VK_ESCAPE) { sync_props(); SetFocus(canvas); return 1; }
         if (key==VK_RETURN || key==VK_F5 || key==VK_F7 || (ctrl && key=='S')) {
@@ -333,14 +493,19 @@ int ide_key(MSG *m) {
     if (ctrl && key=='N') { new_click(app); return 1; }
     if (ctrl && key=='O') { open_click(app); return 1; }
     if (key==VK_F1) { command(SHORTCUTS); return 1; }
-    if(hostFile>0 && key==VK_F4) { command(PANE0+1); return 1; }
+    if(hostFile>=0 && view && key==VK_F4) { command(PANE0+1); return 1; }
     if (key==VK_F4) { toggle_panel(PROPERTIES,1); SetFocus(prop[current()?0:1]); return 1; }
     if (ctrl && (key=='R' || key=='T')) { toggle_panel(key=='T'?TOOLS:PROJECT,1); return 1; }
     if (ctrl && key=='L') { command(OUTPUT); return 1; }
     if (ctrl && (key==VK_OEM_PLUS || key==VK_OEM_MINUS)) { command(key==VK_OEM_PLUS?ZOOMIN:ZOOMOUT); return 1; }
     if (!view && ctrl && (key=='X'||key=='C'||key=='V')) { command(key=='X'?CUT:key=='C'?COPY:PASTE); return 1; }
     if (key==VK_F5) { command(shift?STOP:RUN); return 1; }
-    if (key==VK_F7) { switch_view(shift||view?0:1); return 1; }
+    if(key==VK_F7) {
+        if(hostFile>=0 && !view && !shift) host_handler();
+        else if(hostFile>=0 && (view || shift)) host_open(lastDesign);
+        else switch_view(shift||view?0:1);
+        return 1;
+    }
     if (key==VK_ESCAPE) { showlog=0; tool=-1; ReleaseCapture(); arrange(); return 1; }
     if (view) {
         if (ctrl && key=='A') { SendMessageW(app->source,EM_SETSEL,0,-1); return 1; }

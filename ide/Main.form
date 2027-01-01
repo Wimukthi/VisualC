@@ -1,3 +1,9 @@
-VisualC|1 1000 612 0 0 1 1
-Edit source 12 56 976 508 xy -
+VisualC|1 1000 612 0 0 1 1 @root 0
+Frame chrome 0 0 1000 67 x - Menu and toolbars
+Frame toolbox 0 67 193 510 y - Toolbox
+Frame explorer 706 67 294 133 - - Project Explorer
+Frame inspector 706 203 294 264 y - Properties
+Frame layout 706 470 294 107 b - Form Layout
+Edit source 196 67 507 370 xy -
+Frame output 196 440 507 137 xb - Output
 Label status 8 578 984 28 xb - Ready

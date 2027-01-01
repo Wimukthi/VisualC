@@ -1,0 +1,5 @@
+Run menu|1 340 130 0 0 1 1 @menu 6 run R
+Button item1 8 8 324 29 x:run - Start
+Button item2 8 40 324 29 x:stop - Stop
+Label item3 8 72 324 16 x -
+Button item4 8 90 324 29 x:rebuild - Rebuild VisualC

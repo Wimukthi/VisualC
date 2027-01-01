@@ -1,0 +1,11 @@
+Format menu|1 340 308 0 0 1 1 @menu 5 format M
+Button item1 8 8 324 29 x:centerx - Center Horizontally
+Button item2 8 40 324 29 x:centery - Center Vertically
+Label item3 8 72 324 16 x -
+Button item4 8 90 324 29 x:front - Bring to Front
+Button item5 8 122 324 29 x:back - Send to Back
+Label item6 8 154 324 16 x -
+Button item7 8 172 324 29 x:grid - Snap to Grid
+Button item8 8 204 324 29 x:zoomin - Zoom In
+Button item9 8 236 324 29 x:zoomout - Zoom Out
+Button item10 8 268 324 29 x:fit - Actual Size

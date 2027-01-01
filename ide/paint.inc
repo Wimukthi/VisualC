@@ -1,6 +1,6 @@
 /* Reuse one offscreen surface per window. Only copy the damaged region. */
 typedef struct { HDC dc; HBITMAP bitmap; int width,height,saved; } PaintBuffer;
-static PaintBuffer chromeBuffer,panelBuffer[PANELS];
+static PaintBuffer chromeBuffer,*panelBuffer;
 static HDC begin_buffer(PaintBuffer *b,HDC target,RECT rect) {
     int width=rect.right-rect.left,height=rect.bottom-rect.top;
     if (width<1 || height<1) return target;

@@ -1,0 +1,23 @@
+Insert menu|1 340 720 0 0 1 1 @menu 4 insert I
+Button item1 8 8 324 29 x:insert60 - Button
+Button item2 8 40 324 29 x:insert61 - Label
+Button item3 8 72 324 29 x:insert62 - TextBox
+Button item4 8 104 324 29 x:insert63 - CheckBox
+Button item5 8 136 324 29 x:insert64 - Radio Button
+Button item6 8 168 324 29 x:insert65 - ComboBox
+Button item7 8 200 324 29 x:insert66 - ListBox
+Button item8 8 232 324 29 x:insert67 - Multiline Text
+Button item9 8 264 324 29 x:insert68 - Frame
+Button item10 8 296 324 29 x:insert69 - PictureBox
+Button item11 8 328 324 29 x:insert70 - Image
+Button item12 8 360 324 29 x:insert71 - HScrollBar
+Button item13 8 392 324 29 x:insert72 - VScrollBar
+Button item14 8 424 324 29 x:insert73 - Timer
+Button item15 8 456 324 29 x:insert74 - DriveListBox
+Button item16 8 488 324 29 x:insert75 - DirListBox
+Button item17 8 520 324 29 x:insert76 - FileListBox
+Button item18 8 552 324 29 x:insert77 - Shape
+Button item19 8 584 324 29 x:insert78 - Line
+Button item20 8 616 324 29 x:insert79 - Data
+Button item21 8 648 324 29 x:insert80 - OLE
+Button item22 8 680 324 29 x:insert81 - ActiveX

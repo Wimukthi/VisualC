@@ -1,0 +1,6 @@
+Project Explorer|1 294 160 0 0 1 1 @pane 1 explorer
+Button picker 8 28 196 28 x - Designer forms
+Button previous 209 28 28 28 - - ‹
+Button next 237 28 28 28 - - ›
+Button create 265 28 28 28 - - +
+ListBox files 4 56 286 104 xy - Main.form|Main.c|state.h

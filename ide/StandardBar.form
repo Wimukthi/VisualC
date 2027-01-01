@@ -1,0 +1,29 @@
+Standard toolbar|1 956 100 0 0 1 1 @bar 0 toolbar
+Button slot0 8 16 34 30 -:new -
+Button slot1 42 16 34 30 -:open -
+Button slot2 76 16 34 30 -:save -
+Label slot3 110 16 12 30 - -
+Button slot4 122 16 34 30 -:cut -
+Button slot5 156 16 34 30 -:copy -
+Button slot6 190 16 34 30 -:paste -
+Label slot7 224 16 12 30 - -
+Button slot8 236 16 34 30 -:undo -
+Button slot9 270 16 34 30 -:redo -
+Label slot10 304 16 12 30 - -
+Button slot11 316 16 82 30 -:run - Start
+Button slot12 398 16 34 30 -:stop -
+Button slot13 432 16 34 30 -:mark -
+Button slot14 466 16 34 30 -:pauseapp -
+Button slot15 500 16 34 30 -:step -
+Button slot16 534 16 34 30 -:into -
+Label slot17 568 16 12 30 - -
+Button slot18 580 16 34 30 -:design -
+Button slot19 614 16 34 30 -:code -
+Label slot20 648 16 12 30 - -
+Button slot21 660 16 34 30 -:toolbox -
+Button slot22 694 16 34 30 -:explorer -
+Button slot23 728 16 34 30 -:properties -
+Button slot24 762 16 34 30 -:layout -
+Button slot25 796 16 34 30 -:output -
+Label slot26 830 16 12 30 - -
+Button slot27 842 16 34 30 -:theme -

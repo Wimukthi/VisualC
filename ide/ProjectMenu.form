@@ -1,0 +1,17 @@
+Project menu|1 340 486 0 0 1 1 @menu 3 project P
+Button newpane 8 8 324 29 x:newpane - New dockable window
+Button newmenu 8 40 324 29 x:newmenu - New menu
+Button newbar 8 72 324 29 x:newbar - New toolbar
+Button newcommand 8 104 324 29 x:newcommand - New command
+Button item1 8 136 324 29 x:projset - Project Properties…
+Label item2 8 168 324 16 x -
+Button item3 8 186 324 29 x:addform - Add Form
+Button item4 8 218 324 29 x:nextform - Next Form
+Button item5 8 250 324 29 x:prevform - Previous Form
+Button item6 8 282 324 29 x:startform - Set as Startup Form
+Label item7 8 314 324 16 x -
+Button item8 8 332 324 29 x:form - Form Properties
+Button item9 8 364 324 29 x:event - Default Event
+Label item10 8 396 324 16 x -
+Button item11 8 414 324 29 x:state - Edit MainState
+Button item12 8 446 324 29 x:export - Make Application.exe…

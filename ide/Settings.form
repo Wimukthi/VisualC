@@ -1,0 +1,21 @@
+VisualC Settings|1 728 584 50 50 1 1 @dialog 103
+Label label0 32 24 660 28 - - APPEARANCE    /    Editor and designer
+Label label1 32 70 160 28 - - Theme
+ComboBox field301 200 64 306 34 - -
+Label label3 32 120 160 28 - - Editor size
+ComboBox field302 200 114 306 34 - -
+Label label5 32 170 160 28 - - Tab width
+ComboBox field303 200 164 306 34 - -
+Label label7 32 220 160 28 - - Grid spacing
+ComboBox field304 200 214 306 34 - -
+Label label9 32 276 660 28 - - BEHAVIOR
+CheckBox field305 32 310 328 32 - - Syntax highlighting
+CheckBox field306 362 310 328 32 - - Automatic completion
+CheckBox field307 32 354 328 32 - - Live C diagnostics
+CheckBox field308 362 354 328 32 - - Show output on build errors
+CheckBox field309 32 398 328 32 - - Confirm control deletion
+CheckBox field310 362 398 328 32 - - Restore window layout
+CheckBox field311 32 442 328 32 - - Check for updates at startup
+Button field312 32 514 210 42 - - Restore defaults
+Button ok 410 514 136 42 - - OK
+Button cancel 560 514 136 42 - - Cancel
