@@ -11,6 +11,7 @@ fc /b build\next\designer.rc build\verify\designer.rc || exit /b 4
 build\verify\VisualC.exe --counter || exit /b 5
 build\verify\VisualC.exe --test || exit /b 6
 build\test\Counter.exe || exit /b 7
+if "%1"=="build" echo Bootstrap, self-build and counter tests passed.& exit /b 0
 build\verify\VisualC.exe --check-ui || exit /b 8
 build\verify\VisualC.exe --designer-test || exit /b 9
 build\verify\VisualC.exe --advanced-test || exit /b 10
@@ -21,5 +22,5 @@ build\verify\VisualC.exe --visual-test || exit /b 14
 build\verify\VisualC.exe --self-test || exit /b 15
 build\verify\VisualC.exe --extension-test || exit /b 16
 build\verify\VisualC.exe --project-test || exit /b 17
-echo Custom panes, menus, toolbars, commands, self-host editor, dark controls, dialogs, flat icons, resizing, folding, search, project settings, semantic references, parameter hints, SQLite, ActiveX, hover, multi-form, debugger, self-build, counter, theme, DPI, docking and designer tests passed.
+echo Project files, recovery, application menus, pictures, events, build cache, custom panes, menus, toolbars, commands, self-host editor, dark controls, dialogs, flat icons, resizing, folding, search, project settings, semantic references, parameter hints, SQLite, ActiveX, hover, multi-form, debugger, self-build, counter, theme, DPI, docking and designer tests passed.
 

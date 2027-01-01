@@ -18,7 +18,7 @@ if "%2"=="ide" (
     lib /nologo /machine:x64 /def:native\clang.def /out:build\%1\clang.lib || exit /b 1
     cl /nologo /std:c17 /utf-8 /O2 /MT /W4 /WX /LD /Inative native\service.c build\%1\clang.lib /Fobuild\%1\ /Febuild\%1\semantic.dll || exit /b 1
 )
-cl /nologo /std:c17 /utf-8 /W4 /WX /O2 /MT /I. /Ibuild\%1 /I%2 /Fobuild\%1\ /Febuild\%1\%3.exe %4 %5 %6 runtime.c %2\Main.c %ICONRES% user32.lib gdi32.lib dwmapi.lib advapi32.lib uxtheme.lib comdlg32.lib shell32.lib comctl32.lib ole32.lib msimg32.lib windowscodecs.lib /link %DBGFLAGS% /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:visualc.manifest
+cl /nologo /std:c17 /utf-8 /W4 /WX /wd4459 /wd4210 /O2 /MT /I. /Ibuild\%1 /I%2 /Fobuild\%1\ /Febuild\%1\%3.exe %4 %5 %6 runtime.c %2\Main.c %ICONRES% user32.lib gdi32.lib dwmapi.lib advapi32.lib uxtheme.lib comdlg32.lib shell32.lib comctl32.lib ole32.lib msimg32.lib windowscodecs.lib /link %DBGFLAGS% /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:visualc.manifest
 exit /b %errorlevel%
 :workspace
 rc /nologo /fo "build\%1\app.res" "build\%1\app.rc" || exit /b 1

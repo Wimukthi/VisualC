@@ -28,7 +28,7 @@ Keep projects in your documents or a source repository. Save meaningful edits to
 
 VisualC checks GitHub Releases a few seconds after launch when enabled. **Help → Check for Updates** checks manually. Disable startup checks in Tools → Settings or Help → About VisualC.
 
-The client reads a version and SHA-256 from a fixed HTTPS feed. For a newer version it asks before downloading the release installer. It compares the downloaded file against the digest, asks again before starting setup and lets Windows request elevation. Keep the current IDE open if you need to save work first. Close builds, debug sessions and child applications before updating.
+The client reads a version and SHA-256 from a fixed HTTPS feed. For a newer version it asks before downloading the release installer. Copies built with a [release key](development.md#sign-updates) also require a valid signature on both. It compares the downloaded file against the digest, asks again before starting setup and lets Windows request elevation. Keep the current IDE open if you need to save work first. Close builds, debug sessions and child applications before updating.
 
 The digest protects against an incomplete or mismatched download. Both files come from the same GitHub release. This check does not authenticate the publisher independently of GitHub.
 

@@ -65,9 +65,9 @@ static void debug_report(IDebugControl *ctrl,IDebugSymbols3 *sym) {
         if(e->ExceptionCode==0xC0000005 && e->NumberParameters>1) {
             wchar_t detail[80];
             swprintf_s(detail,80,L", %s address %016llX",e->ExceptionInformation[0]==1?L"writing":e->ExceptionInformation[0]==8?L"executing":L"reading",e->ExceptionInformation[1]);
-            wcscat_s(session.report,4096,detail);
+            wcsncat_s(session.report,4096,detail,_TRUNCATE);
         }
-        wcscat_s(session.report,4096,L"\r\n");
+        wcsncat_s(session.report,4096,L"\r\n",_TRUNCATE);
     }
     session.crashed=crashed;
     ctrl->lpVtbl->GetStackTrace(ctrl,0,0,0,stack,10,&size);
@@ -83,19 +83,19 @@ static void debug_report(IDebugControl *ctrl,IDebugSymbols3 *sym) {
             session.page=n-1; session.line=(int)ln; frameIndex=j;
         }
         _snwprintf_s(row,256,_TRUNCATE,L"   %s     %.80s  %lu\r\n",name,base,ln);
-        wcscat_s(session.report,4096,row);
+        wcsncat_s(session.report,4096,row,_TRUNCATE);
     }
     if (size) sym->lpVtbl->SetScope(sym,stack[frameIndex].InstructionOffset,&stack[frameIndex],NULL,0);
     IDebugSymbolGroup2 *locals=NULL;
     if (SUCCEEDED(sym->lpVtbl->GetScopeSymbolGroup2(sym,DEBUG_SCOPE_GROUP_ALL,NULL,&locals))) {
         ULONG n=0; locals->lpVtbl->GetNumberSymbols(locals,&n);
-        wcscat_s(session.report,4096,L"Locals\r\n");
+        wcsncat_s(session.report,4096,L"Locals\r\n",_TRUNCATE);
         for (ULONG i=0;i<min(n,12);i++) {
             wchar_t key[80]={0},value[100]={0},row[188];
             locals->lpVtbl->GetSymbolNameWide(locals,i,key,80,NULL);
             locals->lpVtbl->GetSymbolValueTextWide(locals,i,value,100,NULL);
             _snwprintf_s(row,188,_TRUNCATE,L"    %.52s = %.64s\r\n",key,value);
-            wcscat_s(session.report,4096,row);
+            wcsncat_s(session.report,4096,row,_TRUNCATE);
         }
         locals->lpVtbl->Release(locals);
     }

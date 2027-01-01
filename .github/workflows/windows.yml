@@ -1,0 +1,17 @@
+name: Windows build
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  bootstrap:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # The remaining suites need a visible desktop. Run check.cmd locally.
+      - name: Bootstrap, self-build twice and compare
+        shell: cmd
+        run: .\check.cmd build
+      - name: Release signing
+        shell: cmd
+        run: .\installer\digest.cmd selftest

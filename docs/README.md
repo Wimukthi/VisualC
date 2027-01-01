@@ -1,6 +1,6 @@
 # VisualC guide
 
-[Download](https://github.com/Wimukthi/VisualC/releases/latest) · [Install](installation.md) · [Settings](settings.md) · [Debugging](debugging.md) · [Reference](reference.md) · [Development](development.md)
+[Download](https://github.com/Wimukthi/VisualC/releases/latest) · [Install](installation.md) · [Projects](projects.md) · [Settings](settings.md) · [Debugging](debugging.md) · [Reference](reference.md) · [Development](development.md)
 
 ![VisualC form designer](images/designer.png)
 
@@ -33,7 +33,8 @@ Here is the dark control test application with an active checkbox, two radio opt
 | Make room for another panel | Double-click its title to float it. Double-click again to dock. |
 | Select an obscured control | Select the name in Document Outline below the toolbox. |
 | Align precisely | Use arrows to move, Shift+arrows to resize and Alt+drag to bypass the grid. |
-| Resize with the window | Set Anchor to `x` for width, `y` for height or `xy` for both. Use `b` for the bottom edge. |
+| Resize with the window | Set Anchor to `x` for width, `y` for height or `xy` for both. Use `r` and `b` to follow the right and bottom edges. |
+| Arrange a group | Drag a box around the controls, then use the Format menu. |
 | Add a second window | Press Ctrl+M. Call `ui_show(2);` from a handler. Use `ui_close(2);` to hide it. |
 | Recover a panel | Choose it under View or use Window → Reset Window Layout. |
 
@@ -44,9 +45,9 @@ Choose **File → Open VisualC Source**. In Project Explorer, click **Designer f
 ## Learn from the examples
 
 - **[Clock](../Examples/Clock.form)** demonstrates timers, a second form and slider events. Open the first form file. Keep all six files together.
-- **[Contacts](../Examples/Contacts.form)** creates a SQLite database in the working directory. Enter a test record, save, restart and verify it. Read the [binding guide](../README.md#sqlite-data-binding) before connecting existing data.
+- **[Contacts](../Examples/Contacts.form)** creates a SQLite database beside the project. Enter a test record, save, restart and verify it. Read the [binding guide](../README.md#sqlite-data-binding) before connecting existing data.
 - **[ActiveX](../README.md#activex)** explains registration, Automation calls and event limits. Only load controls you trust. Form design uses a placeholder.
 
 ## Read next
 
-[Editor and debugger](debugging.md) · [IDE and app preferences](settings.md) · [All controls, commands and API declarations](reference.md) · [Native toolchain and tests](development.md)
+[Menus, pictures, events and source files](projects.md) · [Editor and debugger](debugging.md) · [IDE and app preferences](settings.md) · [All controls, commands and API declarations](reference.md) · [Native toolchain and tests](development.md)

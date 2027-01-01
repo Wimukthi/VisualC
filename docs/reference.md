@@ -38,6 +38,7 @@ Generated from the toolbox, menu forms, dialog forms, and public C declarations.
 | File | Open VisualC Source | Ctrl+Shift+V |
 | File | New Project | Ctrl+N |
 | File | Open Project… | Ctrl+O |
+| File | Recent Projects… |  |
 | File | Save Project | Ctrl+S |
 | File | Save Project As… | Ctrl+Shift+S |
 | File | Make Application.exe… |  |
@@ -49,8 +50,11 @@ Generated from the toolbox, menu forms, dialog forms, and public C declarations.
 | Edit | Paste | Ctrl+V |
 | Edit | Duplicate | Ctrl+D |
 | Edit | Delete | Del |
+| Edit | Select All | Ctrl+A |
 | Edit | Find… | Ctrl+F |
 | Edit | Find Next | F3 |
+| Edit | Replace… | Ctrl+H |
+| Edit | Go to Line… | Ctrl+G |
 | Edit | Toggle Block | Ctrl+Shift+M |
 | Edit | Fold Definitions | Ctrl+Shift+F |
 | Edit | Expand All | Ctrl+Shift+U |
@@ -73,9 +77,14 @@ Generated from the toolbox, menu forms, dialog forms, and public C declarations.
 | Project | Next Form | Ctrl+PgDn |
 | Project | Previous Form | Ctrl+PgUp |
 | Project | Set as Startup Form |  |
+| Project | Remove Form… |  |
 | Project | Form Properties |  |
 | Project | Default Event | Enter |
+| Project | More Properties… | Ctrl+Enter |
+| Project | Form Options… |  |
+| Project | Application Menu… |  |
 | Project | Edit MainState |  |
+| Project | Source Files… |  |
 | Project | Make Application.exe… |  |
 | Insert | Button |  |
 | Insert | Label |  |
@@ -101,6 +110,14 @@ Generated from the toolbox, menu forms, dialog forms, and public C declarations.
 | Insert | ActiveX |  |
 | Format | Center Horizontally |  |
 | Format | Center Vertically |  |
+| Format | Align Left |  |
+| Format | Align Right |  |
+| Format | Align Top |  |
+| Format | Align Bottom |  |
+| Format | Same Width |  |
+| Format | Same Height |  |
+| Format | Space Evenly Across |  |
+| Format | Space Evenly Down |  |
 | Format | Bring to Front |  |
 | Format | Send to Back |  |
 | Format | Snap to Grid |  |
@@ -165,13 +182,30 @@ Declarations generated in `Main.ui.h`. Database and ActiveX helpers require thei
 
 ```c
 void ui_set_number(UiControl,unsigned);
+void ui_set_int(UiControl,int);
+int ui_get_int(UiControl,int *);
 void ui_text(UiControl,const wchar_t *);
 int ui_read(UiControl,wchar_t *,int);
 int ui_checked(UiControl);
+void ui_check(UiControl,int);
+void ui_enable(UiControl,int);
+void ui_visible(UiControl,int);
+void ui_focus(UiControl);
 int ui_index(UiControl);
+int ui_select(UiControl,int);
+int ui_add(UiControl,const wchar_t *);
+int ui_remove(UiControl,int);
+void ui_clear(UiControl);
+int ui_count(UiControl);
+int ui_item(UiControl,int,wchar_t *,int);
 void ui_message(const wchar_t *);
+int ui_ask(const wchar_t *);
+int ui_open_file(wchar_t *,int,const wchar_t *);
+int ui_save_file(wchar_t *,int,const wchar_t *);
 int ui_show(int);
 void ui_close(int);
+int ui_key(void);
+void ui_cancel(void);
 int ui_value(UiControl);
 void ui_position(UiControl,int);
 int ui_picture(UiControl,const wchar_t *);

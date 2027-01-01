@@ -371,7 +371,27 @@ static int icon_test(void) {
     }
     return 0;
 }
+/* Sign a release line with a temporary key and try to misuse it. */
+static int signature_test(void) {
+    struct { BCRYPT_ECCKEY_BLOB head; BYTE point[64]; } blob;
+    BCRYPT_ALG_HANDLE alg=NULL; BCRYPT_KEY_HANDLE key=NULL; ULONG n=0; BYTE hash[32],sig[64];
+    static const char release[]="VisualC 999.2.1 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    char line[260]; Update u={0};
+    int ok=BCryptOpenAlgorithmProvider(&alg,BCRYPT_ECDSA_P256_ALGORITHM,NULL,0)>=0 && BCryptGenerateKeyPair(alg,&key,256,0)>=0 &&
+        BCryptFinalizeKeyPair(key,0)>=0 && BCryptExportKey(key,NULL,BCRYPT_ECCPUBLIC_BLOB,(PUCHAR)&blob,sizeof blob,&n,0)>=0 &&
+        sha256(release,sizeof release-1,hash) && BCryptSignHash(key,NULL,hash,32,sig,64,&n,0)>=0;
+    int len=sprintf(line,"%s ",release+8);
+    for(int i=0;i<64;i++) len+=sprintf(line+len,"%02x",sig[i]);
+    ok=ok && parse_signed(&u,line,blob.point)==1 && u.major==999;
+    line[0]='8'; ok=ok && parse_signed(&u,line,blob.point)==-1; line[0]='9';
+    line[20]^=1; ok=ok && parse_signed(&u,line,blob.point)==-1; line[20]^=1;
+    line[len-130]=0; ok=ok && parse_signed(&u,line,blob.point)==-1;
+    if(key) BCryptDestroyKey(key);
+    if(alg) BCryptCloseAlgorithmProvider(alg,0);
+    return ok;
+}
 int paint_test(void) {
+    if(!signature_test()) return 215;
     Update test={0};
     if(parse_update(&test,"999.2.1 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")!=1 ||
        parse_update(&test,"0.0.0 bad")!=-1 || parse_update(&test,"0.0.0 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")) return 214;

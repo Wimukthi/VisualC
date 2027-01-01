@@ -17,8 +17,9 @@ void add_click(Main *form)
 
 1. Click the left gutter on the `ui_set_number` line or press F9. The small plus and minus controls on the right of the gutter fold blocks.
 2. Press Ctrl+F5, then click **Add one** in the compiled app. VisualC should pause at the marked statement.
-3. Inspect Output, step over with F10, or step into with F11. F5 continues and Shift+F5 requests a stop.
-4. Rebuild after editing. Breakpoints use line numbers, so check their positions after adding or removing lines.
+3. Inspect Output, step over with F10, or step into with F11. F5 continues and Shift+F5 stops the program. If a program ignores the request, VisualC offers to end it after three seconds. During a build Shift+F5 cancels the build.
+4. If the program crashes, VisualC stops at the failing handler. Output names the exception and the address. Runs without the debugger report the exit code in the status bar.
+5. Rebuild after editing. Breakpoints use line numbers, so check their positions after adding or removing lines.
 
 ## Navigate and diagnose
 
@@ -30,6 +31,7 @@ void add_click(Main *form)
 | F12 | Go to a definition or show an external declaration location. |
 | Shift+F12 | List references in this form and state header. Double-click a result in Output to navigate. |
 | Ctrl+Shift+D | Run a semantic check. MSVC reports the final build diagnostics. |
+| Ctrl+H, Ctrl+G | Replace text, go to a line. |
 | Ctrl+F, F3, Shift+F3 | Search the document, move forward, or move backward. |
 | Ctrl+Shift+M, Ctrl+Shift+F, Ctrl+Shift+U | Toggle a block, fold top-level blocks, or expand everything. |
 

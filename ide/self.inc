@@ -8,7 +8,7 @@ static const wchar_t *baseFiles[]={
  L"ide\\workspace.inc",L"ide\\shell.inc",L"ide\\dock.inc",L"ide\\canvas.inc",
  L"ide\\paint.inc",L"ide\\icons.inc",L"ide\\settings.inc",L"ide\\editor.inc",
  L"ide\\folding.inc",L"ide\\find.inc",L"ide\\semantic.inc",L"ide\\debug.inc",
- L"ide\\update.inc",L"ide\\test.inc",L"ide\\visual_test.inc",L"ide\\project_test.inc",L"runtime.c",L"controls.inc",
+ L"ide\\update.inc",L"ide\\signature.inc",L"ide\\update_key.h",L"ide\\test.inc",L"ide\\visual_test.inc",L"ide\\project_test.inc",L"runtime.c",L"controls.inc",
  L"theme.inc",L"installed.inc",L"build.c",L"build.h",L"bootstrap.c",L"binding.c",
  L"activex.c",L"native\\service.c",L"native\\service.h",L"native\\clang.def",
  L"native\\sqlite.def",L"native\\sqlite.h",L"version.h",L"assets\\VisualC.rc",

@@ -18,6 +18,8 @@ static int valid_extra(PCWSTR name) {
     PCWSTR dot=wcschr(name,'.');
     if(!dot || dot==name || wcschr(dot+1,'.') || (_wcsicmp(dot,L".c") && _wcsicmp(dot,L".h"))) return 0;
     wchar_t stem[64]; wcscpy(stem,name); stem[dot-name]=0;
+    /* Generated sources use these names in the same build folder. */
+    if(!_wcsicmp(stem,L"forms") || ((!_wcsnicmp(stem,L"form",4) || !_wcsnicmp(stem,L"runtime",7)) && iswdigit(stem[wcslen(stem)-1]))) return 0;
     return valid_export(stem) && _wcsicmp(name,L"ui.h") && _wcsicmp(name,L"state.h");
 }
 /* Forms come first with three files each, then the additional sources. */
@@ -71,6 +73,17 @@ static int file_matches(PCWSTR name,PCWSTR text) {
     }
     free(disk); return same;
 }
+/* Sync clients and virus scanners hold a new file for a moment. Give them
+   about half a second before treating a move as failed. */
+static int move_file(PCWSTR from,PCWSTR to,DWORD flags) {
+    for(int i=0;;i++) {
+        if(MoveFileExW(from,to,flags|MOVEFILE_WRITE_THROUGH)) return 1;
+        DWORD error=GetLastError();
+        if(i>=12 || (error!=ERROR_SHARING_VIOLATION && error!=ERROR_ACCESS_DENIED && error!=ERROR_LOCK_VIOLATION)) return 0;
+        Sleep(40);
+    }
+}
+static int rollbackFailed; /* Backups remain beside the project. */
 /* All files change together or none do. Write every new version first, then
    swap them in while the previous versions wait under a backup name. Any
    failure puts the previous files back. */
@@ -80,6 +93,7 @@ static int write_project(PCWSTR base) {
     unsigned char *state=calloc(count,1);
     wchar_t dest[MAX_PATH],tmp[ROOM],bak[ROOM];
     unsigned id=GetCurrentProcessId();
+    rollbackFailed=0;
     if(!state) return 0;
 #define NAMES(j) (project_name(dest,base,j) && swprintf_s(tmp,ROOM,L"%s.tmp%u",dest,id)>0 && swprintf_s(bak,ROOM,L"%s.bak%u",dest,id)>0)
     for(int j=0;j<count;j++) {
@@ -91,17 +105,17 @@ static int write_project(PCWSTR base) {
     }
     for(int j=0;j<count;j++) if(state[j] && NAMES(j)) {
         if(GetFileAttributesW(dest)!=INVALID_FILE_ATTRIBUTES) {
-            if(!MoveFileExW(dest,bak,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH)) goto done;
+            if(!move_file(dest,bak,MOVEFILE_REPLACE_EXISTING)) goto done;
             state[j]|=KEPT;
         }
-        if(!MoveFileExW(tmp,dest,MOVEFILE_WRITE_THROUGH)) goto done;
+        if(!move_file(tmp,dest,0)) goto done;
         state[j]|=PLACED;
     }
     ok=1;
 done:
     for(int j=0;j<count;j++) if(state[j] && NAMES(j)) {
         if(ok) { if(state[j]&KEPT) DeleteFileW(bak); continue; }
-        if(state[j]&KEPT) MoveFileExW(bak,dest,MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
+        if(state[j]&KEPT) rollbackFailed|=!move_file(bak,dest,MOVEFILE_REPLACE_EXISTING);
         else if(state[j]&PLACED) DeleteFileW(dest);
         if(!(state[j]&PLACED)) DeleteFileW(tmp);
     }

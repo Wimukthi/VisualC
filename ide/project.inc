@@ -334,7 +334,8 @@ static int save_project(int saveas) {
         if(vc_message(frame,text,L"File changed on disk",MB_YESNO|MB_DEFBUTTON2)!=IDYES) { note(L"Not saved. Save As keeps both versions."); return 0; }
     }
     if(!write_project(base)) {
-        vc_message(frame,L"Could not save. The files on disk are unchanged. Check permissions and available disk space.",L"VisualC",MB_ICONERROR);
+        vc_message(frame,rollbackFailed?L"Could not save, and another program blocked restoring some files. Their previous versions end in .bak and a number beside the project. Your work is still open here.":
+            L"Could not save. The files on disk are unchanged. Check permissions and available disk space.",L"VisualC",MB_ICONERROR);
         return 0;
     }
     if(same) for(int n=forms;n<savedForms;n++) for(int i=0;i<3;i++) { file_for(dest,base,n,i); DeleteFileW(dest); }

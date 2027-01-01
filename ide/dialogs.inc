@@ -56,8 +56,8 @@ static INT_PTR CALLBACK control_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     Widget *a=current();
     if(msg==WM_INITDIALOG) {
         int k=type_of(a->kind),editable=k==2 || k==7 || k==20;
-        wchar_t s[80]; swprintf_s(s,80,picks()>1?L"Options for %d controls":L"Options for %2$s",picks(),a->name);
-        if(picks()<2) swprintf_s(s,80,L"Options for %s",a->name);
+        wchar_t s[80];
+        if(picks()>1) swprintf_s(s,80,L"Options for %d controls",picks()); else swprintf_s(s,80,L"Options for %s",a->name);
         SetWindowTextW(w,s);
         CheckDlgButton(w,601,!(a->style&S_DISABLED)); CheckDlgButton(w,602,!(a->style&S_HIDDEN));
         CheckDlgButton(w,603,!!(a->style&S_READONLY)); CheckDlgButton(w,604,!!(a->style&S_BOLD));

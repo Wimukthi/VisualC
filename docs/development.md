@@ -37,11 +37,13 @@ If the bundled compiler is absent, the build scripts also support MSVC with an x
 | `build/host<process-id>` | Interactive self-build and its build log |
 | [ide/self.inc](../ide/self.inc) | Source list, conflict checks and child launch |
 | [build.c](../build.c) | Form parsing, header generation and build orchestration |
+| `build/work<process-id>` | Snapshot, objects and output of your own project. Removed on exit, or at the next start after a crash. |
+| [ide/project_test.inc](../ide/project_test.inc) | Tests for saving, recovery, menus, pictures, events, the build cache and crash reports |
 | [theme.inc](../theme.inc) | Native control rendering and theme handling |
 
 ## Quality checks
 
-Run `check.cmd` before packaging. It creates successive IDE generations and compares generated headers. It tests the designer, source navigation, compiler service, native control behavior, SQLite, ActiveX, breakpoints, stepping, theme changes, DPI transitions and repaint bounds. The ActiveX test requires a registered Shell.Explorer.2 component. The debugger test uses Windows DbgEng.
+Run `check.cmd` before packaging. `check.cmd build` stops after the self-build and counter tests, which need no visible desktop. CI runs that part with MSVC. It creates successive IDE generations and compares generated headers. It tests the designer, source navigation, compiler service, native control behavior, SQLite, ActiveX, breakpoints, stepping, theme changes, DPI transitions and repaint bounds. The ActiveX test requires a registered Shell.Explorer.2 component. The debugger test uses Windows DbgEng.
 
 The self-host editor test reads each listed file, round-trips every IDE form, checks a menu-to-C navigation jump, builds a child and runs its UI checks. The designer test compiles a 160-control application and reloads 15 forms with a 1,400-control startup form. The extension fixture exercises 105 numbered designs, a sparse command number of 100000 and a click on the 140th additional control in the built-in Properties pane. It also binds the sparse command to Help, the standard toolbar and About, rebuilds the IDE and clicks the dialog button. The extension test creates a command, pane, toolbar and menu in a fresh build directory. It checks binding after a rename, automatic C handler registration, button activation, toolbar hit testing, overflow on small screens and dock restoration in the rebuilt IDE. The installation smoke test uses a separate non-elevating build of the same file list and runs inside a temporary staging folder.
 
@@ -53,4 +55,18 @@ The self-host editor test reads each listed file, round-trips every IDE form, ch
 
 ## Package a release
 
-Update both version macros in [version.h](../version.h). Build and test first. Run `installer\package.cmd` with Inno Setup 6 installed. It creates `VisualC-Setup-x64.exe` and `VisualC.update` in `installer/output`. Publish both files together under the matching release tag, for example `v0.1.0`. Verify the published file digest and startup feed after publication.
+Update both version macros in [version.h](../version.h). Build and test first. Run `installer\package.cmd` with Inno Setup 6 installed. It creates `VisualC-Setup-x64.exe` and `VisualC.update` in `installer/output`. Publish every file from that folder together under the matching release tag, for example `v0.1.0`. Verify the published file digest and startup feed after publication.
+
+### Sign updates
+
+Without a signing key, the update check relies on HTTPS and the SHA-256 published with the release. Anyone who can change the release can change both. A signing key closes that gap.
+
+1. Run `installer\keygen.cmd` once. It stores a private key in your Windows account and writes the public half to [ide/update_key.h](../ide/update_key.h).
+2. Run `installer\digest.cmd backup E:\visualc-key.bin` and keep that file offline. If you lose the key, installed copies refuse every later update. Use `restore` to bring it to another computer.
+3. Commit `ide/update_key.h`, rebuild and package. Packaging then also writes `VisualC.signed`. Publish it with every later release.
+
+Keep publishing `VisualC.update`, because copies built without a key still read it.
+
+### Sign the programs
+
+Windows shows an unknown publisher until the files carry a code signing certificate. Install the certificate and set `VISUALC_SIGN_THUMBPRINT` to its thumbprint before running `installer\package.cmd`. The script signs `VisualC.exe` and the setup program with `signtool`.

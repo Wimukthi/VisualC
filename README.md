@@ -46,11 +46,13 @@ ui_text(form->label1, L"Hello from C!");
 | Complete symbol, parameter info, type | Ctrl+Space, Ctrl+Shift+Space, Ctrl+K |
 | Go to definition, find references in this form | F12, Shift+F12 |
 | Find text in the active document | Ctrl+F, then Enter or Shift+Enter |
+| Replace, go to line | Ctrl+H, Ctrl+G |
+| Indent or outdent the selected lines | Tab, Shift+Tab |
 | Next or previous match | F3 or Shift+F3 |
 | Toggle the innermost block | Ctrl+Shift+M or click the gutter box |
 | Fold top-level blocks, expand all | Ctrl+Shift+F, Ctrl+Shift+U |
 
-**Project → Project Properties** sets the startup form, default export name, optimization for ordinary runs and exports, and whether warnings fail a build. Save with Ctrl+S. Debug sessions use /Od and symbols. Existing projects retain their startup form and default to /O2 and strict warnings.
+**Project → Project Properties** sets the startup form, default export name, optimization for ordinary runs and exports, and whether warnings fail a build. Save with Ctrl+S. Debug sessions use /Od and symbols. Add C and header files, an application menu, pictures and form events as described in [Projects](docs/projects.md). Existing projects retain their startup form and default to /O2 and strict warnings.
 
 The editor context menu includes semantic navigation and outlining. Double-click a reference in Output to jump to it. Parameter Info marks the current argument in brackets. Editing or changing documents expands folded code. See the [workflow comparison and test coverage](Visual-Studio-review.md).
 
@@ -68,8 +70,8 @@ The native Rich Edit editor colors C tokens, comments, literals and calls. Type 
 
 1. In Clock.form, open the timer handler and click the line-number gutter on the call to ui_set_number, or press F9. Set breakpoints on executable lines before debugging.
 2. Press F5 with a breakpoint set or use Debug → Debug / Continue (Ctrl+F5). The debug build uses PDB symbols and disables optimization. This IDE debugs its own build with the Windows debugging engine.
-3. At a stop, Output displays the call stack and the first 12 available local variables or arguments. F10 steps over, F11 steps into, F5 continues and Shift+F5 ends the session. Debug → Pause interrupts a running program. Stops in Windows code may have no project source location.
-4. Breakpoints use source line numbers and last until the project changes. Recheck their positions after inserting or deleting lines. Edits made during debugging take effect on the next build. Regular runs without breakpoints and EXE exports use the optimization level in Project Properties.
+3. A crash stops at the failing line and names the exception. At a stop, Output displays the call stack and the first 12 available local variables or arguments. F10 steps over, F11 steps into, F5 continues and Shift+F5 ends the session. Debug → Pause interrupts a running program. Stops in Windows code may have no project source location.
+4. Breakpoints use source line numbers and last until the project changes. A breakpoint on a line without code moves to the next line that has some. Recheck their positions after inserting or deleting lines. Edits made during debugging take effect on the next build. Regular runs without breakpoints and EXE exports use the optimization level in Project Properties.
 
 ## The workspace
 
@@ -79,7 +81,7 @@ The native Rich Edit editor colors C tokens, comments, literals and calls. Type 
 - **Properties** edits names, captions, geometry and anchors. Press Enter to commit or Escape to revert. Select the form background to edit its title and size. Use lowercase C identifiers. Update any handwritten references when renaming a control. Use a vertical bar between list choices.
 - **Form Layout** sets the initial runtime position. Drag the miniature form within the monitor. Its position is stored as percentages of the remaining desktop space.
 - **Docking** uses fixed home positions. Drag the title strip to float a panel, then drag it back to its home edge. The toolbox belongs on the left and the other three panels belong on the right. Double-click the title strip to toggle docking. Close a panel with × and restore it from View. Window → Reset Window Layout restores the default workspace. Normal exit saves positions, visibility, toolbar and grid settings under build/workspace.ini.
-- **Format** centers the selected control, changes stacking order, switches snapping and adjusts zoom. Large forms automatically fit the available space. Four corner handles resize controls. The bottom-right handle resizes the selected form.
+- **Format** aligns, spaces and sizes [several selected controls](docs/projects.md#arrange-several-controls), centers them, changes stacking order, switches snapping and adjusts zoom. Large forms automatically fit the available space. Four corner handles resize controls. The bottom-right handle resizes the selected form.
 - **Tools → Cycle Theme** switches between system, light and dark. The runtime uses Per-Monitor V2 scaling. Standard dialogs and system chrome follow Windows settings.
 
 | Shortcut | Action |
@@ -91,21 +93,23 @@ The native Rich Edit editor colors C tokens, comments, literals and calls. Type 
 | Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+D | Cut, copy, paste, duplicate |
 | Arrows, Ctrl+Arrows, Shift+Arrows | Move one unit, move eight units, resize |
 | Alt while dragging | Bypass grid snapping |
-| Delete, Enter | Remove the selected control, open its default event |
-| F5, Shift+F5 | Start, request stop |
+| Ctrl+A, Ctrl+Click | Select every control, add one to the selection |
+| Ctrl+Enter | More properties |
+| Delete, Enter | Remove the selected controls, open the default event |
+| F5, Shift+F5 | Start, stop the program or cancel the build |
 
 ## Writing handlers
 
 Each control has one default event. Text input and list selection use Change. Buttons, labels, checkboxes and radio controls use Click. Double-clicking a bound control returns to its C definition. Deleting a control preserves its function. The generated form exposes named controls and a MainState value under form->state. Edit state.h to add variables.
 
-The generated header declares ui_text, ui_read, ui_set_number, ui_checked, ui_index and ui_message. Text APIs use wide strings. List indices are zero-based. Anchor x stretches width, y stretches height, b follows the bottom edge and - keeps fixed bounds. Use xy or xb for combined behavior.
+The [reference](docs/reference.md#runtime-interface) lists the `ui_` functions. Text APIs use wide strings. List indices are zero-based. Anchor x stretches width, y stretches height, r follows the right edge, b follows the bottom edge and - keeps fixed bounds. Combine one horizontal and one vertical letter, such as xy or rb.
 
 ## Additional controls
 
 | Control | Behavior |
 |---|---|
 | Frame | Visual group box. Controls remain children of the form. |
-| PictureBox and Image | Set a BMP path or call ui_picture. PictureBox adds a border. External images must accompany the application. |
+| PictureBox and Image | Set a PNG, JPG or BMP path, or call ui_picture. PictureBox adds a border. The build embeds the picture named in the designer. |
 | HScrollBar and VScrollBar | Range 0–100. Read with ui_value and set with ui_position. |
 | Timer | Interval in milliseconds, minimum 10. Double-click for Tick. Hidden forms skip ticks. |
 | DriveListBox, DirListBox and FileListBox | List drives, subfolders or matching files. Set a folder or file pattern. Refresh a directory or file list using ui_directory(control, path, directories). |
@@ -116,9 +120,9 @@ The generated header declares ui_text, ui_read, ui_set_number, ui_checked, ui_in
 
 ## SQLite data binding
 
-Open [Examples/Contacts.form](Examples/Contacts.form) and press F5. Enter a name and city, click Save and reopen the app to verify persistence. The example creates Contacts.db in the working directory. Click the data bar for the next record. Use Previous to move back, New to start an insert, and Reload to discard edits.
+Open [Examples/Contacts.form](Examples/Contacts.form) and press F5. Enter a name and city, click Save and reopen the app to verify persistence. The example creates Contacts.db beside the project. Click the data bar for the next record. Use Previous to move back, New to start an insert, and Reload to discard edits.
 
-1. Add a Data control and name it people. Set **Source** to `sqlite:Contacts.db|contacts` for an existing database or `sqlite:+Contacts.db|contacts` to permit creation. Use an absolute path for predictable deployment. The plus variant creates a missing table with an integer id and fields inferred from the bound controls. Existing tables are never migrated.
+1. Add a Data control and name it people. Set **Source** to `sqlite:Contacts.db|contacts` for an existing database or `sqlite:+Contacts.db|contacts` to permit creation. A relative path starts in the folder the program runs in. Use an absolute path for predictable deployment. The plus variant creates a missing table with an integer id and fields inferred from the bound controls. Existing tables are never migrated.
 2. Select a TextBox, Multiline, CheckBox or Label and set **Binding** to `people.name` or another column. Labels display values read-only. Checkboxes use 0 and 1. Each data source supports 32 bound fields, simple SQL identifiers and SQLite rowid tables. Do not bind a writable control to a primary key. Rename bindings manually if the data source is renamed.
 3. In button handlers call `ui_db_new(form->people)`, `ui_db_save(form->people)` or `ui_db_delete(form->people)`. Delete removes the current row immediately. Ask for confirmation in the application if needed. The return value is nonzero on success. Show `ui_db_error(form->people)` on failure.
 4. Use `ui_db_move(form->people, direction)` with 1 for next, -1 for previous, 2 for first, -2 for last or 0 for reload. Navigation wraps. Edits block navigation until saved or discarded. Writes use parameterized statements and short transactions. If another connection changes the database, reload before updating or deleting.
@@ -133,7 +137,7 @@ Choose Insert → ActiveX. Set ProgID to a locally registered, trusted 64-bit co
 
 ## Performance
 
-Release applications default to speed optimization. The MSVC backend can use up to four concurrent compilation workers. Repeated launches within the same session can reuse a successful build when the source snapshots, runtime inputs, target executable and debug mode match. Projects with additional preprocessor directives bypass reuse. Code painting is debounced and applied around visible lines. The designer reuses a drawing buffer. Undo snapshots copy the populated controls. Inactive application forms store only their actual C and state text. Designer files are discovered during compilation and when opening the source project. The running IDE uses compiled tables, cached child handles and indexed command dispatch. The debugger library loads on demand. The compiler service runs on a background thread and coalesces pending requests. Its native DLLs load on demand and unload after 45 seconds idle. Generated applications do not ship libclang. SQLite and ActiveX support are included only when used. Hover updates use clipped, buffered painting. The designer reuses its canvas bitmap and limits control-move invalidation to the old and new bounds and the position readout.
+Release applications default to speed optimization. The bundled compiler builds sources in parallel and reuses the objects of unchanged ones. The MSVC backend can use up to four concurrent compilation workers. Repeated launches within the same session can reuse a successful build when the source snapshots, runtime inputs, target executable and debug mode match. Projects with additional preprocessor directives bypass reuse. Code painting is debounced and applied around visible lines. The designer reuses a drawing buffer. Undo snapshots copy the populated controls. Inactive application forms store only their actual C and state text. Designer files are discovered during compilation and when opening the source project. The running IDE uses compiled tables, cached child handles and indexed command dispatch. The debugger library loads on demand. The compiler service runs on a background thread and coalesces pending requests. Its native DLLs load on demand and unload after 45 seconds idle. Generated applications do not ship libclang. SQLite and ActiveX support are included only when used. Hover updates use clipped, buffered painting. The designer reuses its canvas bitmap and limits control-move invalidation to the old and new bounds and the position readout.
 
 ## Building and testing
 
@@ -149,4 +153,4 @@ The shell lives in [ide](ide), the form compiler in [build.c](build.c), and the 
 
 ## Limits
 
-Projects, designer surfaces and control lists grow on demand. Available memory and Windows resources constrain practical project sizes. Each form has one C source and one state header. The preview approximates native controls. Save replaces files individually. Only run trusted project code. The debugger requires a Windows installation that provides DbgEng and compatible symbol support. Test mixed-DPI monitor moves on the target hardware.
+Projects, designer surfaces and control lists grow on demand. Available memory and Windows resources constrain practical project sizes. Each form has one C source and one state header, plus any shared source files. The preview approximates native controls. Only run trusted project code. The debugger requires a Windows installation that provides DbgEng and compatible symbol support. Test mixed-DPI monitor moves on the target hardware.
