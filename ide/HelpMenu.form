@@ -1,5 +1,6 @@
-Help menu|1 340 144 0 0 1 1 @menu 10 help H
-Button item1 8 8 324 29 x:guide - VisualC Guide
-Button item2 8 40 324 29 x:updates - Check for Updates…
-Button item3 8 72 324 29 x:shortcuts - Keyboard Shortcuts
-Button item4 8 104 324 29 x:about - About VisualC
+Help menu|1 340 176 0 0 1 1 @menu 10 help H
+Button item1 8 8 324 29 x:guide - VisualC Documentation
+Button extra1 8 40 324 29 x:functions - Built-in Functions…
+Button item2 8 72 324 29 x:updates - Check for Updates…
+Button item3 8 104 324 29 x:shortcuts - Keyboard Shortcuts
+Button item4 8 136 324 29 x:about - About VisualC

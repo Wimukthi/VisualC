@@ -1,0 +1,61 @@
+/* Every setting, described once. VisualC stores a value under its name,
+   the Settings window builds its pages from these lines and
+   tools/reference.mjs writes the settings page of the guide.
+
+   PAGE(name,description)
+   SWITCH(field,start,label,description)
+   PICK(field,start,choices,label,description)       stores the number of the choice
+   AMOUNT(field,start,lowest,largest,unit,label,description) */
+#ifndef PAGE
+#define PAGE(name,description)
+#endif
+#ifndef SWITCH
+#define SWITCH(field,start,label,description)
+#endif
+#ifndef PICK
+#define PICK(field,start,choices,label,description)
+#endif
+#ifndef AMOUNT
+#define AMOUNT(field,start,lowest,largest,unit,label,description)
+#endif
+
+PAGE("General","The window itself")
+PICK(theme,0,"Follow Windows|Light|Dark","Theme","Colors of the whole window. Follow Windows changes together with the Windows setting.")
+SWITCH(remember,1,"Remember the window layout","Opens VisualC with the same panels in the same places as last time.")
+SWITCH(tips,1,"Show tips under the pointer","Explains buttons, tools and properties when the pointer rests on them.")
+SWITCH(updates,1,"Check for updates at startup","Looks for a new version on GitHub. Nothing is installed without asking.")
+
+PAGE("Code editor","Font and layout of the code")
+AMOUNT(editorSize,16,8,32,"pixels","Font size","The height of the letters.")
+AMOUNT(spaces,4,1,8,"spaces","Tab width","How many spaces the Tab key inserts.")
+SWITCH(lineNumbers,1,"Line numbers","Shows numbers beside the code. Breakpoints and folding stay available without them.")
+SWITCH(wrap,0,"Word wrap","Continues long lines in the next row, so you never scroll sideways.")
+SWITCH(lists,1,"Object and event lists","Shows two lists above the code. Choose a control on the left and one of its events on the right.")
+SWITCH(completion,1,"Suggest names while typing","Opens a list of matching names. Tab or Enter accepts one.")
+
+PAGE("Colors","Color scheme of the code")
+SWITCH(syntax,1,"Color the code","Shows keywords, text, numbers and comments in different colors.")
+
+PAGE("Errors and help","What VisualC checks while you type")
+SWITCH(diagnostics,1,"Check while typing","Looks for mistakes shortly after you stop typing and underlines them.")
+SWITCH(leaveCheck,1,"Check when leaving a line","Checks at once when the caret moves to another line, like Visual Basic.")
+SWITCH(explain,1,"Explain errors in plain words","Adds a short explanation and the usual solution to the compiler message.")
+SWITCH(hover,1,"Help for the word under the pointer","Describes functions and errors when the pointer rests on them.")
+SWITCH(autoOutput,1,"Show Output when a build fails","Opens the Output panel with the compiler messages.")
+
+PAGE("Form designer","Placing and sizing controls")
+AMOUNT(gridSize,8,2,32,"pixels","Grid spacing","The distance between two grid points.")
+SWITCH(snapStart,1,"Snap to the grid","Moves controls in steps of one grid point. Hold Alt to move freely.")
+SWITCH(dots,1,"Show the grid","Draws the grid points on the form.")
+SWITCH(confirmRemove,0,"Ask before deleting controls","Shows a question when you press Delete. Undo brings controls back either way.")
+
+PAGE("Projects","Saving and starting")
+PICK(autosave,0,"Off|When I switch to another program|Every minute|Every 5 minutes|Every 10 minutes","Save automatically","Saves projects that already have a file name. A new project still asks for one.")
+SWITCH(saveRun,0,"Save before starting","Saves the project each time you press F5.")
+SWITCH(reopen,0,"Open the last project at startup","Continues where you left off.")
+SWITCH(friendly,1,"Add built-in functions to new forms","New code starts with #include \"vb.h\", so MsgBox, Format and the others work at once.")
+
+#undef PAGE
+#undef SWITCH
+#undef PICK
+#undef AMOUNT

@@ -1,6 +1,7 @@
-Window menu|1 340 162 0 0 1 1 @menu 9 window W
+Window menu|1 340 194 0 0 1 1 @menu 9 window W
 Button item1 8 8 324 29 x:design - Main.form
 Button item2 8 40 324 29 x:code - Main.c
 Button item3 8 72 324 29 x:state - state.h
 Label item4 8 104 324 16 x -
-Button item5 8 122 324 29 x:reset - Reset Window Layout
+Button close 8 122 324 29 x:closetab - Close Tab
+Button item5 8 154 324 29 x:reset - Reset Window Layout

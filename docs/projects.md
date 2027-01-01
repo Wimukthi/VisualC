@@ -1,17 +1,12 @@
-# Menus, pictures, events and source files
+[Documentation](README.md) › **Menus, pictures, events and files**
 
-[Guide](README.md) · [Settings](settings.md) · [Debugging](debugging.md) · [Reference](reference.md)
+# Menus, pictures, events and files
 
 ## Control options
 
-Select a control and press **Ctrl+Enter**, or choose **Project → More Properties**. With several controls selected, the appearance options apply to all of them.
+The Properties window has every property of a control. **Project → More Properties** (Ctrl+Enter) shows the most used ones in one window. With several controls selected, the changes apply to all of them.
 
-| Option | Effect |
-| --- | --- |
-| Enabled, Visible, Read only | The state when the form opens. Change the first two later with `ui_enable` and `ui_visible`. |
-| Font size, Bold text, Text color, Text alignment | Empty fields follow the application theme. |
-| Tab position | Controls with low numbers come first. The others keep their stacking order. |
-| Gets focus, Loses focus, Double-click | The name of a C function. VisualC adds it to the form source if it is missing. |
+![The Control Options window](images/dlg-control.png)
 
 ## Form events
 
@@ -33,6 +28,8 @@ void form_close(Main *form)
 
 ## Application menu
 
+![The Application Menu window](images/dlg-menu.png)
+
 Choose **Project → Application Menu** and type one line per entry. Menu names start the line. Items are indented. Put a shortcut in brackets and the C function after `>`.
 
 ```text
@@ -48,7 +45,7 @@ An ampersand marks the Alt key letter. A single hyphen draws a separator. Shortc
 
 ## Pictures
 
-Set the Text of a PictureBox or Image to a PNG, JPG or BMP file. A relative path starts at the project folder. The build embeds the picture, so the exported program does not need the file. `ui_picture` loads another picture while the program runs. That file must accompany the program.
+Set the Text of a PictureBox or Image to a PNG, JPEG, GIF, BMP or TIFF file. A relative path starts at the project folder. The build embeds the picture, so the exported program does not need the file. `ui_picture` loads another picture while the program runs. That file must accompany the program.
 
 ## Additional source files
 
@@ -63,7 +60,7 @@ Every `.c` file in the list is compiled into the program. Include `ui.h` to use 
 int twice(int value) { return 2 * value; }
 ```
 
-Breakpoints and live analysis cover form sources. Compiler messages cover every file.
+Mistakes are marked in every `.c` file while you type. Headers are checked together with the files that include them. Breakpoints work in form sources.
 
 ## Arrange several controls
 

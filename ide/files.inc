@@ -20,7 +20,7 @@ static int valid_extra(PCWSTR name) {
     wchar_t stem[64]; wcscpy(stem,name); stem[dot-name]=0;
     /* Generated sources use these names in the same build folder. */
     if(!_wcsicmp(stem,L"forms") || ((!_wcsnicmp(stem,L"form",4) || !_wcsnicmp(stem,L"runtime",7)) && iswdigit(stem[wcslen(stem)-1]))) return 0;
-    return valid_export(stem) && _wcsicmp(name,L"ui.h") && _wcsicmp(name,L"state.h");
+    return valid_export(stem) && _wcsicmp(name,L"ui.h") && _wcsicmp(name,L"vb.h") && _wcsicmp(name,L"vb.c") && _wcsicmp(name,L"state.h");
 }
 /* Forms come first with three files each, then the additional sources. */
 static int project_files(void) { return 3*forms+extraCount; }
@@ -47,7 +47,7 @@ static int load_extras(PCWSTR base,Extra **list,int *count) {
         Extra *more=realloc(*list,((size_t)*count+1)*sizeof *more);
         if(!more) return 0;
         *list=more; more+=*count;
-        wcscpy(more->name,name);
+        wcscpy(more->name,name); more->open=0;
         if(!(more->text=_wcsdup(text))) return 0;
         (*count)++;
     }
@@ -222,7 +222,7 @@ static int add_extra(PCWSTR name) {
     Extra *more=copy?realloc(extras,((size_t)extraCount+1)*sizeof *more):NULL;
     if(!more) { free(copy); note(L"Out of memory adding the file"); return 0; }
     extras=more;
-    wcscpy(extras[extraCount].name,name); extras[extraCount].text=copy;
+    wcscpy(extras[extraCount].name,name); extras[extraCount].text=copy; extras[extraCount].open=1;
     extraCount++; extraRevision++; dirty=1; title(); open_extra(extraCount-1);
     return 1;
 }

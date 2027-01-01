@@ -425,6 +425,7 @@ int paint_test(void) {
 }
 #include "visual_test.inc"
 #include "project_test.inc"
+#include "feature_test.inc"
 int self_test(void) {
     open_self();
     if(hostFile!=1 || !view || !wcsstr(source[0],L"static void host_open")) return 220;

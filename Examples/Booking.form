@@ -1,0 +1,41 @@
+Table booking|1 560 452 50 50 1 1 0 1 Booking 0 1 0 1 0 0
+.load=form_load close=form_close nomax=1
+! &Booking
+!   &Clear [Ctrl+N] > clear_click
+!   &Open the list > list_click
+!   -
+!   E&xit > cancel_click
+Label heading 24 16 512 40 x - Book a table
+.style=8 align=1 font=28 color=1729494
+Label label1 24 72 112 28 - - Name
+.align=1
+TextBox name 144 72 392 30 x - 
+.style=1024 tab=1 limit=60 leave=name_leave tip=We%20keep%20the%20table%20under%20this%20name. cue=Your%20full%20name
+Label label2 24 116 112 28 - - Date
+.align=1
+TextBox date 144 116 152 30 - date_change 
+.tab=2 tip=Any%20date%20your%20computer%20understands cue=2027-01-31
+Label weekday 312 116 224 28 x - 
+.style=16 align=1
+Label label3 24 160 112 28 - - Guests
+.align=1
+HScrollBar guests 144 164 320 22 x guests_change 2
+.low=1 high=12 large=4 cursor=2 tip=How%20many%20people%20are%20coming%3F
+Label count 480 160 56 28 r - 2
+.style=8 font=20
+Label label4 24 204 112 28 - - Seating
+.align=1
+ComboBox seating 144 204 184 30 - - Garden|Window|Private room
+.tab=4 tag=seating cue=Choose%20a%20place
+CheckBox birthday 352 204 184 28 - - It is a birthday
+.tab=5
+Label label5 24 250 112 28 - - Wishes
+.align=1
+Edit wishes 144 250 392 92 xy - 
+.style=2048 tab=6 bars=1 tip=Allergies,%20a%20high%20chair%20or%20anything%20else
+Label price 24 360 280 32 b - 
+.style=8 align=1 font=20
+Button cancel 320 400 104 36 br cancel_click Close
+.style=131072 tab=8
+Button book 432 400 104 36 br book_click &Book
+.style=65544 tab=7 color=16777216 back=1729494 cursor=2

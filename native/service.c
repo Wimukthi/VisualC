@@ -9,12 +9,14 @@
 static CXIndex indexHandle;
 static CXTranslationUnit unit;
 static int lastTab,lastPage;
+static char lastFile[72];
 static void unpack(CXString str,wchar_t *dst,int cap) {
     const char *p=clang_getCString(str);
     dst[0]=0;
     if (p && !MultiByteToWideChar(CP_UTF8,0,p,-1,dst,cap)) dst[0]=0;
     clang_disposeString(str);
 }
+static const char *main_name(const Request *r) { return *r->file?r->file:"Form.c"; }
 static void locate(CXSourceLocation loc,Request *r) {
     CXFile f=NULL; unsigned row=0;
     clang_getSpellingLocation(loc,&f,&row,NULL,NULL);
@@ -22,24 +24,66 @@ static void locate(CXSourceLocation loc,Request *r) {
     wchar_t file[1024]; unpack(clang_getFileName(f),file,1024);
     PCWSTR base=wcsrchr(file,'/'); if (!base) base=wcsrchr(file,'\\');
     base=base?base+1:file;
-    r->target=!_wcsicmp(base,L"Form.c")?1:!_wcsicmp(base,L"state.h")?2:0;
+    wchar_t own[72]; MultiByteToWideChar(CP_UTF8,0,main_name(r),-1,own,72);
+    r->target=!_wcsicmp(base,own)?*r->file?3:1:!_wcsicmp(base,L"state.h")?2:0;
     r->line=row;
     _snwprintf_s(r->message,4096,_TRUNCATE,L"%s(%u)",file,row);
 }
+/* Byte offset of a location inside the edited text, or -1 elsewhere. */
+static int offset_of(CXSourceLocation loc,CXFile file,unsigned *row,unsigned *column) {
+    CXFile f=NULL; unsigned at=0,a=0,b=0;
+    clang_getSpellingLocation(loc,&f,&a,&b,&at);
+    if(row) *row=a;
+    if(column) *column=b;
+    return f && f==file?(int)at:-1;
+}
+static int units(const char *text,int bytes) { return bytes>0?MultiByteToWideChar(CP_UTF8,0,text,bytes,NULL,0):0; }
+static int part_of_word(char c) { return c=='_' || (c>='0' && c<='9') || (c>='a' && c<='z') || (c>='A' && c<='Z') || (c&0x80); }
+static void problem(Request *r,CXDiagnostic d,CXFile file,const char *text) {
+    unsigned row,column; int size=(int)strlen(text);
+    int at=offset_of(clang_getDiagnosticLocation(d),file,&row,&column),end;
+    if(at<0 || at>size || r->problemCount>=PROBLEMS) return;
+    Problem *p=r->problems+r->problemCount++;
+    memset(p,0,sizeof *p);
+    p->line=(int)row; p->column=(int)column; p->error=clang_getDiagnosticSeverity(d)>=CXDiagnostic_Error;
+    unpack(clang_getDiagnosticSpelling(d),p->text,300);
+    /* Mark a whole word. At the end of a line mark the word before it. */
+    while(at && (at==size || text[at]=='\n' || text[at]=='\r' || text[at]==' ')) at--;
+    end=at;
+    if(at<size && part_of_word(text[at])) {
+        while(at && part_of_word(text[at-1])) at--;
+        while(end<size && part_of_word(text[end])) end++;
+    } else end=min(size,at+1);
+    for(unsigned i=0,n=clang_getDiagnosticNumRanges(d);i<n;i++) {
+        CXSourceRange range=clang_getDiagnosticRange(d,i);
+        int a=offset_of(clang_getRangeStart(range),file,NULL,NULL),b=offset_of(clang_getRangeEnd(range),file,NULL,NULL);
+        if(a>=0 && a<=at && b>=end && b<=size && !memchr(text+a,'\n',(size_t)(b-a))) { at=a; end=b; }
+    }
+    p->start=units(text,at); p->end=units(text,end);
+    if(clang_getDiagnosticNumFixIts(d)==1) {
+        CXSourceRange range; CXString fix=clang_getDiagnosticFixIt(d,0,&range); const char *s=clang_getCString(fix);
+        int a=offset_of(clang_getRangeStart(range),file,NULL,NULL),b=offset_of(clang_getRangeEnd(range),file,NULL,NULL);
+        if(a>=0 && b>=a && b<=size && s && strlen(s)<39) { p->fixStart=units(text,a); p->fixEnd=units(text,b); p->fixable=1; }
+        unpack(fix,p->fix,120);
+    }
+}
 static void diagnostics(Request *r) {
     int line=0,target=0;
-    wchar_t lines[4096]={0};
+    wchar_t lines[4096]={0}; char name[1100];
+    sprintf(name,"%s/%s",r->dir,r->tab==2?"state.h":main_name(r));
+    CXFile edited=clang_getFile(unit,name); const char *text=r->tab==2?r->state:r->text;
+    r->problemCount=0;
     for (unsigned i=0,n=clang_getNumDiagnostics(unit);i<n;i++) {
         CXDiagnostic d=clang_getDiagnostic(unit,i);
         if (clang_getDiagnosticSeverity(d)>=CXDiagnostic_Warning) {
+            problem(r,d,edited,text);
             wchar_t msg[768]; unpack(clang_getDiagnosticSpelling(d),msg,768);
             locate(clang_getDiagnosticLocation(d),r);
             if (!line && r->target==r->tab) { line=r->line; target=r->target; }
             size_t len=wcslen(lines);
-            _snwprintf_s(lines+len,4096-len,_TRUNCATE,L"%s   %s\r\n",r->message,msg);
+            if(len<3400) _snwprintf_s(lines+len,4096-len,_TRUNCATE,L"%s   %s\r\n",r->message,msg);
         }
         clang_disposeDiagnostic(d);
-        if (wcslen(lines)>3400) break;
     }
     r->line=line; r->target=target;
     wcscpy(r->message,*lines?lines:L"No semantic diagnostics in the current translation unit.");
@@ -97,7 +141,11 @@ static void candidates(Request *r,CXCodeCompleteResults *res) {
                 if (k==CXCompletionChunk_ResultType) wcscat(detail,L" ");
             }
         }
-        if (!*name) continue;
+        /* The parts behind the built-in functions are not for people. */
+        if (!*name || !wcsncmp(name,L"vb_",3) || !wcsncmp(name,L"VB_",3)) continue;
+        /* Names written exactly like the typed letters come first. */
+        for(int k=0;k<prefix;k++) if(name[k]!=(wchar_t)(unsigned char)r->prefix[k]) { weight+=50; break; }
+        if(*name=='_') weight+=60;
         int idx=0;
         while (idx<r->count && weights[idx]<=weight && wcscmp(r->choices[idx],name)) idx++;
         if (idx>=128 || (idx<r->count && !wcscmp(r->choices[idx],name))) continue;
@@ -117,14 +165,14 @@ __declspec(dllexport) void release_service(void) {
 __declspec(dllexport) int analyze(Request *r) {
     if (!indexHandle) indexHandle=clang_createIndex(0,0);
     char path[1100],state[1100];
-    sprintf(path,"%s/Form.c",r->dir); sprintf(state,"%s/state.h",r->dir);
+    sprintf(path,"%s/%s",r->dir,main_name(r)); sprintf(state,"%s/state.h",r->dir);
     struct CXUnsavedFile files[]={{path,r->text,(unsigned long)strlen(r->text)},
         {state,r->state,(unsigned long)strlen(r->state)}};
-    if (unit && (lastPage!=r->page || lastTab!=r->tab)) { clang_disposeTranslationUnit(unit); unit=NULL; }
-    lastTab=r->tab; lastPage=r->page;
+    if (unit && (lastPage!=r->page || lastTab!=r->tab || strcmp(lastFile,r->file))) { clang_disposeTranslationUnit(unit); unit=NULL; }
+    lastTab=r->tab; lastPage=r->page; strcpy(lastFile,r->file);
     if (!unit) {
-        const char *args[64]={"-xc","-std=c17","-fms-extensions","-fms-compatibility","-fms-compatibility-version=19.44","-D_MT","-Wall","-Wno-unused-parameter","-I."};
-        int argc=9;
+        const char *args[64]={"-xc","-std=c17","-fms-extensions","-fms-compatibility","-fms-compatibility-version=19.44","-D_MT","-Wall","-Wno-unused-parameter","-I.","-fspell-checking"};
+        int argc=10;
         char line[8192],*ctx;
         FILE *f=fopen("build/includes.txt","r");
         if (f && fgets(line,sizeof line,f)) for(char *p=strtok_s(line,";\n\r",&ctx);p && argc<62;p=strtok_s(NULL,";\n\r",&ctx)) {

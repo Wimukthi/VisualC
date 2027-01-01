@@ -100,6 +100,7 @@ static void goto_page(int n,int tab) {
     if (n==active) { switch_view(tab); return; }
     if(store_page()) load_page(n,tab);
 }
+static PCWSTR starter(void) { return options.friendly?L"#include \"Main.ui.h\"\r\n#include \"vb.h\"\r\n":L"#include \"Main.ui.h\"\r\n"; }
 static void add_form(void) {
     if(forms>=INT_MAX/3) return; /* Three files per form. */
     if(!store_page()) return;
@@ -110,7 +111,7 @@ static void add_form(void) {
     *p=(Document){0};
     p->layout=(Design){.width=440,.height=300,.sel=-1,.startX=50,.startY=50};
     swprintf_s(p->layout.title,64,L"Form%d",forms+1);
-    if(!page_code(p,L"#include \"Main.ui.h\"\r\n",L"typedef struct { unsigned count; } MainState;\r\n")) { note(L"Cannot allocate form source."); return; }
+    if(!page_code(p,starter(),L"typedef struct { unsigned count; } MainState;\r\n")) { note(L"Cannot allocate form source."); return; }
     forms++; dirty=1; load_page(forms-1,0);
     note(L"Use ui_show(form number) in a handler to open this form.");
 }
@@ -154,21 +155,31 @@ static int valid_export(PCWSTR name) {
    have eight tokens followed by free text, which may itself contain pipes.
    The returned buffer is shared and must be consumed before the next call. */
 /* One table drives reading and writing of the optional property lines. */
-typedef struct { PCWSTR key; size_t at; int limit; } Setting; /* limit 0 marks a handler name. */
+typedef struct { PCWSTR key; size_t at; int limit; } Setting; /* limit 0 marks a handler name, a negative one text. */
 static const Setting widgetSettings[]={
-    {L"style",offsetof(Widget,style),15},{L"align",offsetof(Widget,align),3},{L"font",offsetof(Widget,font),200},
-    {L"color",offsetof(Widget,color),0x1000000},{L"tab",offsetof(Widget,tab),9999},
-    {L"focus",offsetof(Widget,focus),0},{L"leave",offsetof(Widget,leave),0},{L"double",offsetof(Widget,twice),0}
+#define PROP_NUMBER(key,field,largest) {VC_WIDEN(#key),offsetof(Widget,field),largest},
+#define PROP_TEXT(key,field,room) {VC_WIDEN(#key),offsetof(Widget,field),-room},
+#define PROP_EVENT(key,field) {VC_WIDEN(#key),offsetof(Widget,field),0},
+#include "../properties.def"
 };
 static const Setting formSettings[]={
-    {L"fixed",offsetof(Design,fixed),1},{L"load",offsetof(Design,load),0},{L"close",offsetof(Design,close),0},
-    {L"resize",offsetof(Design,resize),0},{L"key",offsetof(Design,key),0}
+#define FORM_NUMBER(key,field,largest) {VC_WIDEN(#key),offsetof(Design,field),largest},
+#define FORM_TEXT(key,field,room) {VC_WIDEN(#key),offsetof(Design,field),-room},
+#define FORM_EVENT(key,field) {VC_WIDEN(#key),offsetof(Design,field),0},
+#include "../properties.def"
 };
 static size_t write_settings(wchar_t *out,size_t room,const Setting *table,int count,const void *owner) {
     size_t n=0;
     for(int i=0;i<count;i++) {
         const char *at=(const char *)owner+table[i].at;
-        if(table[i].limit) {
+        if(table[i].limit<0) {
+            /* Spaces separate settings, so text writes them as %20. */
+            PCWSTR s=(PCWSTR)at;
+            if(!*s) continue;
+            n+=swprintf_s(out+n,room-n,L"%s%s=",n?L" ":L".",table[i].key);
+            for(;*s;s++) if(*s==' ' || *s=='%') n+=swprintf_s(out+n,room-n,L"%%%02X",*s); else if(*s>32) out[n++]=*s;
+            out[n]=0;
+        } else if(table[i].limit) {
             int value=*(const int *)at;
             if(value) n+=swprintf_s(out+n,room-n,L"%s%s=%d",n?L" ":L".",table[i].key,value);
         } else if(*(const wchar_t *)at) n+=swprintf_s(out+n,room-n,L"%s%s=%s",n?L" ":L".",table[i].key,(const wchar_t *)at);
@@ -186,7 +197,20 @@ static int read_settings(wchar_t *row,const Setting *table,int count,void *owner
         while(i<count && wcscmp(table[i].key,t)) i++;
         if(i==count) return 0;
         char *at=(char *)owner+table[i].at;
-        if(table[i].limit) {
+        if(table[i].limit<0) {
+            wchar_t *to=(wchar_t *)at; int used=0;
+            for(;*v;v++) {
+                unsigned c=*v;
+                if(c=='%') {
+                    if(!iswxdigit(v[1]) || !iswxdigit(v[2])) return 0;
+                    wchar_t hex[3]={v[1],v[2],0}; c=wcstoul(hex,NULL,16); v+=2;
+                    if(c<32) return 0;
+                }
+                if(++used>=-table[i].limit) return 0;
+                *to++=(wchar_t)c;
+            }
+            *to=0;
+        } else if(table[i].limit) {
             if(!*v || wcslen(v)>8 || v[wcsspn(v,L"0123456789")] || _wtoi(v)>table[i].limit) return 0;
             *(int *)at=_wtoi(v);
         } else {
@@ -202,16 +226,18 @@ static int check_menu_line(PCWSTR text,MenuLine *out) {
     if(wcslen(text)>290 || !WideCharToMultiByte(CP_UTF8,0,text,-1,bytes,sizeof bytes,NULL,NULL)) return 0;
     return menu_line(bytes,out);
 }
-typedef struct { wchar_t name[64]; wchar_t *text; } Extra;
+typedef struct { wchar_t name[64]; wchar_t *text; int open; } Extra; /* open marks a visible tab. */
 static Extra *extras;
 static int extraCount,extraActive=-1,extraRevision;
+static int closedTabs; /* One bit for each form file without a tab. */
+static void open_extra(int);
 static wchar_t parsedFiles[4096]; /* File rows of the last parsed form. */
 static wchar_t *serialize_page(const Design *page) {
     /* Reserve the actual string lengths plus numeric fields and separators. */
-    size_t needed=1400+4*wcslen(page->menu)+80*(size_t)extraCount;
+    size_t needed=2200+4*wcslen(page->menu)+80*(size_t)extraCount;
     for(int j=0;j<page->count;j++) {
         const Widget *a=page->controls+j;
-        needed+=300+wcslen(a->focus)+wcslen(a->leave)+wcslen(a->twice)+wcslen(a->name)+wcslen(a->kind)+wcslen(a->anchor)+wcslen(a->binding)+wcslen(a->event)+wcslen(a->text);
+        needed+=900+3*(wcslen(a->tip)+wcslen(a->tag)+wcslen(a->cue)+wcslen(a->face))+wcslen(a->focus)+wcslen(a->leave)+wcslen(a->twice)+wcslen(a->name)+wcslen(a->kind)+wcslen(a->anchor)+wcslen(a->binding)+wcslen(a->event)+wcslen(a->text);
     }
     if(!layout_space(needed)) return NULL;
     wchar_t *out=layoutText;
@@ -356,7 +382,7 @@ static void reset_view(void) {
     clear_breakpoints();
     clear_stack(undo,&nu); clear_stack(redo,&nr);
     reset_editors();
-    dirty=view=showlog=0; tool=-1; zoom=100;
+    dirty=view=showlog=closedTabs=0; tool=-1; zoom=100;
     title(); sync_props(); switch_view(0);
 }
 void new_click(Main *m) {
@@ -371,7 +397,7 @@ void new_click(Main *m) {
     free(doc.controls);
     doc=(Design){.width=480,.height=320,.sel=-1,.title=L"Main"};
     *path=0;
-    wcscpy(source[0],L"#include \"Main.ui.h\"\r\n");
+    wcscpy(source[0],starter());
     wcscpy(source[1],L"typedef struct {\r\n    unsigned count;\r\n} MainState;\r\n");
     reset_view();
 }
@@ -438,19 +464,28 @@ invalid:
 }
 /* Reuse a successful, unchanged, self-contained build during this session only. */
 static int cached,cacheMode,identical;
-static FILETIME stamps[12];
+static FILETIME stamps[15];
 static int inputs_match(int rememberTimes) {
-    PCWSTR deps[]={L"runtime.c",L"controls.inc",L"visualc.manifest",L"compile.cmd",L"toolchain.cmd",L"build.c",L"binding.c",L"activex.c",L"theme.inc",L"compiler.cmd",NULL,NULL};
+    PCWSTR deps[]={L"runtime.c",L"controls.inc",L"visualc.manifest",L"compile.cmd",L"toolchain.cmd",L"build.c",L"binding.c",L"activex.c",L"theme.inc",L"compiler.cmd",L"vb.c",L"vb.h",L"box.inc",NULL,NULL};
     wchar_t exe[180],pdb[180];
     swprintf_s(exe,180,L"%s\\App.exe",jobdir); swprintf_s(pdb,180,L"%s\\App.pdb",jobdir);
-    deps[10]=exe; deps[11]=pdb;
-    for (int j=0;j<11+debugBuild;j++) {
+    deps[13]=exe; deps[14]=pdb;
+    for (int j=0;j<14+debugBuild;j++) {
         WIN32_FILE_ATTRIBUTE_DATA data;
         if (!GetFileAttributesExW(deps[j],GetFileExInfoStandard,&data)) return 0;
         if (rememberTimes) stamps[j]=data.ftLastWriteTime;
         else if (CompareFileTime(&stamps[j],&data.ftLastWriteTime)) return 0;
     }
     return 1;
+}
+/* Code with its own #include lines can depend on files that are not
+   compared, so it is always compiled. The two lines of a new form are known. */
+static int known_includes(PCWSTR src) {
+    static const wchar_t own[]=L"#include \"Main.ui.h\"",functions[]=L"#include \"vb.h\"";
+    if(wcsncmp(src,own,_countof(own)-1)) return 0;
+    PCWSTR next=wcschr(src+1,L'#');
+    if(next && !wcsncmp(next,functions,_countof(functions)-1)) next=wcschr(next+1,L'#');
+    return !next;
 }
 static int snapshot(PCWSTR name,PCWSTR text) {
     static wchar_t prior[CAP];
@@ -525,7 +560,7 @@ static void start_build(int kind) {
         cached=0; buildSettings=settings; buildCount=forms; buildFirst=first;
         for (int i=0;i<forms && identical;i++) {
             PCWSTR src=pages[i].code[0];
-            if (wcsncmp(src,L"#include \"Main.ui.h\"",_countof(L"#include \"Main.ui.h\"")-1) || wcschr(src+1,L'#') || wcschr(pages[i].code[1],L'#')) identical=0;
+            if (!known_includes(src) || wcschr(pages[i].code[1],L'#')) identical=0;
         }
         wchar_t dest[200],dir[160];
         CreateDirectoryW(jobdir,NULL);
@@ -556,7 +591,7 @@ static void start_build(int kind) {
     if (job) { SetTimer(frame,42,500,NULL); note(kind?L"Rebuilding VisualC…":L"Compiling form and source…    •    Shift+F5 cancels"); }
     else note(L"Cannot start build");
 }
-void run_click(Main *m) { (void)m; start_build(0); }
+void run_click(Main *m) { (void)m; if(options.saveRun && *path && dirty && !save_project(0)) return; start_build(0); }
 void build_click(Main *m) {
     (void)m;
     wchar_t exe[MAX_PATH];

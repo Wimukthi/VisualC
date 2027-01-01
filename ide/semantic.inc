@@ -4,39 +4,41 @@ typedef struct { Request result; wchar_t *layout; } Analysis;
 static HMODULE llvm,service;
 static HANDLE analysisThread;
 static Analysis *pending;
-static int revision,semanticRows,referencePage=-1;
+static int revision,semanticRows,referencePage=-1,listed;
 static void reference_reset(void) { referencePage=-1; }
 static WNDPROC oldOutput;
+static int reference_place(wchar_t *buf) {
+    int ln,col,tab=0;
+    if(swscanf(buf,L"Form.c(%d,%d)",&ln,&col)==2) tab=1;
+    if(swscanf(buf,L"state.h(%d,%d)",&ln,&col)==2) tab=2;
+    if(!tab || ln<1 || col<1) return 0;
+    switch_view(tab); reveal_code();
+    int n=editor_text(),at=row_start(ln);
+    if(at<0 || at>=n) return 0;
+    while(col>1 && at<n && codeText[at]!='\r') {
+        int size=IS_HIGH_SURROGATE(codeText[at]) && at+1<n?2:1;
+        col-=WideCharToMultiByte(CP_UTF8,0,codeText+at,size,NULL,0,NULL,NULL);
+        at+=size;
+    }
+    int end=at; while(end<n && wordch(codeText[end])) end++;
+    SendMessageW(app->source,EM_SETSEL,at,end);
+    SendMessageW(app->source,EM_SCROLLCARET,0,0); return 1;
+}
+static int open_problem_row(int row),open_hit_row(int row);
 static LRESULT CALLBACK output_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
-    if(msg==WM_SETTEXT) referencePage=-1;
-    if(msg==WM_LBUTTONDBLCLK && referencePage==active) {
+    if(msg==WM_SETTEXT) { referencePage=-1; listed=0; }
+    if(msg==WM_LBUTTONDBLCLK) {
         int row=HIWORD(SendMessageW(w,EM_CHARFROMPOS,0,lp));
-        wchar_t buf[220]={219};
-        int len=(int)SendMessageW(w,EM_GETLINE,row,(LPARAM)buf);
-        buf[clamp(len,0,219)]=0;
-        int ln,col,tab=0;
-        if(swscanf(buf,L"Form.c(%d,%d)",&ln,&col)==2) tab=1;
-        if(swscanf(buf,L"state.h(%d,%d)",&ln,&col)==2) tab=2;
-        if(tab && ln>0 && col>0) {
-            switch_view(tab); reveal_code();
-            int at=(int)SendMessageW(app->source,EM_LINEINDEX,ln-1,0);
-            int n=editor_text();
-            if(at>=0 && at<n) {
-                while(col>1 && at<n && codeText[at]!='\r') {
-                    int units=IS_HIGH_SURROGATE(codeText[at]) && at+1<n?2:1;
-                    col-=WideCharToMultiByte(CP_UTF8,0,codeText+at,units,NULL,0,NULL,NULL);
-                    at+=units;
-                }
-                int end=at; while(end<n && wordch(codeText[end])) end++;
-                SendMessageW(app->source,EM_SETSEL,at,end);
-                SendMessageW(app->source,EM_SCROLLCARET,0,0);
-            }
-            return 0;
+        if((listed>0 && open_problem_row(row)) || open_hit_row(row)) return 0;
+        if(referencePage==active) {
+            wchar_t buf[220]={219};
+            int len=(int)SendMessageW(w,EM_GETLINE,row,(LPARAM)buf);
+            buf[clamp(len,0,219)]=0;
+            if(reference_place(buf)) return 0;
         }
     }
     return CallWindowProcW(oldOutput,w,msg,wp,lp);
 }
-static int diagLine,diagPage,diagView,diagVersion;
 static wchar_t signatures[128][256];
 static int (*analyzeCode)(Request *);
 static void (*releaseCode)(void);
@@ -128,7 +130,8 @@ static void schedule_analysis(Analysis *a) {
     if (!analysisThread) free_analysis(a);
 }
 static Analysis *analysis_input(int mode,int pos,int start) {
-    if(hostFile>=0 || view==3) return NULL;
+    PCWSTR extra=view==3 && extraActive>=0?extras[extraActive].name:NULL;
+    if(hostFile>=0 || (view==3 && (!extra || _wcsicmp(wcsrchr(extra,L'.'),L".c")))) return NULL;
     /* Forms can include the project's headers. Keep copies for the service. */
     static int writtenExtras;
     if(writtenExtras!=extraRevision) {
@@ -139,8 +142,9 @@ static Analysis *analysis_input(int mode,int pos,int start) {
     Analysis *a=calloc(1,sizeof *a);
     if (!a) return NULL;
     Request *r=&a->result;
-    r->mode=mode; r->page=active; r->tab=view; r->serial=revision; r->pos=pos; r->start=start;
-    r->text=utf8(view==1?codeText:source[0]); r->state=utf8(view==2?codeText:source[1]);
+    if(extra) sprintf_s(r->file,sizeof r->file,"%ls",extra);
+    r->stamp=textVersion; r->mode=mode; r->page=active; r->tab=view; r->serial=revision; r->pos=pos; r->start=start;
+    r->text=utf8(view!=2?codeText:source[0]); r->state=utf8(view==2?codeText:source[1]);
     PCWSTR serialized=serialize_page(&doc);
     a->layout=serialized?_wcsdup(serialized):NULL;
     if (!r->text || !r->state || !a->layout) { free_analysis(a); return NULL; }
@@ -154,7 +158,7 @@ static Analysis *analysis_input(int mode,int pos,int start) {
 }
 static void semantic_query(int mode) {
     if(hostFile>=0) { if(mode!=VC_IDLE) note(L"Use F5 for full IDE project diagnostics"); return; }
-    if(view==3) { if(mode!=VC_IDLE) note(L"Code analysis covers form source and state headers. F5 checks every file."); return; }
+    if(view==3 && extraActive>=0 && !_wcsicmp(wcsrchr(extras[extraActive].name,L'.'),L".h")) { if(mode!=VC_IDLE) note(L"Headers are checked together with the .c files that include them."); return; }
     if (!view) switch_view(1);
     KillTimer(frame,45);
     if(mode!=VC_IDLE) { revision++; ShowWindow(completion,SW_HIDE); }
@@ -175,10 +179,17 @@ static void damage_gutter(void) {
     RECT area={0,dip(uiEditor_gutter.y),dip(uiEditor_gutter.x+uiEditor_gutter.w),dip(ch)};
     InvalidateRect(canvas,&area,FALSE);
 }
+static void describe_choice(int);
+static void take_problems(const Request *);
+static void list_problems(void);
+static void tell_problem(void);
+static int problemCount;
+static void damage_badge(void) { RECT r={0,dip(34),dip(cw),dip(36+nav_height())}; InvalidateRect(canvas,&r,FALSE); }
 static void semantic_result(int ok,Analysis *a) {
     CloseHandle(analysisThread); analysisThread=NULL;
     Request *r=&a->result;
-    if (r->serial==revision && r->tab==view && r->page==active) {
+    int checks=r->mode==VC_CHECK || r->mode==VC_IDLE;
+    if (r->tab==view && r->page==active && (checks?r->stamp==textVersion && ok:r->serial==revision)) {
         if (!ok) note(L"Compiler service unavailable. Local completions remain available.");
         else if (r->mode==VC_PARAMS) {
             if(caret()==r->pos && *r->message) note(r->message);
@@ -186,17 +197,18 @@ static void semantic_result(int ok,Analysis *a) {
         } else if (r->mode==VC_REFS) {
             SetWindowTextW(output,r->message); referencePage=active;
             showlog=1; arrange(); note(L"References in the current form   •   Double-click a match to navigate");
-        } else if (r->mode==VC_CHECK || r->mode==VC_IDLE) {
-            diagLine=r->line; diagPage=active; diagView=view; diagVersion=revision;
-            damage_gutter();
-            if (r->mode==VC_CHECK || (!debugging() && !showlog)) SetWindowTextW(output,r->message);
+        } else if (checks) {
+            int show=r->mode==VC_CHECK || (showlog && listed && listed!=-2);
+            take_problems(r); highlight(); damage_gutter(); damage_badge();
+            if(show) list_problems();
             if (r->mode==VC_CHECK) {
-                showlog=1; arrange(); note(L"Semantic diagnostics   •   Esc closes Output");
-            } else if (diagLine) note(L"C diagnostic in the gutter    •    Ctrl+Shift+D to inspect");
+                showlog=1; arrange(); note(problemCount?L"Double-click a line to go there    •    F8  Next problem    •    Ctrl+.  Quick fix":L"No problems found");
+            } else tell_problem();
         } else if (r->mode==VC_DEFINITION) {
             if (r->line && r->target) {
-                switch_view(r->target); reveal_code();
-                int at=(int)SendMessageW(app->source,EM_LINEINDEX,r->line-1,0);
+                if(r->target!=view) switch_view(r->target);
+                reveal_code();
+                int at=max(0,row_start(r->line));
                 SendMessageW(app->source,EM_SETSEL,at,at); SendMessageW(app->source,EM_SCROLLCARET,0,0);
             }
             note(r->line?r->message:L"No declaration found");
@@ -205,19 +217,27 @@ static void semantic_result(int ok,Analysis *a) {
             completeStart=r->start;
             SendMessageW(completion,WM_SETREDRAW,FALSE,0);
             SendMessageW(completion,LB_RESETCONTENT,0,0);
-            for (int i=0;i<r->count;i++) {
+            /* Described functions lead the list. The rest keeps its order. */
+            int rows=0,n=editor_text(),from=clamp(r->start,0,n),typed=clamp(r->pos,from,n)-from;
+            int member=from && (codeText[from-1]=='.' || (from>1 && codeText[from-1]=='>' && codeText[from-2]=='-'));
+            if(!member && typed && view!=2) for(size_t i=0;i<_countof(functionHelp) && rows<40;i++) if(!wcsncmp(functionHelp[i].name,codeText+from,typed)) {
+                SendMessageW(completion,LB_ADDSTRING,0,(LPARAM)functionHelp[i].name); wcscpy_s(signatures[rows++],256,functionHelp[i].syntax);
+            }
+            int led=rows;
+            for (int i=0;i<r->count && rows<128;i++) {
+                if(led && function_help(r->choices[i]) && !wcsncmp(r->choices[i],codeText+from,typed)) continue;
                 SendMessageW(completion,LB_ADDSTRING,0,(LPARAM)r->choices[i]);
-                wcscpy(signatures[i],r->detail[i]);
+                wcscpy(signatures[rows++],r->detail[i]);
             }
             SendMessageW(completion,WM_SETREDRAW,TRUE,0);
-            semanticRows=r->count; display_choices(r->pos,r->count);
-            note(signatures[0]);
+            semanticRows=rows; display_choices(r->pos,rows);
+            describe_choice(0);
         }
     }
     free_analysis(a);
     if (pending) {
         Analysis *next=pending; pending=NULL;
-        if (next->result.serial==revision) schedule_analysis(next); else free_analysis(next);
+        if (next->result.serial==revision || next->result.stamp==textVersion) schedule_analysis(next); else free_analysis(next);
     }
     SetTimer(frame,46,45000,NULL);
 }

@@ -43,7 +43,7 @@ static int enabled(int id) {
     if (id==PARAMS || id==REFS || id==FOLD || id==CONTRACT || id==EXPAND || id==COMPLETE) return view!=0;
     if ((debugging() || job) && (id==PROJSET || id==ADDFORM || id==STARTFORM || id==REBUILD || id==EXPORT)) return 0;
     if (id==REMOVEFORM) return forms>1 && !job && !debugging();
-    if (id==REPLACETEXT || id==GOTOLINE) return view!=0;
+    if (id==REPLACETEXT || id==GOTOLINE || id==FIXIT || id==NEXTERROR) return view!=0;
     if (id==MOREPROPS) return !view;
     if (id==SELECTALL) return view || doc.count;
     if (id>=ALIGNLEFT && id<=SPREADY) return !view && picks()>(id==SPREADX || id==SPREADY?2:1);
@@ -107,6 +107,11 @@ static void command(int id) {
     case APPMENU: show_dialog(108,menus_dialog); break;
     case PROJFILES: files_menu(); break;
     case REMOVEFORM: remove_form(); break;
+    case CLOSETAB: close_current_tab(); return;
+    case FUNCTIONS: show_dialog(111,functions_dialog); return;
+    case FINDALL: find_in_project(); return;
+    case FIXIT: fix_problem(); return;
+    case NEXTERROR: next_problem(); return;
     case RECENT: recent_menu(); break;
     case REPLACETEXT: quick_replace(); return;
     case GOTOLINE: { int row=(int)show_dialog(109,goto_dialog); if(row>0) goto_line(row); return; }
@@ -152,13 +157,54 @@ static void command(int id) {
         toolbar=layoutBar=1; projectFold=0; showlog=0; zoomMode=100;
         for (int i=0;i<PANELS;i++) { hidden[i]=0; dock_panel(i,0); }
         arrange(); break;
-    case SHORTCUTS: vc_message(frame,L"F5  Run     F7  Design / Code     F9  Breakpoint\nCtrl+F  Find     Ctrl+H  Replace     Ctrl+G  Go to line\nCtrl+Space  Complete     Shift+F12  References\nCtrl+Enter  More properties     Ctrl+Click  Select several\nCtrl+Shift+M  Fold     Ctrl+Shift+U  Expand all\nAlt+Enter  Project Properties     Ctrl+,  Settings\nF4  Properties     Ctrl+T  Toolbox     Ctrl+R  Project Explorer",L"VisualC shortcuts",MB_OK); break;
+    case SHORTCUTS: vc_message(frame,L"F5  Run     F7  Design / Code     F9  Breakpoint\nCtrl+F  Find     Ctrl+H  Replace     Ctrl+G  Go to line\nCtrl+Shift+H  Find and replace in the project\nCtrl+Space  Complete     Shift+F12  References\nCtrl+Enter  More properties     Ctrl+Click  Select several\nCtrl+Shift+M  Fold     Ctrl+Shift+U  Expand all\nF8  Next problem     Ctrl+.  Quick fix     F2  Built-in functions\nAlt+Enter  Project Properties     Ctrl+,  Settings\nF4  Properties     Ctrl+T  Toolbox     Ctrl+R  Project Explorer",L"VisualC shortcuts",MB_OK); break;
     case ABOUT: DialogBoxW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(104),frame,about_dialog); break;
-    case OPTIONS: DialogBoxW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(103),frame,options_dialog); break;
+    case OPTIONS: show_dialog(103,options_dialog); break;
     case UPDATES: check_updates(1); break;
-    case GUIDE: ShellExecuteW(frame,L"open",L"https://github.com/Wimukthi/VisualC/tree/main/docs",NULL,NULL,SW_SHOWNORMAL); break;
+    case GUIDE: open_help(NULL); break;
     }
     redraw();
+}
+/* The documentation is one page on disk. A browser drops the part behind #
+   when Windows opens a file, so a small page forwards to the topic. */
+static int help_file(wchar_t *out) {
+    for(int pass=0;pass<2;pass++) {
+        wchar_t root[MAX_PATH]=L"";
+        if(!pass) { if(!GetModuleFileNameW(NULL,root,MAX_PATH)) continue; for(int i=0;i<3;i++) { wchar_t *slash=wcsrchr(root,'\\'); if(slash) *slash=0; } }
+        else {
+            FILE *f=_wfopen(L"build\\install.path",L"rb"); if(!f) return 0;
+            size_t n=fread(root,sizeof(wchar_t),MAX_PATH-1,f); fclose(f); root[n]=0;
+        }
+        if(wcslen(root)>MAX_PATH-20) continue;
+        swprintf_s(out,MAX_PATH,L"%s\\docs\\help.html",root);
+        if(GetFileAttributesW(out)!=INVALID_FILE_ATTRIBUTES) return 1;
+    }
+    return 0;
+}
+static int help_link(PCWSTR topic,wchar_t *file) {
+    wchar_t page[MAX_PATH],text[1200],url[900]; int n=0;
+    if(!help_file(page)) return 0;
+    for(PCWSTR p=page;*p && n<880;p++) {
+        if(*p=='\\') url[n++]='/';
+        else if(*p==' ' || *p=='#' || *p=='%' || *p=='\'' || *p=='&') { swprintf_s(url+n,900-n,L"%%%02X",*p); n+=3; }
+        else url[n++]=*p;
+    }
+    url[n]=0; CreateDirectoryW(jobdir,NULL);
+    swprintf_s(text,1200,L"<!DOCTYPE html><meta charset=utf-8><title>VisualC</title><script>location.replace('file:///%s#%s')</script>",url,topic?topic:L"");
+    swprintf_s(file,MAX_PATH,L"%s\\help.html",jobdir);
+    return write_file(file,text);
+}
+static void open_help(PCWSTR topic) {
+    wchar_t file[MAX_PATH],full[MAX_PATH];
+    if(help_link(topic,file) && GetFullPathNameW(file,MAX_PATH,full,NULL) && (INT_PTR)ShellExecuteW(frame,L"open",full,NULL,NULL,SW_SHOWNORMAL)>32) return;
+    ShellExecuteW(frame,L"open",L"https://github.com/Wimukthi/VisualC/tree/main/docs",NULL,NULL,SW_SHOWNORMAL);
+}
+/* F1 explains what is selected. */
+static void help_here(void) {
+    wchar_t topic[80]; Widget *a=current();
+    if(browse_word()) { command(FUNCTIONS); return; }
+    if(!view && hostFile<0 && a) { swprintf_s(topic,80,L"controls/%s",a->kind); _wcslwr_s(topic,80); open_help(topic); }
+    else open_help(view?L"code-editor":NULL);
 }
 #include "icons.inc"
 /* The menu captions can differ from the catalog. Resolve the first
@@ -283,6 +329,8 @@ static LRESULT CALLBACK editor_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         POINT pt={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)}; ClientToScreen(w,&pt);
         return SendMessageW(w,WM_CONTEXTMENU,(WPARAM)w,MAKELPARAM(pt.x,pt.y));
     }
+    if(msg==WM_MOUSEMOVE) editor_hover(w,lp);
+    if(msg==WM_KEYUP || msg==WM_LBUTTONUP || msg==EM_SETSEL) nav_soon();
     return CallWindowProcW(oldEditor,w,msg,wp,lp);
 }
 static void menu_open(int i) {
@@ -359,13 +407,18 @@ static LRESULT CALLBACK chrome_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
                 const Action *action=lookup(bh);
                 if(!action) return 0;
                 wchar_t text[320];
+                const struct CommandInfo *info=NULL; static wchar_t tip[400];
+                for(size_t i=0;i<_countof(catalog);i++) if(catalog[i].action.id==bh) info=catalog+i;
                 swprintf_s(text,320,L"%s    %s",action->name,action->key?action->key:L"");
                 note(text);
+                swprintf_s(tip,400,L"%s%s%s%s\r\n%s",action->name,action->key && *action->key?L"   (":L"",action->key?action->key:L"",action->key && *action->key?L")":L"",info?info->help:L"");
+                hide_tip(); hover_tip(w,tip,3000+bh);
             }
         }
         return 0;
     }
     case WM_MOUSELEAVE:
+        hide_tip();
         if (barHot>0) note(job?L"Building…":running()?L"Running   •   Shift+F5 to stop":L"Ready    •    F1  Shortcuts    |    F7  Design / Code    |    F5  Run");
         damage_chrome(w,menuHot,barHot); menuHot=barHot=-1; return 0;
     case WM_LBUTTONDOWN:

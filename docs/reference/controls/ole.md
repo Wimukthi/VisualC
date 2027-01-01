@@ -1,0 +1,54 @@
+[Documentation](../../README.md) › [Reference](../../reference.md) › [Controls](../../reference.md#controls) › **OLE**
+
+# OLE
+
+A rich text area. Paste formatted text, pictures or objects into it while the program runs.
+
+![OLE in a running program](../../images/control-ole.png)
+
+## Example
+
+```c
+ui_text(form->ole1, L"Paste a picture here");
+```
+
+## Properties
+
+| Property | Description |
+|---|---|
+| [Name](../properties.md#name) | The name your C code uses for this control, for example form->button1. Use lowercase letters, digits and underscores. |
+| **Text** | Not used. |
+| [Left](../properties.md#left) | Distance from the left edge of the form. 96 units make one inch on every screen. |
+| [Top](../properties.md#top) | Distance from the top edge of the form. |
+| [Width](../properties.md#width) | How wide the control is. |
+| [Height](../properties.md#height) | How tall the control is. |
+| [Anchor](../properties.md#anchor) | What happens when the window is resized. x stretches the width, y the height, r follows the right edge, b follows the bottom edge. Combine them, for example xy. A dash keeps the control in place. |
+| [Enabled](../properties.md#enabled) | No makes the control gray and ignores the mouse and keyboard. Change it while running with ui_enable. |
+| [Visible](../properties.md#visible) | No hides the control when the form opens. Show it later with ui_visible. |
+| [Tooltip](../properties.md#tooltip) | A short help text that appears when the mouse rests on the control. |
+| [Cursor](../properties.md#cursor) | The mouse pointer shown over the control. Hand suits anything that can be clicked. Choices: Default, Arrow, Hand, Cross, Text, Wait, Help, Move, No. |
+| [Read only](../properties.md#read-only) | Yes shows text that can be selected and copied but not changed. |
+| [Tab stop](../properties.md#tab-stop) | No makes the Tab key skip this control. |
+| [Tab index](../properties.md#tab-index) | The position in the Tab key order. 1 comes first. Controls without a number follow in design order. |
+| [Tag](../properties.md#tag) | Any text you want to keep with the control. Read it with ui_tag. |
+
+## Events
+
+| Event | Function name | When it runs |
+|---|---|---|
+| Change | `ole1_change` | Runs after every change of the text. |
+| Focus | `ole1_focus` | The function that runs when the control gets the keyboard focus. The arrow writes it for you. |
+| Leave | `ole1_leave` | The function that runs when the focus moves away. A good place to check what was typed. |
+
+## Useful functions
+
+- [ui_text](../functions/ui_text.md)  Changes the text of a control.
+- [ui_read](../functions/ui_read.md)  Copies the text of a control into an array.
+
+## Facts
+
+A new OLE is 184 × 100 units large and is named `ole1`, `ole2` and so on.
+
+---
+
+← [Data](data.md) · [ActiveX](activex.md) →

@@ -63,6 +63,7 @@ Source: "..\build\seed\semantic.dll"; DestDir: "{app}\build\seed"; Flags: ignore
 Source: "..\*.c"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\*.h"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\*.inc"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\*.def"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\*.cmd"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\visualc.manifest"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\ide\*"; DestDir: "{app}\ide"; Flags: ignoreversion

@@ -1,7 +1,7 @@
 Editor|1 760 460 0 0 1 1 @editor 0
-Button design 0 0 118 34 - - Main.form
-Button code 119 0 118 34 - - Main.c
-Button statefile 238 0 118 34 - - state.h
+Button design 0 0 134 34 - - Main.form
+Button code 135 0 134 34 - - Main.c
+Button statefile 270 0 134 34 - - state.h
 TextBox search 485 4 270 26 - -
 Frame gutter 0 36 72 423 y - Lines
 Edit document 72 36 687 423 xy -

@@ -1,6 +1,6 @@
-# Install VisualC
+[Documentation](README.md) › **Install VisualC**
 
-[Guide](README.md) · [Releases](https://github.com/Wimukthi/VisualC/releases) · [Build from source](development.md)
+# Install VisualC
 
 ## Windows x64
 
@@ -10,6 +10,18 @@
 4. Launch VisualC normally. Press F5 on the sample project. You can compile apps and rebuild the IDE using the included x64 LLVM-MinGW tools without installing Visual Studio.
 
 The installer targets Windows 10 version 1809 or later on x64. The IDE, its compiler, headers, linker and code analysis library use native Windows binaries. No .NET runtime, Node, Python or separate Windows SDK is required to run this distribution.
+
+## Windows versions
+
+| Windows | VisualC and the programs you make |
+| --- | --- |
+| Windows 11 | Supported and tested |
+| Windows 10, version 1809 or later, 64-bit | Supported |
+| Windows 10 before version 1809 | Not supported |
+| Windows 8.1, 8, 7 and older | Not supported |
+| 32-bit Windows | Not supported |
+
+Press Windows+R and enter `winver` to see your version.
 
 ## Where files live
 

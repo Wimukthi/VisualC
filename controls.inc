@@ -85,7 +85,7 @@ static void control_style(const Item *i,PCWSTR *cls,DWORD *style) {
         *cls=L"SCROLLBAR"; *style|=i->kind==HScrollBar?SBS_HORZ:SBS_VERT; break;
     case DriveListBox: *cls=L"COMBOBOX"; *style|=CBS_DROPDOWNLIST|WS_VSCROLL; break;
     case DirListBox: case FileListBox:
-        *cls=L"LISTBOX"; *style|=LBS_NOTIFY|WS_VSCROLL|LBS_NOINTEGRALHEIGHT|LBS_SORT; break;
+        *cls=L"LISTBOX"; *style|=LBS_NOTIFY|WS_VSCROLL|LBS_NOINTEGRALHEIGHT|LBS_SORT|(i->style&P_MANY?LBS_EXTENDEDSEL:0); break;
     case ActiveX: *cls=L"STATIC"; *style=SS_CENTER|SS_CENTERIMAGE|WS_CLIPCHILDREN|WS_TABSTOP; break;
     case OLE: LoadLibraryW(L"Msftedit.dll"); *cls=L"RICHEDIT50W"; *style|=WS_BORDER|ES_MULTILINE|WS_VSCROLL; break;
     case Data: *style|=BS_OWNERDRAW; break;
@@ -98,7 +98,7 @@ static void init_extra(HWND w,HWND c,const Item *i,size_t j) {
     case Frame: SetWindowPos(c,HWND_BOTTOM,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE); break;
     case PictureBox: case Image: if (*i->text || i->image) vc_picture(c,i->text,i->image); break;
     case HScrollBar: case VScrollBar:
-        SetScrollRange(c,SB_CTL,0,100,FALSE); ui_position(c,_wtoi(i->text)); break;
+        SetScrollRange(c,SB_CTL,i->low,max(i->low,i->high?i->high:100),FALSE); ui_position(c,_wtoi(i->text)); break;
     case DriveListBox: {
         wchar_t drives[256];
         DWORD n=GetLogicalDriveStringsW(256,drives);
@@ -119,18 +119,19 @@ static int extra_event(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if (i->kind!=Timer || !IsWindowVisible(w) || !IsWindowEnabled(control(i))) return 0;
     } else {
         HWND c=(HWND)lp;
-        int v=ui_value(c);
+        int v=ui_value(c),step=i->step?i->step:1,jump=i->jump?i->jump:10;
+        SCROLLINFO info={sizeof info,SIF_RANGE|SIF_TRACKPOS}; GetScrollInfo(c,SB_CTL,&info);
         switch (LOWORD(wp)) {
-        case SB_LINEUP: v--; break;
-        case SB_LINEDOWN: v++; break;
-        case SB_PAGEUP: v-=10; break;
-        case SB_PAGEDOWN: v+=10; break;
-        case SB_THUMBPOSITION: case SB_THUMBTRACK: v=HIWORD(wp); break;
-        case SB_TOP: v=0; break;
-        case SB_BOTTOM: v=100; break;
+        case SB_LINEUP: v-=step; break;
+        case SB_LINEDOWN: v+=step; break;
+        case SB_PAGEUP: v-=jump; break;
+        case SB_PAGEDOWN: v+=jump; break;
+        case SB_THUMBPOSITION: case SB_THUMBTRACK: v=info.nTrackPos; break;
+        case SB_TOP: v=info.nMin; break;
+        case SB_BOTTOM: v=info.nMax; break;
         default: return 1;
         }
-        ui_position(c,v);
+        ui_position(c,max(info.nMin,min(v,info.nMax)));
     }
     if (i->click) i->click(&form);
     return 1;
@@ -140,24 +141,41 @@ static int draw_extra(DRAWITEMSTRUCT *d) {
     const Item *i=&items[d->CtlID-100];
     HDC dc=d->hDC;
     int saved=SaveDC(dc),x=d->rcItem.right,y=d->rcItem.bottom;
-    FillRect(dc,&d->rcItem,surface); SelectObject(dc,GetStockObject(DC_PEN)); SetDCPenColor(dc,ink_of(d->hwndItem,fg));
-    SelectObject(dc,GetStockObject(NULL_BRUSH));
-    if (i->kind==Line) { MoveToEx(dc,0,0,NULL); LineTo(dc,x,y); }
+    int plain=i->kind==Line || i->kind==Shape,behind=highContrast?0:(int)(INT_PTR)GetPropW(d->hwndItem,L"VCBack");
+    int rgb=(int)(INT_PTR)GetPropW(d->hwndItem,L"VCColor"),width=max(1,px(i->pen?i->pen:1)),half=width/2;
+    SetDCBrushColor(dc,plain || !behind?bg:stored(behind)); FillRect(dc,&d->rcItem,GetStockObject(DC_BRUSH));
+    HPEN pen=CreatePen(PS_INSIDEFRAME,i->pen?width:1,rgb && IsWindowEnabled(d->hwndItem)?stored(rgb):plain?fg:ink_of(d->hwndItem,fg));
+    SelectObject(dc,pen); SelectObject(dc,GetStockObject(NULL_BRUSH));
+    if(i->kind==Shape && behind) { SelectObject(dc,GetStockObject(DC_BRUSH)); SetDCBrushColor(dc,stored(behind)); }
+    if (i->kind==Line) {
+        int middle=i->slope==2?y/2:i->slope==3?x/2:0;
+        MoveToEx(dc,i->slope==3?middle:i->slope==2?0:half,i->slope==2?middle:i->slope==1?y-half:i->slope==3?0:half,NULL);
+        LineTo(dc,i->slope==3?middle:i->slope==2?x:x-half,i->slope==2?middle:i->slope==1?half:i->slope==3?y:y-half);
+    }
     else if (i->kind==Shape && !_wcsicmp(i->text,L"Ellipse")) Ellipse(dc,0,0,x,y);
+    else if (i->kind==Shape && !_wcsicmp(i->text,L"Rounded")) RoundRect(dc,0,0,x,y,px(20),px(20));
     else {
         HBITMAP bitmap=GetPropW(d->hwndItem,L"VCImage");
         if (bitmap) {
             BITMAP bm; GetObjectW(bitmap,sizeof bm,&bm);
             HDC mem=CreateCompatibleDC(dc); HGDIOBJ old=SelectObject(mem,bitmap);
+            /* Where the picture goes. Anything outside the control is cut off. */
+            int left=0,top=0,w=x,h=y;
+            if(i->fit==1) {
+                w=MulDiv(y,bm.bmWidth,bm.bmHeight); h=y;
+                if(w>x) { w=x; h=MulDiv(x,bm.bmHeight,bm.bmWidth); }
+            } else if(i->fit) { w=px(bm.bmWidth); h=px(bm.bmHeight); }
+            w=max(1,w); h=max(1,h);
+            if(i->fit==1 || i->fit==2) { left=(x-w)/2; top=(y-h)/2; }
             if(GetPropW(d->hwndItem,L"VCAlpha"))
-                AlphaBlend(dc,0,0,x,y,mem,0,0,bm.bmWidth,bm.bmHeight,(BLENDFUNCTION){AC_SRC_OVER,0,255,AC_SRC_ALPHA});
+                AlphaBlend(dc,left,top,w,h,mem,0,0,bm.bmWidth,bm.bmHeight,(BLENDFUNCTION){AC_SRC_OVER,0,255,AC_SRC_ALPHA});
             else {
                 SetStretchBltMode(dc,HALFTONE); SetBrushOrgEx(dc,0,0,NULL);
-                StretchBlt(dc,0,0,x,y,mem,0,0,bm.bmWidth,bm.bmHeight,SRCCOPY);
+                StretchBlt(dc,left,top,w,h,mem,0,0,bm.bmWidth,bm.bmHeight,SRCCOPY);
             }
             SelectObject(mem,old); DeleteDC(mem);
         }
         if (i->kind!=Image) Rectangle(dc,0,0,x,y);
     }
-    RestoreDC(dc,saved); return 1;
+    RestoreDC(dc,saved); DeleteObject(pen); return 1;
 }

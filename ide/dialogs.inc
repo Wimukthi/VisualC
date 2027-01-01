@@ -74,7 +74,7 @@ static INT_PTR CALLBACK control_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         EnableWindow(GetDlgItem(w,612),k<=1 || k==3 || k==4 || k==6 || k==9 || k==10 || k==15 || k==16 || k==17 || k==18 || k==19);
         for(int i=609;i<613;i++) if(picks()>1) EnableWindow(GetDlgItem(w,i),FALSE);
         for(int i=610;i<613;i++) SendDlgItemMessageW(w,i,EM_SETLIMITTEXT,63,0);
-        theme_window(w); return TRUE;
+        dress(w,L"Control Options",L"How the selected control looks, and which functions run for its events."); return TRUE;
     }
     if(msg==WM_COMMAND && LOWORD(wp)==608) {
         static COLORREF custom[16]; int value=0;
@@ -117,7 +117,7 @@ static INT_PTR CALLBACK form_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         CheckDlgButton(w,621,doc.fixed);
         PCWSTR names[]={doc.load,doc.close,doc.resize,doc.key};
         for(int i=0;i<4;i++) { SetDlgItemTextW(w,622+i,names[i]); SendDlgItemMessageW(w,622+i,EM_SETLIMITTEXT,63,0); }
-        theme_window(w); return TRUE;
+        dress(w,L"Form Options",L"How the window behaves, and which functions run for its events."); return TRUE;
     }
     if(msg==WM_COMMAND && LOWORD(wp)==IDOK) {
         wchar_t next[4][64]; wchar_t *now[]={doc.load,doc.close,doc.resize,doc.key};
@@ -169,7 +169,7 @@ static INT_PTR CALLBACK menus_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(msg==WM_INITDIALOG) {
         SendDlgItemMessageW(w,631,EM_SETLIMITTEXT,MENU_TEXT-64,0);
         SetDlgItemTextW(w,631,*doc.menu?doc.menu:L"&File\r\n  &Open… [Ctrl+O] > open_click\r\n  -\r\n  E&xit > exit_click\r\n");
-        theme_window(w); return TRUE;
+        dress(w,L"Application Menu",L"Type the menus of your program. Indented lines become the items."); return TRUE;
     }
     if(msg==WM_COMMAND && LOWORD(wp)==IDOK) {
         static wchar_t text[MENU_TEXT],next[MENU_TEXT];
@@ -188,14 +188,14 @@ static INT_PTR CALLBACK menus_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
 }
 static INT_PTR CALLBACK goto_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(msg==WM_COMMAND && dialog_notify(109,wp,lp)) return TRUE;
-    if(msg==WM_INITDIALOG) { SendDlgItemMessageW(w,641,EM_SETLIMITTEXT,6,0); SetDlgItemInt(w,641,breakpoint_row(),FALSE); SendDlgItemMessageW(w,641,EM_SETSEL,0,-1); theme_window(w); return TRUE; }
+    if(msg==WM_INITDIALOG) { SendDlgItemMessageW(w,641,EM_SETLIMITTEXT,6,0); SetDlgItemInt(w,641,breakpoint_row(),FALSE); SendDlgItemMessageW(w,641,EM_SETSEL,0,-1); dress(w,L"Go to Line",L"Jump to a line of the source on screen."); return TRUE; }
     if(msg==WM_COMMAND && LOWORD(wp)==IDOK) { int row=(int)GetDlgItemInt(w,641,NULL,FALSE); EndDialog(w,row); return TRUE; }
     if(msg==WM_COMMAND && LOWORD(wp)==IDCANCEL) { EndDialog(w,0); return TRUE; }
     return dialog_colors(msg,wp);
 }
 static INT_PTR CALLBACK file_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(msg==WM_COMMAND && dialog_notify(110,wp,lp)) return TRUE;
-    if(msg==WM_INITDIALOG) { SendDlgItemMessageW(w,651,EM_SETLIMITTEXT,60,0); theme_window(w); return TRUE; }
+    if(msg==WM_INITDIALOG) { SendDlgItemMessageW(w,651,EM_SETLIMITTEXT,60,0); dress(w,L"Add Source File",L"Use extra .c and .h files for code that several forms share."); return TRUE; }
     if(msg==WM_COMMAND && LOWORD(wp)==IDOK) {
         wchar_t name[64]; field_text(w,651,name,64);
         if(!valid_extra(name)) { vc_message(w,L"Use letters, digits, underscores or hyphens and end with .c or .h.",L"Source file",MB_OK); return TRUE; }
@@ -235,7 +235,7 @@ static void files_menu(void) {
     names[n++]=L"Add source file…";
     int removable=view==3 && extraActive>=0;
     if(removable) { swprintf_s(remove,100,L"Remove %s from project",extras[extraActive].name); names[n++]=remove; }
-    int pick=choose(names,n,CODE,canvas,fileTab.x,fileTab.h);
+    int pick=choose(names,n,CODE,canvas,filesX,TAB_HEIGHT);
     if(!pick) return;
     if(pick<=extraCount) open_extra(pick-1);
     else if(pick==n-removable) show_dialog(110,file_dialog);

@@ -6,76 +6,24 @@ static INT_PTR dialog_colors(UINT msg,WPARAM wp) {
     SetTextColor(dc,ink); SetBkColor(dc,color); SetDCBrushColor(dc,color);
     return (INT_PTR)GetStockObject(DC_BRUSH);
 }
-typedef struct { PCWSTR text,title; UINT flags; } Prompt;
-static INT_PTR CALLBACK message_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
-    if(msg==WM_COMMAND && dialog_notify(105,wp,lp)) return TRUE;
-    if(msg==WM_INITDIALOG) {
-        Prompt *p=(Prompt *)lp;
-        SetWindowTextW(w,p->title); SetDlgItemTextW(w,501,p->text);
-        int type=p->flags&MB_TYPEMASK;
-        if(type==MB_OK) {
-            ShowWindow(GetDlgItem(w,IDYES),SW_HIDE); ShowWindow(GetDlgItem(w,IDNO),SW_HIDE);
-            SetDlgItemTextW(w,IDCANCEL,L"OK");
-        } else if(type==MB_YESNO) ShowWindow(GetDlgItem(w,IDCANCEL),SW_HIDE);
-        theme_window(w);
-        int def=type==MB_OK?IDCANCEL:(p->flags&MB_DEFBUTTON2)?IDNO:IDYES;
-        SendMessageW(w,DM_SETDEFID,def,0); SetFocus(GetDlgItem(w,def)); return FALSE;
-    }
-    if(msg==WM_COMMAND && (LOWORD(wp)==IDYES || LOWORD(wp)==IDNO || LOWORD(wp)==IDCANCEL)) {
-        EndDialog(w,LOWORD(wp)); return TRUE;
-    }
-    return dialog_colors(msg,wp);
-}
+int vc_box(HWND,PCWSTR,PCWSTR,UINT,PCWSTR,wchar_t **);
+/* Every question and notice of the IDE. The type of answer picks the icon. */
 static int vc_message(HWND parent,PCWSTR text,PCWSTR titleText,UINT flags) {
-    Prompt p={text,titleText,flags};
-    INT_PTR result=DialogBoxParamW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(105),parent,message_dialog,(LPARAM)&p);
-    return result<0?IDCANCEL:(flags&MB_TYPEMASK)==MB_OK?IDOK:(int)result;
+    if(!(flags&MB_ICONMASK)) flags|=(flags&MB_TYPEMASK)==MB_OK?MB_ICONINFORMATION:MB_ICONQUESTION;
+    return vc_box(parent,text,titleText,flags,NULL,NULL);
 }
+#include "dress.inc"
 static void themes(HWND w,int id,int currentTheme) {
     PCWSTR entries[]={L"Follow Windows",L"Light",L"Dark"};
     SendDlgItemMessageW(w,id,CB_RESETCONTENT,0,0);
     for(int i=0;i<3;i++) SendDlgItemMessageW(w,id,CB_ADDSTRING,0,(LPARAM)entries[i]);
     SendDlgItemMessageW(w,id,CB_SETCURSEL,currentTheme,0);
 }
-static void option_fields(HWND w,Options o) {
-    themes(w,301,o.theme);
-    int minValue[]={10,1,2},maxValue[]={32,8,32},values[]={(int)o.editorSize,(int)o.spaces,(int)o.gridSize};
-    for(int i=0;i<3;i++) {
-        SendDlgItemMessageW(w,302+i,CB_RESETCONTENT,0,0);
-        for(int j=minValue[i];j<=maxValue[i];j++) {
-            wchar_t value[32]; swprintf_s(value,32,L"%d %s",j,i==1?L"spaces":L"DIP");
-            SendDlgItemMessageW(w,302+i,CB_ADDSTRING,0,(LPARAM)value);
-        }
-        SendDlgItemMessageW(w,302+i,CB_SETCURSEL,values[i]-minValue[i],0);
-    }
-    DWORD states[]={o.syntax,o.completion,o.diagnostics,o.autoOutput,o.confirmRemove,o.remember,o.updates};
-    for(int i=0;i<7;i++) CheckDlgButton(w,305+i,states[i]?BST_CHECKED:BST_UNCHECKED);
-}
-static INT_PTR CALLBACK options_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
-    if(msg==WM_COMMAND && dialog_notify(103,wp,lp)) return TRUE;
-    (void)lp;
-    if(msg==WM_INITDIALOG) { option_fields(w,options); theme_window(w); return TRUE; }
-    if(msg==WM_COMMAND) switch(LOWORD(wp)) {
-    case 312: option_fields(w,(Options){0,1,1,1,4,1,1,8,16,0,1}); return TRUE;
-    case IDOK: {
-        options.theme=(DWORD)SendDlgItemMessageW(w,301,CB_GETCURSEL,0,0);
-        options.editorSize=10+(DWORD)SendDlgItemMessageW(w,302,CB_GETCURSEL,0,0);
-        options.spaces=1+(DWORD)SendDlgItemMessageW(w,303,CB_GETCURSEL,0,0);
-        options.gridSize=2+(DWORD)SendDlgItemMessageW(w,304,CB_GETCURSEL,0,0);
-        DWORD *states[]={&options.syntax,&options.completion,&options.diagnostics,&options.autoOutput,&options.confirmRemove,&options.remember,&options.updates};
-        for(int i=0;i<7;i++) *states[i]=IsDlgButtonChecked(w,305+i)==BST_CHECKED;
-        if(grid>1) grid=(int)options.gridSize;
-        preferences(1); EndDialog(w,IDOK);
-        KillTimer(frame,45); KillTimer(frame,47); revision++; ShowWindow(completion,SW_HIDE);
-        set_theme(app,options.theme); highlight(); redraw(); return TRUE;
-    }
-    case IDCANCEL: EndDialog(w,IDCANCEL); return TRUE;
-    }
-    return dialog_colors(msg,wp);
-}
+#include "options.inc"
+#include "browser.inc"
+#include "search.inc"
 void startup_preferences(void) {
-    preferences(0); grid=(int)options.gridSize;
-    set_theme(app,options.theme);
+    preferences(0); apply_options(); SetTimer(frame,63,60000,NULL);
     if(options.updates) SetTimer(frame,60,4000,NULL);
     /* Normal launches only. Tests leave other folders alone. */
     HANDLE sweep=CreateThread(NULL,0,sweep_builds,NULL,0,NULL);
@@ -145,7 +93,7 @@ static INT_PTR CALLBACK about_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
 static INT_PTR CALLBACK settings_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(msg==WM_COMMAND && dialog_notify(102,wp,lp)) return TRUE;
     if (msg==WM_INITDIALOG) {
-        theme_window(w);
+        dress(w,L"Project Properties",L"Name, version and compiler choices for the finished program.");
         themes(w,206,settings.theme);
         SendDlgItemMessageW(w,207,CB_ADDSTRING,0,(LPARAM)L"High   /W4");
         SendDlgItemMessageW(w,207,CB_ADDSTRING,0,(LPARAM)L"Standard   /W3");

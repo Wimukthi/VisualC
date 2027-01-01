@@ -37,6 +37,7 @@ int integration_test(void);
 int paint_test(void);
 int visual_test(void);
 int project_test(void);
+int feature_test(void);
 int self_test(void);
 int extension_test(int childMode);
 void workspace_settings(int save);
@@ -64,21 +65,50 @@ static HWND control(const Item *i) {
 }
 static int px(int dip) { return MulDiv(dip,(int)dpi,96); }
 /* Optional settings from the property line below a control. */
-enum { P_DISABLED=1, P_HIDDEN=2, P_READONLY=4, P_BOLD=8 };
+enum {
+    P_DISABLED=1, P_HIDDEN=2, P_READONLY=4, P_BOLD=8, P_ITALIC=16, P_UNDERLINE=32, P_STRIKE=64, P_SKIP=128,
+    P_PASSWORD=256, P_DIGITS=512, P_SELECT=1024, P_WRAP=2048, P_CHECKED=4096, P_SORTED=8192, P_MANY=16384,
+    P_EDITABLE=32768, P_DEFAULT=65536, P_CANCEL=131072, P_FONT=P_BOLD|P_ITALIC|P_UNDERLINE|P_STRIKE
+};
+#ifndef VC_FONT
+#define VC_FONT L"Segoe UI"
+#endif
+#ifndef VC_FONT_SIZE
+#define VC_FONT_SIZE 16
+#endif
 static HFONT fonts[_countof(items)];
 /* A control without its own color follows the theme. Colors are stored
    with one added, so zero can mean "not set". */
+static COLORREF stored(int rgb) { rgb--; return RGB(rgb>>16&255,rgb>>8&255,rgb&255); }
+static COLORREF readable(COLORREF behind) {
+    return GetRValue(behind)*3+GetGValue(behind)*6+GetBValue(behind)>1400?RGB(26,34,48):RGB(240,244,250);
+}
+static COLORREF back_of(HWND c,COLORREF usual) {
+    int rgb=highContrast?0:(int)(INT_PTR)GetPropW(c,L"VCBack");
+    return rgb?stored(rgb):usual;
+}
 static COLORREF ink_of(HWND c,COLORREF usual) {
     int rgb=(int)(INT_PTR)GetPropW(c,L"VCColor");
+    if(!highContrast && GetPropW(c,L"VCBack")) usual=readable(back_of(c,0));
     if(!IsWindowEnabled(c)) return RGB((GetRValue(fg)+GetRValue(bg))/2,(GetGValue(fg)+GetGValue(bg))/2,(GetBValue(fg)+GetBValue(bg))/2);
-    if(!rgb) return usual;
-    rgb--; return RGB(rgb>>16&255,rgb>>8&255,rgb&255);
+    return rgb?stored(rgb):usual;
 }
 #ifdef VC_FIXED
-#define FORM_STYLE (WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX)
+#define FORM_FRAME (WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX)
 #else
-#define FORM_STYLE WS_OVERLAPPEDWINDOW
+#define FORM_FRAME WS_OVERLAPPEDWINDOW
 #endif
+#ifdef VC_NOMIN
+#define WITHOUT_MIN WS_MINIMIZEBOX
+#else
+#define WITHOUT_MIN 0
+#endif
+#ifdef VC_NOMAX
+#define WITHOUT_MAX WS_MAXIMIZEBOX
+#else
+#define WITHOUT_MAX 0
+#endif
+#define FORM_STYLE (FORM_FRAME&~(WITHOUT_MIN|WITHOUT_MAX))
 #ifdef VC_MENU
 #define HAS_MENU TRUE
 #else
@@ -87,6 +117,8 @@ static COLORREF ink_of(HWND c,COLORREF usual) {
 /* Shared by the form event handlers of every form in the application. */
 #if !defined(VC_FORM) || VC_FORM==1
 int vc_key,vc_cancelled;
+/* vb.c frees its temporary text here, once an event has finished. */
+void (*vc_idle)(void);
 int ui_key(void) { return vc_key; }
 void ui_cancel(void) { vc_cancelled=1; }
 /* The message loop offers each key press to the form before its controls. */
@@ -98,6 +130,7 @@ int vc_key_event(HWND root,const MSG *m) {
 }
 #else
 extern int vc_key,vc_cancelled;
+extern void (*vc_idle)(void);
 int vc_key_event(HWND,const MSG *);
 #endif
 
@@ -129,7 +162,15 @@ static int list_call(HWND c,UINT list,UINT combo,WPARAM wp,LPARAM lp) {
     if(!_wcsicmp(cls,L"ComboBox")) return (int)SendMessageW(c,combo,wp,lp);
     return !_wcsicmp(cls,L"ListBox")?(int)SendMessageW(c,list,wp,lp):-1;
 }
+static int many(HWND c) {
+    wchar_t cls[32]; GetClassNameW(c,cls,32);
+    return !_wcsicmp(cls,L"ListBox") && (GetWindowLongPtrW(c,GWL_STYLE)&(LBS_EXTENDEDSEL|LBS_MULTIPLESEL));
+}
 int ui_select(UiControl c,int i) {
+    if(many(c)) {
+        SendMessageW(c,LB_SETSEL,FALSE,-1);
+        return i<0 || SendMessageW(c,LB_SETSEL,TRUE,i)>=0;
+    }
     return list_call(c,LB_SETCURSEL,CB_SETCURSEL,(WPARAM)i,0)>=0 || i<0;
 }
 int ui_add(UiControl c,const wchar_t *s) { return list_call(c,LB_ADDSTRING,CB_ADDSTRING,0,(LPARAM)s); }
@@ -145,7 +186,8 @@ int ui_item(UiControl c,int i,wchar_t *s,int n) {
     list_call(c,LB_GETTEXT,CB_GETLBTEXT,(WPARAM)i,(LPARAM)all);
     lstrcpynW(s,all,n); free(all); return 1;
 }
-int ui_ask(const wchar_t *s) { return MessageBoxW(GetActiveWindow(),s,TITLE,MB_YESNO|MB_ICONQUESTION)==IDYES; }
+int vc_box(HWND,PCWSTR,PCWSTR,UINT,PCWSTR,wchar_t **);
+int ui_ask(const wchar_t *s) { return vc_box(GetActiveWindow(),s,TITLE,MB_YESNO|MB_ICONQUESTION,NULL,NULL)==IDYES; }
 /* Filters use bars, for example L"Text files|*.txt|All files|*.*". */
 static int pick_file(wchar_t *path,int n,const wchar_t *filter,int save) {
     wchar_t parts[512]={0};
@@ -171,12 +213,27 @@ int ui_index(UiControl c) {
     if (!_wcsicmp(cls,L"Button")) return (int)(INT_PTR)GetPropW(c,L"VCIndex");
     return (int)SendMessageW(c,!_wcsicmp(cls,L"ComboBox")?CB_GETCURSEL:LB_GETCURSEL,0,0);
 }
+int ui_selected(UiControl c,int i) { return many(c)?SendMessageW(c,LB_GETSEL,(WPARAM)i,0)>0:i>=0 && ui_index(c)==i; }
+/* Colors are 0xRRGGBB. A negative value follows the theme again. */
+static void tint(HWND c,PCWSTR name,int rgb) {
+    if(rgb<0) RemovePropW(c,name); else SetPropW(c,name,(HANDLE)(INT_PTR)((rgb&0xffffff)+1));
+    InvalidateRect(c,NULL,TRUE);
+}
+void ui_color(UiControl c,int rgb) { tint(c,L"VCColor",rgb); }
+void ui_back(UiControl c,int rgb) { tint(c,L"VCBack",rgb); }
+const wchar_t *ui_tag(UiControl c) { PCWSTR s=GetPropW(c,L"VCTag"); return s?s:L""; }
+void ui_range(UiControl c,int low,int high) { SetScrollRange(c,SB_CTL,low,max(low,high),TRUE); }
 int ui_checked(UiControl c) { return SendMessageW(c,BM_GETCHECK,0,0)==BST_CHECKED; }
-void ui_message(const wchar_t *s) { MessageBoxW(GetActiveWindow(),s,TITLE,MB_OK); }
+void ui_message(const wchar_t *s) { vc_box(GetActiveWindow(),s,TITLE,MB_OK,NULL,NULL); }
 
 #endif
 #include "controls.inc"
 #include "theme.inc"
+#if !defined(VC_FORM) || VC_FORM==1
+#include "box.inc"
+#else
+extern int vc_look;
+#endif
 enum { MENU_ID=5000 };
 #ifdef VC_AX
 void vc_ax_open(HWND,PCWSTR);
@@ -220,7 +277,7 @@ static void palette(HWND w) {
         L"AppsUseLightTheme",RRF_RT_REG_DWORD,NULL,&light,&len);
     BOOL contrast=(hc.dwFlags&HCF_HIGHCONTRASTON)!=0;
     BOOL dark=!contrast && (theme==2 || (!theme && !light));
-    darkMode=dark; highContrast=contrast;
+    darkMode=dark; highContrast=contrast; vc_look=contrast?2:dark;
     DwmSetWindowAttribute(w,DWMWA_USE_IMMERSIVE_DARK_MODE,&dark,sizeof dark);
     fg=dark?RGB(233,238,247):RGB(26,34,48);
     bg=dark?RGB(28,31,38):RGB(241,244,249);
@@ -232,6 +289,9 @@ static void palette(HWND w) {
         bg=field=face=GetSysColor(COLOR_WINDOW);
         accent=fg;
     }
+#ifdef VC_BACK
+    else { bg=stored(VC_BACK); fg=readable(bg); }
+#endif
     DeleteObject(surface); DeleteObject(paper);
     surface=CreateSolidBrush(bg); paper=CreateSolidBrush(field);
 #ifdef VC_MENU
@@ -251,8 +311,8 @@ void set_theme(Main *m,int choice) {
     palette(GetParent(m->source));
 }
 #endif
-static HFONT font(PCWSTR name,int size,int weight) {
-    return CreateFontW(-px(size),0,0,0,weight,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
+static HFONT font(PCWSTR name,int size,int style) {
+    return CreateFontW(-px(size),0,0,0,style&P_BOLD?FW_BOLD:FW_NORMAL,!!(style&P_ITALIC),!!(style&P_UNDERLINE),!!(style&P_STRIKE),DEFAULT_CHARSET,
         OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,name);
 }
 /* Always recompute from design coordinates and the current monitor DPI.
@@ -264,7 +324,7 @@ static void layout(HWND w, UINT scale) {
     HFONT old=normal, oldmono=mono;
     if (scale!=dpi || !normal) {
         dpi=scale;
-        normal=font(L"Segoe UI",16,FW_NORMAL); mono=font(L"Consolas",16,FW_NORMAL);
+        normal=font(VC_FONT,VC_FONT_SIZE,0); mono=font(L"Consolas",16,0);
     }
     int dx=r.right-px(WIDTH_DIP), dy=r.bottom-px(HEIGHT_DIP);
     for (size_t j=0;j<_countof(items);j++) {
@@ -273,8 +333,8 @@ static void layout(HWND w, UINT scale) {
         HWND c=control(i);
         if (old!=normal) {
             HFONT prior=fonts[j];
-            if(i->font || (i->style&P_BOLD))
-                fonts[j]=font(i->kind==Edit?L"Consolas":L"Segoe UI",i->font?i->font:16,i->style&P_BOLD?FW_BOLD:FW_NORMAL);
+            if(i->font || i->face || (i->style&P_FONT))
+                fonts[j]=font(i->face?i->face:i->kind==Edit?L"Consolas":VC_FONT,i->font?i->font:i->kind==Edit?16:VC_FONT_SIZE,i->style);
             SendMessageW(c,WM_SETFONT,(WPARAM)(fonts[j]?fonts[j]:i->kind==Edit?mono:normal),FALSE);
             if(prior) DeleteObject(prior);
         }
@@ -289,6 +349,8 @@ static void layout(HWND w, UINT scale) {
         MoveWindow(c,px(i->x)+((i->flags&8)?dx:0),px(i->y)+((i->flags&4)?dy:0),
             px(i->w)+((i->flags&1)?dx:0),px((i->kind==ComboBox || i->kind==DriveListBox)?200:i->h)+((i->flags&2)?dy:0),TRUE);
         if (i->kind==Edit) SendMessageW(c,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(px(10),px(10)));
+        /* The closed list is as tall as it was drawn. */
+        if (i->kind==ComboBox || i->kind==DriveListBox) SendMessageW(c,CB_SETITEMHEIGHT,(WPARAM)-1,max(px(14),px(i->h)-px(6)));
 #endif
     }
     #ifdef IDE
@@ -305,10 +367,11 @@ static void draw_button(DRAWITEMSTRUCT *d) {
     RECT r=d->rcItem;
     int saved=SaveDC(dc);
     FillRect(dc,&r,surface);
-    SetDCBrushColor(dc,(d->itemState&ODS_SELECTED)?field:face);
+    const Item *item=d->CtlID>=100 && d->CtlID-100<_countof(items)?items+d->CtlID-100:NULL;
+    SetDCBrushColor(dc,(d->itemState&ODS_SELECTED)?field:back_of(d->hwndItem,face));
     int disabled=(d->itemState&ODS_DISABLED)!=0;
     COLORREF text=ink_of(d->hwndItem,fg);
-    SetDCPenColor(dc,(d->itemState&ODS_FOCUS)?accent:disabled?text:fg);
+    SetDCPenColor(dc,(d->itemState&ODS_FOCUS) || (item && (item->style&P_DEFAULT))?accent:disabled?text:fg);
     SelectObject(dc,GetStockObject(DC_BRUSH));
     SelectObject(dc,GetStockObject(DC_PEN));
     RoundRect(dc,0,0,r.right,r.bottom,px(10),px(10));
@@ -317,7 +380,10 @@ static void draw_button(DRAWITEMSTRUCT *d) {
     SetBkMode(dc,TRANSPARENT); SetTextColor(dc,highContrast && disabled?GetSysColor(COLOR_GRAYTEXT):text);
     wchar_t s[256];
     GetWindowTextW(d->hwndItem,s,256);
-    DrawTextW(dc,s,-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+    int align=item?item->align:0;
+    if(align==1 || align==3) InflateRect(&r,-px(10),0);
+    DrawTextW(dc,s,-1,&r,(align==1?DT_LEFT:align==3?DT_RIGHT:DT_CENTER)|DT_VCENTER|DT_SINGLELINE);
+    if(align==1 || align==3) InflateRect(&r,px(10),0);
     if (d->itemState&ODS_FOCUS) { InflateRect(&r,-px(4),-px(4)); DrawFocusRect(dc,&r); }
     RestoreDC(dc,saved);
 }
@@ -373,6 +439,53 @@ static void theme_popups(void) {
     if(flush) flush();
 }
 #endif
+/* Apply the properties that need messages rather than window styles. */
+static void set_up(HWND c,const Item *i) {
+    if(i->color) SetPropW(c,L"VCColor",(HANDLE)(INT_PTR)i->color);
+    if(i->back) SetPropW(c,L"VCBack",(HANDLE)(INT_PTR)i->back);
+    if(i->tag) SetPropW(c,L"VCTag",(HANDLE)i->tag);
+    if(i->kind==ComboBox || i->kind==DriveListBox) {
+        if(i->cue) { SendMessageW(c,CB_SETCUEBANNER,0,(LPARAM)i->cue); SetPropW(c,L"VCCue",(HANDLE)i->cue); }
+        if(i->limit) SendMessageW(c,CB_LIMITTEXT,i->limit,0);
+        if(i->rows) SendMessageW(c,CB_SETMINVISIBLE,i->rows,0);
+        if(i->cue && !i->pick && i->kind==ComboBox) SendMessageW(c,CB_SETCURSEL,(WPARAM)-1,0);
+    } else if(i->kind==TextBox || i->kind==Edit) {
+        if(i->cue) SendMessageW(c,EM_SETCUEBANNER,TRUE,(LPARAM)i->cue);
+        if(i->limit) SendMessageW(c,EM_SETLIMITTEXT,i->limit,0);
+    } else if((i->kind==CheckBox || i->kind==Radio) && (i->style&P_CHECKED)) SendMessageW(c,BM_SETCHECK,BST_CHECKED,0);
+}
+static void show_choice(HWND c) {
+    wchar_t s[1024]; int i=(int)SendMessageW(c,CB_GETCURSEL,0,0);
+    if(i>=0 && SendMessageW(c,CB_GETLBTEXTLEN,(WPARAM)i,0)<1024) { SendMessageW(c,CB_GETLBTEXT,(WPARAM)i,(LPARAM)s); SetWindowTextW(c,s); }
+}
+#ifndef IDE
+/* Enter presses the button with the focus, or else the Default button.
+   Esc presses the Cancel button. */
+static void press(int enter) {
+    const Item *found=NULL; HWND focus=GetFocus();
+    for(size_t j=0;j<_countof(items);j++) if(items[j].kind==Button) {
+        HWND c=control(&items[j]);
+        if(!IsWindowEnabled(c) || !(GetWindowLongPtrW(c,GWL_STYLE)&WS_VISIBLE)) continue;
+        if(enter && c==focus) { found=&items[j]; break; }
+        if(!found && (items[j].style&(enter?P_DEFAULT:P_CANCEL))) found=&items[j];
+    }
+    if(found && found->click) found->click(&form);
+}
+static void add_tips(HWND w) {
+    HWND tips=NULL;
+    for(size_t j=0;j<_countof(items);j++) if(items[j].tip) {
+        if(!tips) {
+            tips=CreateWindowExW(WS_EX_TOPMOST,TOOLTIPS_CLASSW,NULL,WS_POPUP|TTS_NOPREFIX|TTS_ALWAYSTIP,0,0,0,0,w,NULL,GetModuleHandleW(NULL),NULL);
+            if(!tips) return;
+            SendMessageW(tips,TTM_SETMAXTIPWIDTH,0,px(360));
+            if(darkMode) SetWindowTheme(tips,L"DarkMode_Explorer",NULL);
+        }
+        TTTOOLINFOW tool={sizeof tool,TTF_IDISHWND|TTF_SUBCLASS,w};
+        tool.uId=(UINT_PTR)control(&items[j]); tool.lpszText=(wchar_t *)items[j].tip;
+        SendMessageW(tips,TTM_ADDTOOLW,0,(LPARAM)&tool);
+    }
+}
+#endif
 /* Shared native window procedure for generated applications and the IDE.
    IDE-only branches delegate workspace commands to Main.c. Ordinary forms
    dispatch control notifications through their generated binding tables. */
@@ -415,28 +528,33 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         for (size_t j=0;j<_countof(items);j++) {
             const Item *i=&items[j];
             if (!i->kind) continue;
-            DWORD style=WS_TABSTOP;
+            DWORD style=i->style&P_SKIP?0:WS_TABSTOP;
             PCWSTR cls=L"BUTTON";
             switch (i->kind) {
             case Label: cls=L"STATIC"; style=(i->align==1?SS_LEFT:i->align==3?SS_RIGHT:SS_CENTER)|SS_CENTERIMAGE|SS_NOPREFIX|SS_NOTIFY; break;
             case Button: style|=BS_OWNERDRAW; break;
             case Radio: style|=BS_AUTORADIOBUTTON; if(!j || items[j-1].kind!=Radio) style|=WS_GROUP; break;
             case CheckBox: style|=BS_AUTOCHECKBOX; break;
-            case ListBox: cls=L"LISTBOX"; style|=LBS_NOTIFY|LBS_NOINTEGRALHEIGHT|WS_VSCROLL; break;
-            case ComboBox: cls=L"COMBOBOX"; style|=CBS_DROPDOWNLIST|WS_VSCROLL; break;
-            case TextBox: cls=L"EDIT"; style|=ES_AUTOHSCROLL|WS_BORDER|(i->align==2?ES_CENTER:i->align==3?ES_RIGHT:0); break;
+            case ListBox: cls=L"LISTBOX"; style|=LBS_NOTIFY|LBS_NOINTEGRALHEIGHT|WS_VSCROLL|(i->style&P_SORTED?LBS_SORT:0)|(i->style&P_MANY?LBS_EXTENDEDSEL:0); break;
+            case ComboBox: cls=L"COMBOBOX"; style|=(i->style&P_EDITABLE?CBS_DROPDOWN|CBS_AUTOHSCROLL:CBS_DROPDOWNLIST)|WS_VSCROLL|(i->style&P_SORTED?CBS_SORT:0); break;
+            case TextBox: cls=L"EDIT"; style|=ES_AUTOHSCROLL|(i->align==2?ES_CENTER:i->align==3?ES_RIGHT:0)|
+                (i->style&P_PASSWORD?ES_PASSWORD:0)|(i->style&P_DIGITS?ES_NUMBER:0)|(i->letters==1?ES_UPPERCASE:i->letters==2?ES_LOWERCASE:0); break;
             case Edit:
 #ifdef IDE
                 LoadLibraryW(L"Msftedit.dll"); cls=L"RICHEDIT50W"; style|=WS_CLIPSIBLINGS;
 #else
                 cls=L"EDIT";
 #endif
-                style|=ES_MULTILINE|ES_WANTRETURN|ES_AUTOHSCROLL|ES_AUTOVSCROLL|WS_VSCROLL|WS_HSCROLL; break;
+                style|=ES_MULTILINE|ES_WANTRETURN|ES_AUTOVSCROLL|(i->bars==2?0:WS_VSCROLL);
+                if(!(i->style&P_WRAP)) style|=ES_AUTOHSCROLL|(i->bars?0:WS_HSCROLL);
+                break;
             default: control_style(i,&cls,&style); break;
             }
             if(j && items[j-1].kind==Radio && i->kind!=Radio) style|=WS_GROUP;
+            if(i->border==2 && i->kind!=TextBox) style|=WS_BORDER;
             if((i->focus || i->leave || i->twice) && !wcscmp(cls,L"BUTTON")) style|=BS_NOTIFY;
-            HWND c=CreateWindowW(cls,
+            /* An edit box created with a plain border draws it inside its text area. */
+            HWND c=CreateWindowExW(i->kind==TextBox && i->border!=1?WS_EX_CLIENTEDGE:0,cls,
                 i->text,WS_CHILD|(i->kind==Timer || (i->style&P_HIDDEN)?0:WS_VISIBLE)|style,0,0,1,1,w,(HMENU)(100+j),GetModuleHandleW(NULL),NULL);
             if (!c) return -1;
             if (i->kind==ListBox || i->kind==ComboBox) {
@@ -444,11 +562,13 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
                 wcscpy_s(buf,1024,i->text);
                 for (wchar_t *p=wcstok_s(buf,L"|",&ctx);p;p=wcstok_s(NULL,L"|",&ctx))
                     SendMessageW(c,i->kind==ListBox?LB_ADDSTRING:CB_ADDSTRING,0,(LPARAM)p);
-                SendMessageW(c,i->kind==ListBox?LB_SETCURSEL:CB_SETCURSEL,0,0);
+                int pick=max(0,i->pick-1);
+                if(i->style&P_MANY) { if(i->pick) SendMessageW(c,LB_SETSEL,TRUE,pick); }
+                else SendMessageW(c,i->kind==ListBox?LB_SETCURSEL:CB_SETCURSEL,pick,0);
             }
+            set_up(c,i);
             *(HWND *)((char *)&form+i->offset)=c;
             if (i->kind>ComboBox) init_extra(w,c,i,j);
-            if(i->color) SetPropW(c,L"VCColor",(HANDLE)(INT_PTR)i->color);
             if((i->style&P_READONLY) && (i->kind==TextBox || i->kind==Edit || i->kind==OLE)) SendMessageW(c,EM_SETREADONLY,TRUE,0);
             if(i->style&P_DISABLED) EnableWindow(c,FALSE);
         }
@@ -463,6 +583,9 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             last=highest;
         }
         palette(w); layout(w,GetDpiForWindow(w));
+#ifndef IDE
+        add_tips(w);
+#endif
 #ifdef VC_DB
         bind_controls();
 #endif
@@ -501,6 +624,10 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             return 0;
         }
 #endif
+#ifndef IDE
+        /* IsDialogMessage turns Enter and Esc into these two numbers. */
+        if((LOWORD(wp)==IDOK || LOWORD(wp)==IDCANCEL) && !HIWORD(wp)) { press(LOWORD(wp)==IDOK); return 0; }
+#endif
         unsigned j=(lp?(unsigned)GetDlgCtrlID((HWND)lp):LOWORD(wp))-100u;
         if (j<_countof(items) && items[j].kind==Data && HIWORD(wp)==BN_CLICKED) {
 #ifdef VC_DB
@@ -517,6 +644,11 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             int k=items[j].kind;
             int notification=(k==TextBox || k==Edit || k==OLE)?EN_CHANGE:
                 (k==ListBox || k==DirListBox || k==FileListBox)?LBN_SELCHANGE:(k==ComboBox || k==DriveListBox)?CBN_SELCHANGE:BN_CLICKED;
+            if (k==ComboBox && (items[j].style&P_EDITABLE)) {
+                /* The box still shows the old text during this message. */
+                if(HIWORD(wp)==CBN_SELCHANGE) show_choice((HWND)lp);
+                if(HIWORD(wp)==CBN_EDITCHANGE) { items[j].click(&form); return 0; }
+            }
             if (HIWORD(wp)==notification) items[j].click(&form);
         }
         if (j<_countof(items) && lp && (HWND)lp==control(&items[j])) {
@@ -529,6 +661,7 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             case Button: case CheckBox: case Radio: case Data: gain=BN_SETFOCUS; lose=BN_KILLFOCUS; twice=BN_DBLCLK; break;
             default: gain=lose=-1; twice=STN_DBLCLK; break;
             }
+            if(code==gain && k==TextBox && (i->style&P_SELECT)) PostMessageW((HWND)lp,EM_SETSEL,0,-1);
             if(code==gain && i->focus) i->focus(&form);
             if(code==lose && i->leave) i->leave(&form);
             if(code==twice && i->twice) i->twice(&form);
@@ -573,10 +706,21 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         RECT r; GetClientRect(w,&r); FillRect((HDC)wp,&r,surface); return 1;
     }
 #endif
+    case WM_SETCURSOR: {
+        static const PCWSTR shapes[]={IDC_ARROW,IDC_HAND,IDC_CROSS,IDC_IBEAM,IDC_WAIT,IDC_HELP,IDC_SIZEALL,IDC_NO};
+        unsigned j=(unsigned)GetDlgCtrlID((HWND)wp)-100u;
+        if(LOWORD(lp)!=HTCLIENT || (HWND)wp==w || j>=_countof(items) || control(items+j)!=(HWND)wp || !items[j].cursor) break;
+        SetCursor(LoadCursorW(NULL,shapes[items[j].cursor-1])); return TRUE;
+    }
     case WM_CTLCOLORSCROLLBAR:
         SetBkColor((HDC)wp,bg); return (LRESULT)surface;
     case WM_CTLCOLORBTN: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORSTATIC: case WM_CTLCOLOREDIT:
-        SetTextColor((HDC)wp,ink_of((HWND)lp,fg)); SetBkColor((HDC)wp,msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORLISTBOX?field:bg);
+        SetTextColor((HDC)wp,ink_of((HWND)lp,fg));
+        if(!highContrast && GetPropW((HWND)lp,L"VCBack")) {
+            SetBkColor((HDC)wp,back_of((HWND)lp,bg)); SetDCBrushColor((HDC)wp,back_of((HWND)lp,bg));
+            return (LRESULT)GetStockObject(DC_BRUSH);
+        }
+        SetBkColor((HDC)wp,msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORLISTBOX?field:bg);
         return (LRESULT)(msg==WM_CTLCOLOREDIT || msg==WM_CTLCOLORLISTBOX?paper:surface);
     case WM_DRAWITEM: if (!draw_extra((DRAWITEMSTRUCT *)lp)) draw_button((DRAWITEMSTRUCT *)lp); return TRUE;
 #ifdef IDE
@@ -665,7 +809,7 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR a
         else AppendMenuW(drop,MF_SEPARATOR,0,NULL);
     }
 #endif
-    HWND w=CreateWindowW(cls.lpszClassName,TITLE,FORM_STYLE|WS_CLIPCHILDREN,
+    HWND w=CreateWindowW(cls.lpszClassName,TITLE,(FORM_STYLE)|WS_CLIPCHILDREN,
         CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,bar,instance,NULL);
     if (!w) return 0;
 #ifdef IDE
@@ -678,7 +822,18 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR a
 #endif
 #ifdef VC_FORM
     instanceWindow=w;
+#ifdef VC_TOPMOST
+    SetWindowPos(w,HWND_TOPMOST,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE);
+#endif
+#ifdef VC_OPACITY
+    SetWindowLongPtrW(w,GWL_EXSTYLE,GetWindowLongPtrW(w,GWL_EXSTYLE)|WS_EX_LAYERED);
+    SetLayeredWindowAttributes(w,0,VC_OPACITY*255/100,LWA_ALPHA);
+#endif
+#ifdef VC_MAXIMIZED
+    ShowWindow(w,SW_SHOWMAXIMIZED); return 1;
+#else
     ShowWindow(w,SW_SHOWNORMAL); return 1;
+#endif
 }
 #if VC_FORM==VC_START
 int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR args,_In_ int show) {
@@ -687,6 +842,7 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR a
     if (!ui_show(VC_START)) return 2;
     MSG msg; int result;
     while ((result=GetMessageW(&msg,NULL,0,0))>0) {
+        if (vc_idle) vc_idle();
         HWND root=GetAncestor(msg.hwnd,GA_ROOT);
         if (root && vc_key_event(root,&msg)) continue;
         if (!root || !IsDialogMessageW(root,&msg)) { TranslateMessage(&msg); DispatchMessageW(&msg); }
@@ -704,6 +860,7 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR a
     if (!wcscmp(args,L"--extension-child")) return extension_test(1);
     if (!wcscmp(args,L"--self-test")) return self_test();
     if (!wcscmp(args,L"--visual-test")) return visual_test();
+    if (!wcscmp(args,L"--feature-test")) return feature_test();
     if (!wcscmp(args,L"--project-test")) return project_test();
     if (!wcscmp(args,L"--paint-test")) return paint_test();
     if (!wcscmp(args,L"--integration-test")) return integration_test();

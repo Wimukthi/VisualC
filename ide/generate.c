@@ -30,7 +30,7 @@ static const struct Role { const char *form,*kind,*name; int id; } roles[]={
 #include "roles.def"
 };
 #undef ROLE
-#define COMMAND(key,id,label,shortcut) {#key,id,label,shortcut},
+#define COMMAND(key,id,label,shortcut,help) {#key,id,label,shortcut},
 static const struct Entry { const char *name; int id; const char *label,*key; } commands[]={
 #include "commands.def"
 };

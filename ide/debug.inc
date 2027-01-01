@@ -223,7 +223,7 @@ static void debug_notice(int paused,HRESULT result) {
     }
     if (session.page>=0 && session.page<forms) {
         goto_page(session.page,1); reveal_code();
-        int offset=(int)SendMessageW(app->source,EM_LINEINDEX,session.line-1,0);
+        int offset=row_start(session.line);
         if (offset>=0) {
             SendMessageW(app->source,EM_SETSEL,offset,offset);
             SendMessageW(app->source,EM_SCROLLCARET,0,0);

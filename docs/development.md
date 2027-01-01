@@ -1,6 +1,6 @@
-# Build VisualC with VisualC
+[Documentation](README.md) › **Build from source**
 
-[Guide](README.md) · [Reference](reference.md) · [Release files](https://github.com/Wimukthi/VisualC/releases)
+# Build VisualC with VisualC
 
 ![VisualC editing its own Main.c](images/self.png)
 
@@ -47,11 +47,21 @@ Run `check.cmd` before packaging. `check.cmd build` stops after the self-build a
 
 The self-host editor test reads each listed file, round-trips every IDE form, checks a menu-to-C navigation jump, builds a child and runs its UI checks. The designer test compiles a 160-control application and reloads 15 forms with a 1,400-control startup form. The extension fixture exercises 105 numbered designs, a sparse command number of 100000 and a click on the 140th additional control in the built-in Properties pane. It also binds the sparse command to Help, the standard toolbar and About, rebuilds the IDE and clicks the dialog button. The extension test creates a command, pane, toolbar and menu in a fresh build directory. It checks binding after a rename, automatic C handler registration, button activation, toolbar hit testing, overflow on small screens and dock restoration in the rebuilt IDE. The installation smoke test uses a separate non-elevating build of the same file list and runs inside a temporary staging folder.
 
-## Keep the guide current
+## Keep the documentation current
 
-- After changing commands, controls, dialog fields or runtime declarations, run `node tools/reference.mjs`. Commit [the generated reference](reference.md) with the code. CI runs `node tools/reference.mjs --check` on pushes and pull requests to catch stale reference content and broken local guide links.
-- For UI changes set `VISUALC_DOCS=1` in a Windows terminal, run `check.cmd`, then run `node tools/screenshots.mjs` with Node 22 or newer. Inspect the six window captures and four self-host screenshots before committing. Keep the test windows unobstructed.
-- Update the matching tutorial and release notes when behavior changes. The generator cannot determine whether narrative guidance or screenshots are still accurate.
+The reference pages, the settings page and the offline help are generated from the lines the program itself shows:
+
+| File | Contents |
+| --- | --- |
+| [functions.def](../functions.def) | Every built-in function |
+| [properties.def](../properties.def) | Every control and property |
+| [options.def](../ide/options.def) | Every setting |
+| [errors.def](../ide/errors.def) | Plain words for compiler messages |
+| [commands.def](../ide/commands.def) | Every command and its tip |
+
+Run `node tools/reference.mjs` after changing them, and `node tools/reference.mjs --check` to find stale pages and broken links. For new pictures run `check.cmd` with `VISUALC_DOCS=1` and then `node tools/screenshots.mjs`. Node is only needed for this.
+
+Look at the new pictures before committing them, and keep the test windows uncovered while they are taken. CI checks the generated pages and all links. It cannot tell whether a hand-written page still describes the program, so update those yourself.
 
 ## Package a release
 
@@ -70,3 +80,7 @@ Keep publishing `VisualC.update`, because copies built without a key still read 
 ### Sign the programs
 
 Windows shows an unknown publisher until the files carry a code signing certificate. Install the certificate and set `VISUALC_SIGN_THUMBPRINT` to its thumbprint before running `installer\package.cmd`. The script signs `VisualC.exe` and the setup program with `signtool`.
+
+## Performance
+
+Release applications default to speed optimization. The bundled compiler builds sources in parallel and reuses the objects of unchanged ones. The MSVC backend can use up to four concurrent compilation workers. Repeated launches within the same session can reuse a successful build when the source snapshots, runtime inputs, target executable and debug mode match. Projects with additional preprocessor directives bypass reuse. Code painting is debounced and applied around visible lines. The designer reuses a drawing buffer. Undo snapshots copy the populated controls. Inactive application forms store only their actual C and state text. Designer files are discovered during compilation and when opening the source project. The running IDE uses compiled tables, cached child handles and indexed command dispatch. The debugger library loads on demand. The compiler service runs on a background thread and coalesces pending requests. Its native DLLs load on demand and unload after 45 seconds idle. Generated applications do not ship libclang. SQLite and ActiveX support are included only when used. Hover updates use clipped, buffered painting. The designer reuses its canvas bitmap and limits control-move invalidation to the old and new bounds and the position readout.

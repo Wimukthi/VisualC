@@ -22,7 +22,7 @@ cl /nologo /std:c17 /utf-8 /W4 /WX /wd4459 /wd4210 /O2 /MT /I. /Ibuild\%1 /I%2 /
 exit /b %errorlevel%
 :workspace
 rc /nologo /fo "build\%1\app.res" "build\%1\app.rc" || exit /b 1
-cl /nologo /std:c17 /utf-8 /MT /MP4 /I. /Ibuild\%1 /Ibuild\%1\extra /Fobuild\%1\ /Febuild\%1\%3.exe @build\%1\units.rsp build\%1\app.res user32.lib gdi32.lib dwmapi.lib advapi32.lib ole32.lib comctl32.lib comdlg32.lib shell32.lib msimg32.lib windowscodecs.lib /link %4 %5 /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:visualc.manifest
+cl /nologo /std:c17 /utf-8 /MT /MP4 /I. /Ibuild\%1 /Ibuild\%1\extra /Fobuild\%1\ /Febuild\%1\%3.exe @build\%1\units.rsp build\%1\app.res oleaut32.lib user32.lib gdi32.lib dwmapi.lib advapi32.lib ole32.lib comctl32.lib comdlg32.lib shell32.lib msimg32.lib windowscodecs.lib /link %4 %5 /SUBSYSTEM:WINDOWS /MANIFEST:EMBED /MANIFESTINPUT:visualc.manifest
 
 exit /b %errorlevel%
 :includes

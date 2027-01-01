@@ -1,0 +1,17 @@
+Find and Replace|1 860 616 50 50 1 1 @dialog 112
+Label label0 28 26 96 28 - - Find
+TextBox field671 128 20 400 34 - -
+Label label1 28 70 96 28 - - Replace with
+TextBox field672 128 64 400 34 - -
+Label label2 28 114 96 28 - - Look in
+ComboBox field676 128 108 400 180 - -
+CheckBox field673 560 22 272 30 - - Match case
+CheckBox field674 560 66 272 30 - - Whole words only
+CheckBox field675 560 110 272 30 - - Regular expression
+Label field678 28 158 804 24 - -
+ListBox field677 28 188 804 334 - -
+Button field679 28 548 136 42 - - Replace all
+Button field680 176 548 136 42 - - Undo replace
+Button field681 324 548 136 42 - - Keep the list
+Button ok 544 548 136 42 - - Go to
+Button cancel 696 548 136 42 - - Close

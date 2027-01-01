@@ -1,0 +1,188 @@
+/* Every optional property, described once. The form compiler stores the
+   values, the Properties window edits them and tools/reference.mjs writes
+   their reference pages from the same lines.
+
+   Storage. The key is the word used in .form files:
+     PROP_NUMBER(key,field,largest)  PROP_TEXT(key,field,room)
+     PROP_EVENT(key,field)
+   FORM_ variants belong to the form itself.
+
+   Rows of the Properties window, in display order:
+     ROW(label,editor,field,argument,controls,choices,description)
+   CHECK shows Yes when its style bit is set, UNCHECK when it is clear.
+   A ~ in front of the control list means every control except those. */
+#ifndef PROP_NUMBER
+#define PROP_NUMBER(key,field,largest)
+#endif
+#ifndef PROP_TEXT
+#define PROP_TEXT(key,field,room)
+#endif
+#ifndef PROP_EVENT
+#define PROP_EVENT(key,field)
+#endif
+#ifndef FORM_NUMBER
+#define FORM_NUMBER(key,field,largest)
+#endif
+#ifndef FORM_TEXT
+#define FORM_TEXT(key,field,room)
+#endif
+#ifndef FORM_EVENT
+#define FORM_EVENT(key,field)
+#endif
+#ifndef ROW
+#define ROW(label,editor,field,argument,controls,choices,description)
+#endif
+#ifndef FORM_ROW
+#define FORM_ROW(label,editor,field,argument,choices,description)
+#endif
+#ifndef BASIC
+#define BASIC(label,description)
+#endif
+#ifndef CONTROL
+#define CONTROL(type,caption,captionHelp,eventHelp,description)
+#endif
+
+PROP_NUMBER(style,style,1048575)
+PROP_NUMBER(align,align,3)
+PROP_NUMBER(font,font,200)
+PROP_NUMBER(color,color,0x1000000)
+PROP_NUMBER(tab,tab,9999)
+PROP_NUMBER(back,back,0x1000000)
+PROP_NUMBER(cursor,cursor,8)
+PROP_NUMBER(border,border,2)
+PROP_NUMBER(limit,limit,30000)
+PROP_NUMBER(case,letters,2)
+PROP_NUMBER(bars,bars,2)
+PROP_NUMBER(rows,rows,50)
+PROP_NUMBER(pick,pick,9999)
+PROP_NUMBER(low,low,1000000)
+PROP_NUMBER(high,high,1000000)
+PROP_NUMBER(small,step,100000)
+PROP_NUMBER(large,jump,100000)
+PROP_NUMBER(fit,fit,3)
+PROP_NUMBER(pen,pen,20)
+PROP_NUMBER(slope,slope,3)
+PROP_EVENT(focus,focus)
+PROP_EVENT(leave,leave)
+PROP_EVENT(double,twice)
+PROP_TEXT(face,face,32)
+PROP_TEXT(tip,tip,120)
+PROP_TEXT(tag,tag,64)
+PROP_TEXT(cue,cue,80)
+
+FORM_NUMBER(fixed,fixed,1)
+FORM_EVENT(load,load)
+FORM_EVENT(close,close)
+FORM_EVENT(resize,resize)
+FORM_EVENT(key,key)
+FORM_NUMBER(back,back,0x1000000)
+FORM_NUMBER(font,font,72)
+FORM_NUMBER(maximized,maximized,1)
+FORM_NUMBER(topmost,topmost,1)
+FORM_NUMBER(nomin,nomin,1)
+FORM_NUMBER(nomax,nomax,1)
+FORM_NUMBER(opacity,opacity,100)
+FORM_TEXT(face,face,32)
+
+BASIC("Name","The name your C code uses for this control, for example form->button1. Use lowercase letters, digits and underscores.")
+BASIC("Text","The words shown on the control.")
+BASIC("Left","Distance from the left edge of the form. 96 units make one inch on every screen.")
+BASIC("Top","Distance from the top edge of the form.")
+BASIC("Width","How wide the control is.")
+BASIC("Height","How tall the control is.")
+BASIC("Anchor","What happens when the window is resized. x stretches the width, y the height, r follows the right edge, b follows the bottom edge. Combine them, for example xy. A dash keeps the control in place.")
+BASIC("Event","The C function that runs for the main event of this control. Click to write it.")
+BASIC("Binding","Shows one database column here, for example data1.name. Needs a Data control with an sqlite: source.")
+
+ROW("Enabled",UNCHECK,style,1,"*","","No makes the control gray and ignores the mouse and keyboard. Change it while running with ui_enable.")
+ROW("Visible",UNCHECK,style,2,"~Timer","","No hides the control when the form opens. Show it later with ui_visible.")
+ROW("Tooltip",TEXT,tip,119,"~Timer","","A short help text that appears when the mouse rests on the control.")
+ROW("Font",FACE,face,31,"~Frame HScrollBar VScrollBar Timer PictureBox Image Shape Line OLE ActiveX","","The typeface, for example Georgia. Leave it empty for Segoe UI. The ... button opens the font list.")
+ROW("Font size",NUMBER,font,6,"~Frame HScrollBar VScrollBar Timer PictureBox Image Shape Line OLE ActiveX","","Text height from 6 to 200. Leave it empty for the normal size, 16.")
+ROW("Bold",CHECK,style,8,"~Frame HScrollBar VScrollBar Timer PictureBox Image Shape Line OLE ActiveX","","Yes draws thicker letters.")
+ROW("Italic",CHECK,style,16,"~Frame HScrollBar VScrollBar Timer PictureBox Image Shape Line OLE ActiveX","","Yes draws slanted letters.")
+ROW("Underline",CHECK,style,32,"~Frame HScrollBar VScrollBar Timer PictureBox Image Shape Line OLE ActiveX","","Yes draws a line below the text.")
+ROW("Strikeout",CHECK,style,64,"~Frame HScrollBar VScrollBar Timer PictureBox Image Shape Line OLE ActiveX","","Yes draws a line through the text.")
+ROW("Color",COLOR,color,0,"~Frame HScrollBar VScrollBar Timer PictureBox Image OLE ActiveX","","The color of the text or the line, for example #C02030. Leave it empty to follow the light or dark theme. Change it while running with ui_color.")
+ROW("Back color",COLOR,back,0,"~Frame HScrollBar VScrollBar Timer Line OLE ActiveX","","The color behind the text, or the fill of a Shape. Leave it empty to follow the theme. Change it while running with ui_back.")
+ROW("Align",CHOICE,align,0,"Label TextBox Button","Default|Left|Center|Right","Where the text sits. Labels and buttons start centered, text boxes start at the left.")
+ROW("Border",CHOICE,border,0,"Label TextBox Edit ListBox","Default|None|Line","Draws or removes the thin line around the control.")
+ROW("Cursor",CHOICE,cursor,0,"~Timer","Default|Arrow|Hand|Cross|Text|Wait|Help|Move|No","The mouse pointer shown over the control. Hand suits anything that can be clicked.")
+ROW("Default",CHECK,style,65536,"Button","","Yes lets the Enter key press this button from anywhere on the form. Use it for OK.")
+ROW("Cancel",CHECK,style,131072,"Button","","Yes lets the Esc key press this button. Use it for Cancel or Close.")
+ROW("Checked",CHECK,style,4096,"CheckBox Radio","","Yes starts with the mark set. Read it with ui_checked and change it with ui_check.")
+ROW("Read only",CHECK,style,4,"TextBox Edit OLE","","Yes shows text that can be selected and copied but not changed.")
+ROW("Placeholder",TEXT,cue,79,"TextBox ComboBox","","Gray help text shown while the box is empty, for example Your name.")
+ROW("Max length",NUMBER,limit,1,"TextBox Edit ComboBox","","The largest number of characters that can be typed. Leave it empty for no limit.")
+ROW("Password",CHECK,style,256,"TextBox","","Yes shows dots in place of the typed characters.")
+ROW("Digits only",CHECK,style,512,"TextBox","","Yes accepts only the digits 0 to 9 while typing.")
+ROW("Case",CHOICE,letters,0,"TextBox","Any|UPPER|lower","Changes letters to capitals or small letters while typing.")
+ROW("Select all",CHECK,style,1024,"TextBox","","Yes selects the whole text when the box gets the focus, ready to be replaced.")
+ROW("Word wrap",CHECK,style,2048,"Edit","","Yes moves long lines to the next row. No scrolls sideways.")
+ROW("Scroll bars",CHOICE,bars,0,"Edit","Both|Vertical|None","Which scroll bars the multiline box shows.")
+ROW("Sorted",CHECK,style,8192,"ListBox ComboBox","","Yes keeps the items in alphabetical order, including those added with ui_add.")
+ROW("Selected",NUMBER,pick,1,"ListBox ComboBox","","The number of the item selected at the start. The first item is 1.")
+ROW("Multi-select",CHECK,style,16384,"ListBox FileListBox","","Yes allows several selected items with Ctrl or Shift. Test each one with ui_selected.")
+ROW("Editable",CHECK,style,32768,"ComboBox","","Yes lets people type their own text as well as choose from the list.")
+ROW("Drop rows",NUMBER,rows,1,"ComboBox DriveListBox","","How many items the open list shows before it scrolls.")
+ROW("Minimum",NUMBER,low,0,"HScrollBar VScrollBar","","The value at the left or top end. Empty means 0.")
+ROW("Maximum",NUMBER,high,1,"HScrollBar VScrollBar","","The value at the right or bottom end. Empty means 100.")
+ROW("Small step",NUMBER,step,1,"HScrollBar VScrollBar","","How far the arrows move the value. Empty means 1.")
+ROW("Large step",NUMBER,jump,1,"HScrollBar VScrollBar","","How far a click beside the thumb moves the value. Empty means 10.")
+ROW("Size mode",CHOICE,fit,0,"PictureBox Image","Stretch|Fit|Center|Top left","Stretch fills the box. Fit keeps the proportions. Center and Top left keep the original size.")
+ROW("Line width",NUMBER,pen,1,"Shape Line","","The thickness of the line, from 1 to 20.")
+ROW("Direction",CHOICE,slope,0,"Line","Down|Up|Horizontal|Vertical","Down runs from the top left corner to the bottom right one. Up runs from the bottom left to the top right.")
+ROW("Tab stop",UNCHECK,style,128,"~Label Frame HScrollBar VScrollBar Timer PictureBox Image Shape Line","","No makes the Tab key skip this control.")
+ROW("Tab index",NUMBER,tab,1,"~Label Frame HScrollBar VScrollBar Timer PictureBox Image Shape Line","","The position in the Tab key order. 1 comes first. Controls without a number follow in design order.")
+ROW("Tag",TEXT,tag,63,"*","","Any text you want to keep with the control. Read it with ui_tag.")
+ROW("On focus",EVENT,focus,0,"Button TextBox CheckBox Radio ListBox ComboBox Edit DriveListBox DirListBox FileListBox Data OLE","","The function that runs when the control gets the keyboard focus. The arrow writes it for you.")
+ROW("On leave",EVENT,leave,0,"Button TextBox CheckBox Radio ListBox ComboBox Edit DriveListBox DirListBox FileListBox Data OLE","","The function that runs when the focus moves away. A good place to check what was typed.")
+ROW("On double",EVENT,twice,0,"Button Label CheckBox Radio ListBox PictureBox Image DirListBox FileListBox Shape Line Data","","The function that runs on a double-click.")
+
+FORM_ROW("Font",FACE,face,31,"","The typeface for every control without its own. Leave it empty for Segoe UI.")
+FORM_ROW("Font size",NUMBER,font,6,"","The text height for every control without its own. Leave it empty for 16.")
+FORM_ROW("Back color",COLOR,back,0,"","The color of the form. Leave it empty to follow the light or dark theme.")
+FORM_ROW("Fixed size",CHECK,fixed,1,"","Yes prevents people from resizing the window.")
+FORM_ROW("Maximized",CHECK,maximized,1,"","Yes opens the window across the whole screen.")
+FORM_ROW("On top",CHECK,topmost,1,"","Yes keeps the window in front of all others.")
+FORM_ROW("Minimize box",UNCHECK,nomin,1,"","No removes the minimize button from the title bar.")
+FORM_ROW("Maximize box",UNCHECK,nomax,1,"","No disables the maximize button in the title bar.")
+FORM_ROW("Opacity",NUMBER,opacity,20,"","How solid the window is, from 20 to 100 percent. Empty means solid.")
+FORM_ROW("On load",EVENT,load,0,"","The function that runs once, before the form appears. Set starting values here.")
+FORM_ROW("On close",EVENT,close,0,"","The function that runs when the window is about to close. Call ui_cancel in it to keep the window open.")
+FORM_ROW("On resize",EVENT,resize,0,"","The function that runs after the window changes its size.")
+FORM_ROW("On key",EVENT,key,0,"","The function that sees every key before the controls do. Read the key with ui_key.")
+
+CONTROL(Button,"Text","The words on the button. An & underlines the letter after it. Write && to show an &.","Runs when the button is pressed.","A button that runs your code when it is pressed.")
+CONTROL(Label,"Text","The words to show.","Runs when the label is clicked.","Text that people read but do not change. Use it for headings, captions and results.")
+CONTROL(TextBox,"Text","The text in the box when the form opens. Leave it empty for a blank box.","Runs after every change of the text.","One line that people can type in. Read it with TextOf or ui_read.")
+CONTROL(CheckBox,"Text","The words beside the box.","Runs when the mark changes.","A yes or no choice. Each check box stands on its own.")
+CONTROL(Radio,"Text","The words beside the circle.","Runs when this option is chosen.","One choice out of several. Radio buttons placed one after another form a group, and only one of them stays selected.")
+CONTROL(ComboBox,"Items","The items in the list, separated by |, for example Small|Medium|Large.","Runs when another item is chosen.","A drop-down list that saves space. Only the chosen item stays visible.")
+CONTROL(ListBox,"Items","The items in the list, separated by |, for example Red|Green|Blue.","Runs when another item is chosen.","A list with several visible items.")
+CONTROL(Edit,"Text","The text in the box when the form opens.","Runs after every change of the text.","A text box with many lines, for notes and longer text. The toolbox calls it Multiline.")
+CONTROL(Frame,"Text","The heading of the frame.","A frame has no events of its own.","A titled border that shows which controls belong together.")
+CONTROL(PictureBox,"Picture","A PNG, JPEG, GIF, BMP or TIFF file. A relative path starts at the project folder. The picture is stored inside your program.","Runs when the picture is clicked.","A picture with a border.")
+CONTROL(Image,"Picture","A PNG, JPEG, GIF, BMP or TIFF file. A relative path starts at the project folder. The picture is stored inside your program.","Runs when the picture is clicked.","A picture without a border, for logos and icons. Transparent areas show the form.")
+CONTROL(HScrollBar,"Value","The position at the start.","Runs while the thumb moves.","A horizontal slider for choosing a number. Read it with ui_value.")
+CONTROL(VScrollBar,"Value","The position at the start.","Runs while the thumb moves.","A vertical slider for choosing a number. Read it with ui_value.")
+CONTROL(Timer,"Interval","The time between two ticks in milliseconds. 1000 is one second, 10 is the shortest.","Runs again and again, once per interval.","Runs your code at regular intervals. It is invisible in the finished program.")
+CONTROL(DriveListBox,"Text","Not used. The list fills itself.","Runs when another drive is chosen.","A drop-down list of the drives on this computer.")
+CONTROL(DirListBox,"Folder","The folder to list. A dot means the current folder.","Runs when a folder is chosen.","A list of the folders inside a folder. Change it with ui_directory.")
+CONTROL(FileListBox,"Pattern","The files to list, for example *.txt or C:\\Photos\\*.jpg.","Runs when a file is chosen.","A list of files that match a pattern. Change it with ui_directory.")
+CONTROL(Shape,"Shape","Ellipse, Rectangle or Rounded.","Runs when the shape is clicked.","A drawn ellipse or rectangle for decoration. Back color fills it.")
+CONTROL(Line,"Text","Not used.","Runs when the line is clicked.","A straight line that separates parts of a form.")
+CONTROL(Data,"Source","sqlite:file.db|table opens a database table. Items separated by | give a simple record list.","Runs after moving to another record.","Connects the form to a database table. Bind other controls to its columns and click it to see the next record.")
+CONTROL(OLE,"Text","Not used.","Runs after every change of the text.","A rich text area. Paste formatted text, pictures or objects into it while the program runs.")
+CONTROL(ActiveX,"ProgID","The registered name or CLSID of a 64-bit ActiveX control.","Runs when the component raises an event.","Shows a component made by another program. Talk to it with the ui_ax functions.")
+
+#undef PROP_NUMBER
+#undef PROP_TEXT
+#undef PROP_EVENT
+#undef FORM_NUMBER
+#undef FORM_TEXT
+#undef FORM_EVENT
+#undef ROW
+#undef FORM_ROW
+#undef BASIC
+#undef CONTROL

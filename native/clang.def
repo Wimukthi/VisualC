@@ -35,4 +35,9 @@ clang_getCursorSpelling
 clang_getCursorDisplayName
 clang_findReferencesInFile
 clang_getRangeStart
+clang_getRangeEnd
+clang_getDiagnosticNumRanges
+clang_getDiagnosticRange
+clang_getDiagnosticNumFixIts
+clang_getDiagnosticFixIt
 clang_Cursor_isNull

@@ -10,6 +10,8 @@
 #include <wctype.h>
 #include <wchar.h>
 #include <stddef.h>
+#include <commctrl.h>
+#include <uxtheme.h>
 #include "Main.ui.h"
 #include "build.h"
 #include "version.h"
@@ -35,8 +37,8 @@ enum { MENU_COUNT=_countof(menus)-2 };
 static const ExtSpec **extraPane,**extraBar,**paneSpec,*rootSpec,*editorSpec;
 static int *barHidden;
 static int designer_notify(const ExtSpec *,WPARAM,LPARAM);
-#define COMMAND(key,id,label,shortcut) {VC_WIDEN(#key),{id,VC_WIDEN(label),VC_WIDEN(shortcut)},VC_WIDEN(#id)},
-static const struct CommandInfo { PCWSTR key; Action action; PCWSTR symbol; } catalog[]={
+#define COMMAND(key,id,label,shortcut,help) {VC_WIDEN(#key),{id,VC_WIDEN(label),VC_WIDEN(shortcut)},VC_WIDEN(#id),VC_WIDEN(help)},
+static const struct CommandInfo { PCWSTR key; Action action; PCWSTR symbol,help; } catalog[]={
 #include "commands.def"
 };
 #undef COMMAND
@@ -52,8 +54,10 @@ typedef struct {
     int x,y,w,h;
     wchar_t binding[112];
     /* Optional settings, stored on a second line that starts with a dot. */
-    int style,align,font,color,tab;
-    wchar_t focus[64],leave[64],twice[64];
+#define PROP_NUMBER(key,field,largest) int field;
+#define PROP_TEXT(key,field,room) wchar_t field[room];
+#define PROP_EVENT(key,field) wchar_t field[64];
+#include "../properties.def"
     int picked; /* Part of a multiple selection. Never saved. */
 } Widget;
 enum { S_DISABLED=1, S_HIDDEN=2, S_READONLY=4, S_BOLD=8, MENU_TEXT=4096 };
@@ -61,8 +65,11 @@ typedef struct {
     int width,height,count,sel,startX,startY;
     wchar_t title[64];
     wchar_t descriptor[96];
-    int fixed;
-    wchar_t load[64],close[64],resize[64],key[64],menu[MENU_TEXT];
+#define FORM_NUMBER(key,field,largest) int field;
+#define FORM_TEXT(key,field,room) wchar_t field[room];
+#define FORM_EVENT(key,field) wchar_t field[64];
+#include "../properties.def"
+    wchar_t menu[MENU_TEXT];
     Widget *controls;
     size_t capacity;
 } Design;
@@ -98,17 +105,7 @@ static HWND frame,canvas,prop[PROPS],output,header,*pane;
 static int *floating,*hidden,fullWidth,toolbar=1,zoomMode=100;
 void set_theme(Main *,int);
 void theme_window(HWND);
-typedef struct { DWORD theme,completion,diagnostics,syntax,spaces,updates,autoOutput,gridSize,editorSize,confirmRemove,remember; } Options;
-static Options options={0,1,1,1,4,1,1,8,16,0,1};
-static void preferences(int save) {
-    DWORD size=sizeof options;
-    if(save) RegSetKeyValueW(HKEY_CURRENT_USER,L"Software\\VisualC",L"Preferences1",REG_BINARY,&options,size);
-    else {
-        Options o={0};
-        if(RegGetValueW(HKEY_CURRENT_USER,L"Software\\VisualC",L"Preferences1",RRF_RT_REG_BINARY,NULL,&o,&size)==ERROR_SUCCESS &&
-          size==sizeof o && o.theme<3 && o.spaces>=1 && o.spaces<=8 && o.gridSize>=2 && o.gridSize<=32 && o.editorSize>=10 && o.editorSize<=32) options=o;
-    }
-}
+#include "preferences.inc"
 void theme_click(Main *m) { options.theme=(options.theme+1)%3; preferences(1); set_theme(m,(int)options.theme); }
 static int vc_message(HWND,PCWSTR,PCWSTR,UINT);
 static void check_updates(int manual);
@@ -141,6 +138,32 @@ static void reveal_code(void);
 static int breakpoint_row(void);
 static void reset_editor(void);
 static void reference_reset(void);
+/* The lists above the code and the marks below mistakes. */
+static int textVersion;
+static int nav_height(void) { return view && options.lists?32:0; }
+static void nav_soon(void) { if(view) SetTimer(frame,62,60,NULL); }
+static void choose_navigation(int which);
+static void draw_navigation(const DRAWITEMSTRUCT *);
+static void paint_navigation(HDC);
+static int in_badge(int x,int y);
+static int row_start(int row);
+static void forget_problems(void);
+static void fix_problem(void);
+static void open_help(PCWSTR topic);
+static void help_here(void);
+static int browse_word(void);
+static void next_problem(void);
+static int navLine=-1;
+static void editor_hover(HWND,LPARAM);
+static HWND navObject,navEvent;
+static const struct FunctionHelp { PCWSTR name,group,syntax,params,returns,help,example,see; } functionHelp[]={
+#define FUNCTION(name,group,syntax,params,returns,help,example,see) {VC_WIDEN(#name),VC_WIDEN(group),VC_WIDEN(syntax),VC_WIDEN(params),VC_WIDEN(returns),VC_WIDEN(help),VC_WIDEN(example),VC_WIDEN(see)},
+#include "../functions.def"
+};
+static const struct FunctionHelp *function_help(PCWSTR name) {
+    for(size_t i=0;i<_countof(functionHelp);i++) if(!wcscmp(functionHelp[i].name,name)) return functionHelp+i;
+    return NULL;
+}
 static void clear_breakpoints(void);
 static int debugging(void);
 static void launch_debug(void);
@@ -221,10 +244,13 @@ static void move_design(Design *dst,Design *src) {
     free(dst->controls); *dst=*src; *src=(Design){.sel=-1};
 }
 static int same_design(const Design *a,const Design *b) {
+#define FORM_NUMBER(key,field,largest) if(a->field!=b->field) return 0;
+#define FORM_TEXT(key,field,room) if(wcscmp(a->field,b->field)) return 0;
+#define FORM_EVENT(key,field) if(wcscmp(a->field,b->field)) return 0;
+#include "../properties.def"
     return a->count==b->count && a->width==b->width && a->height==b->height &&
         a->sel==b->sel && a->startX==b->startX && a->startY==b->startY &&
-        a->fixed==b->fixed && !wcscmp(a->load,b->load) && !wcscmp(a->close,b->close) &&
-        !wcscmp(a->resize,b->resize) && !wcscmp(a->key,b->key) && !wcscmp(a->menu,b->menu) &&
+        !wcscmp(a->menu,b->menu) &&
         !wcscmp(a->title,b->title) && !wcscmp(a->descriptor,b->descriptor) &&
         (!a->count || !memcmp(a->controls,b->controls,a->count*sizeof(Widget)));
 }
@@ -358,10 +384,12 @@ static void switch_view(int next) {
 /* Every source tab owns a RichEdit window, so its undo history, caret and
    scroll position survive a visit to another tab. Load text only when the
    buffer really differs. A handler stub added at the end keeps the history. */
+static void base_format(int i);
 static void sync_editor(int i) {
     static wchar_t shown[CAP];
     HWND w=editors[i];
     loading++;
+    base_format(i);
     if(!editorStale[i]) {
         GETTEXTEX g={sizeof shown,GT_USECRLF,1200,NULL,NULL};
         SendMessageW(w,EM_GETTEXTEX,(WPARAM)&g,(LPARAM)shown);
@@ -378,7 +406,7 @@ static void sync_editor(int i) {
     loading--;
 }
 /* Another document took over the buffers. Its editors start afresh. */
-static void reset_editors(void) { for(int i=0;i<3;i++) editorStale[i]=1; }
+static void reset_editors(void) { textVersion++; if(app && app->source) forget_problems(); for(int i=0;i<3;i++) editorStale[i]=1; }
 /* Capture the outgoing text before changing view, which also selects the
    destination buffer. */
 static void set_view(int next) {
@@ -389,10 +417,11 @@ static void set_view(int next) {
         HWND old=app->source;
         sync_editor(next-1);
         if(old!=editors[next-1]) { app->source=editors[next-1]; ShowWindow(old,SW_HIDE); }
-        highlight();
+        textVersion++; forget_problems(); highlight();
     }
     arrange();
     SetFocus(view?app->source:canvas);
+    if(view) { nav_soon(); if(options.diagnostics) SetTimer(frame,47,250,NULL); }
     note(view==1?L"F7  Design    |    Ctrl+Space  Complete    |    F9  Breakpoint    |    F5  Start    |    F10  Step over":
         view==2?L"State header    •    Add per-form variables inside MainState":
         view==3?L"Project source file    •    #include \"ui.h\" for the ui_ functions":
@@ -406,6 +435,7 @@ void state_click(Main *m) { (void)m; switch_view(2); }
    owns persistence, canvas owns design gestures, editor owns RichEdit.
    Shell and dock call those modules through the workspace message loop. */
 #include "project.inc"
+#include "tips.inc"
 #include "canvas.inc"
 #include "debug.inc"
 #include "editor.inc"
@@ -414,6 +444,9 @@ int can_close(Main *);
 void workspace_settings(int);
 #include "shell.inc"
 #include "update.inc"
+#include "sheet.inc"
+#include "problems.inc"
+#include "navigate.inc"
 #include "dock.inc"
 #include "workspace.inc"
 #include "handlers.inc"

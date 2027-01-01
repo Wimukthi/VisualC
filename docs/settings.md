@@ -1,28 +1,102 @@
-# Preferences and project properties
+[Documentation](README.md) › **Settings and project properties**
 
-[Guide](README.md) · [Windows setup](installation.md) · [Reference](reference.md)
+# Settings and project properties
 
-## Tools → Settings
+Press **Ctrl+,** or choose **Tools → Settings** to change how VisualC looks and works. The settings belong to your Windows account. **Restore defaults** brings back the original values, and nothing changes until you press OK.
 
-Press **Ctrl+,**. These choices belong to your Windows account. Restore defaults stages the original values. OK applies them and Cancel discards the dialog edits.
+## Settings
 
-![VisualC settings in dark mode](images/options.png)
+<!-- settings -->
 
-| Setting | Effect |
-| --- | --- |
-| Theme | Follow Windows or force light or dark. Windows high contrast takes priority. |
-| Editor size | 10–32 device-independent pixels. The monitor DPI determines the physical size. |
-| Tab width | Inserts 1–8 spaces when you press Tab in the editor. |
-| Grid spacing | 2–32 device-independent pixels. Format → Snap to Grid turns snapping on or off. |
-| Syntax highlighting | Color C keywords, strings, comments and calls. |
-| Automatic completion | Offer suggestions while typing. Ctrl+Space remains available for manual requests. |
-| Live C diagnostics | Analyze after a typing pause. Ctrl+Shift+D runs a manual check. |
-| Show output on build errors | Expand the output pane after a failed build. Ctrl+L toggles it manually. |
-| Confirm control deletion | Prompt before removing a selected widget. The corresponding C function remains in the source. |
-| Restore window layout | Remember tool windows, toolbar visibility and snap state at normal exit. |
-| Check for updates at startup | Check the GitHub release feed. Download and installation require confirmation. |
+### General
 
-Preferences live under `HKCU\Software\VisualC`. The layout lives in the working directory under `build\workspace.ini`. Windows owns file pickers, some scrollbars, high-contrast rendering and elevation prompts. Their colors can differ from a forced IDE theme. Embedded ActiveX content uses the component’s own renderer.
+The window itself.
+
+![The General page of Settings](images/options.png)
+
+| Setting | Starts as | Effect |
+|---|---|---|
+| **Theme** | Follow Windows | Colors of the whole window. Follow Windows changes together with the Windows setting. Choices: Follow Windows, Light, Dark. |
+| **Remember the window layout** | On | Opens VisualC with the same panels in the same places as last time. |
+| **Show tips under the pointer** | On | Explains buttons, tools and properties when the pointer rests on them. |
+| **Check for updates at startup** | On | Looks for a new version on GitHub. Nothing is installed without asking. |
+
+
+### Code editor
+
+Font and layout of the code.
+
+![The Code editor page of Settings](images/options-editor.png)
+
+| Setting | Starts as | Effect |
+|---|---|---|
+| **Font** | Consolas | The typeface of the code. Only fonts with equally wide letters are listed. |
+| **Font size** | 16 pixels | The height of the letters. From 8 to 32. |
+| **Tab width** | 4 spaces | How many spaces the Tab key inserts. From 1 to 8. |
+| **Line numbers** | On | Shows numbers beside the code. Breakpoints and folding stay available without them. |
+| **Word wrap** | Off | Continues long lines in the next row, so you never scroll sideways. |
+| **Object and event lists** | On | Shows two lists above the code. Choose a control on the left and one of its events on the right. |
+| **Suggest names while typing** | On | Opens a list of matching names. Tab or Enter accepts one. |
+
+
+### Colors
+
+Color scheme of the code.
+
+![The Colors page of Settings](images/options-colors.png)
+
+| Setting | Starts as | Effect |
+|---|---|---|
+| **Color scheme** | Follow the theme | One of 12 ready-made schemes: VisualC Light, VisualC Dark, Classic Basic, Blue and White, Evening, Solarized Light, Solarized Dark, Candy, Midnight, Paper, Green Screen, High Contrast. |
+| **My own colors** |  | Click any of the eight colors to change it. The sample shows the result. |
+| **Color the code** | On | Shows keywords, text, numbers and comments in different colors. |
+
+
+### Errors and help
+
+What VisualC checks while you type.
+
+![The Errors and help page of Settings](images/options-errors.png)
+
+| Setting | Starts as | Effect |
+|---|---|---|
+| **Check while typing** | On | Looks for mistakes shortly after you stop typing and underlines them. |
+| **Check when leaving a line** | On | Checks at once when the caret moves to another line, like Visual Basic. |
+| **Explain errors in plain words** | On | Adds a short explanation and the usual solution to the compiler message. |
+| **Help for the word under the pointer** | On | Describes functions and errors when the pointer rests on them. |
+| **Show Output when a build fails** | On | Opens the Output panel with the compiler messages. |
+
+
+### Form designer
+
+Placing and sizing controls.
+
+![The Form designer page of Settings](images/options-designer.png)
+
+| Setting | Starts as | Effect |
+|---|---|---|
+| **Grid spacing** | 8 pixels | The distance between two grid points. From 2 to 32. |
+| **Snap to the grid** | On | Moves controls in steps of one grid point. Hold Alt to move freely. |
+| **Show the grid** | On | Draws the grid points on the form. |
+| **Ask before deleting controls** | Off | Shows a question when you press Delete. Undo brings controls back either way. |
+
+
+### Projects
+
+Saving and starting.
+
+![The Projects page of Settings](images/options-projects.png)
+
+| Setting | Starts as | Effect |
+|---|---|---|
+| **Save automatically** | Off | Saves projects that already have a file name. A new project still asks for one. Choices: Off, When I switch to another program, Every minute, Every 5 minutes, Every 10 minutes. |
+| **Save before starting** | Off | Saves the project each time you press F5. |
+| **Open the last project at startup** | Off | Continues where you left off. |
+| **Add built-in functions to new forms** | On | New code starts with #include "vb.h", so MsgBox, Format and the others work at once. |
+
+<!-- /settings -->
+
+Windows stores the settings under `HKEY_CURRENT_USER\Software\VisualC\Options`. The places of the panels are kept in `build\workspace.ini`. A high-contrast theme of Windows takes priority over every color here. Windows draws the dialogs for opening files and choosing colors itself.
 
 ## Project → Project Properties
 

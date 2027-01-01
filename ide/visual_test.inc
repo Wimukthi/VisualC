@@ -28,14 +28,19 @@ int visual_test(void) {
     if(_wgetenv(L"VISUALC_DOCS")) {
         SetWindowPos(frame,NULL,20,20,dip(1280),dip(860),SWP_NOZORDER);
         preview(frame,L"build\\designer.bgra");
-        switch_view(1); preview(frame,L"build\\editor.bgra"); switch_view(0);
+        switch_view(1); { editor_text(); int at=(int)(wcsstr(codeText,L"ui_set")-codeText); SendMessageW(app->source,EM_SETSEL,at,at); } refresh_navigation(); preview(frame,L"build\\editor.bgra"); switch_view(0);
     }
     for(int i=0;i<3;i++) {
         HWND w=CreateDialogW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(102+i),frame,
             i==0?settings_dialog:i==1?options_dialog:about_dialog);
         if(!w) return 215;
-        preview(w,i==0?L"build\\project.bgra":i==1?L"build\\options.bgra":L"build\\about.bgra");
-        if(i==1 && (SendDlgItemMessageW(w,302,CB_GETCOUNT,0,0)!=23 || !IsDlgButtonChecked(w,305))) return 216;
+        if(i!=1) preview(w,i==0?L"build\\project.bgra":L"build\\about.bgra");
+        if(i==1) for(int page=0;page<6;page++) {
+            static const wchar_t *const files[]={L"options",L"options-editor",L"options-colors",L"options-errors",L"options-designer",L"options-projects"}; wchar_t file[60];
+            SendDlgItemMessageW(w,301,LB_SETCURSEL,(WPARAM)page,0); SendMessageW(w,WM_COMMAND,MAKEWPARAM(301,LBN_SELCHANGE),(LPARAM)GetDlgItem(w,301));
+            swprintf_s(file,60,L"build\\%s.bgra",files[page]); preview(w,file);
+            if(page==2 && SendDlgItemMessageW(w,SCHEME_ID,CB_GETCOUNT,0,0)!=_countof(schemes)+2) return 216;
+        }
         if(i==2 && !GetWindowTextLengthW(GetDlgItem(w,401))) return 217;
         DestroyWindow(w);
     }

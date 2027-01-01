@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stddef.h>
 #include <direct.h>
 #include <io.h>
 #include "build.h"
@@ -41,6 +42,11 @@ static const char api[]=
     "void ui_position(UiControl,int);\n"
     "int ui_picture(UiControl,const wchar_t *);\n"
     "void ui_directory(UiControl,const wchar_t *,int);\n"
+    "void ui_color(UiControl,int);\n"
+    "void ui_back(UiControl,int);\n"
+    "const wchar_t *ui_tag(UiControl);\n"
+    "int ui_selected(UiControl,int);\n"
+    "void ui_range(UiControl,int,int);\n"
     "int ui_db_move(UiControl,int);\n"
     "int ui_db_new(UiControl);\n"
     "int ui_db_save(UiControl);\n"
@@ -55,10 +61,34 @@ static const char api[]=
 typedef struct {
     char kind[16],name[64],anchor[124],fn[64],text[1024];
     const char *binding;
-    int x,y,w,h,style,align,font,color,tab,image;
-    char focus[64],leave[64],twice[64];
+    int x,y,w,h,image;
+    /* UTF-8 needs up to three bytes for one UTF-16 unit. */
+#define PROP_NUMBER(key,field,largest) int field;
+#define PROP_TEXT(key,field,room) char field[3*room];
+#define PROP_EVENT(key,field) char field[64];
+#include "properties.def"
 } Row;
-typedef struct { int fixed; char load[64],close[64],resize[64],key[64]; } FormProps;
+typedef struct {
+#define FORM_NUMBER(key,field,largest) int field;
+#define FORM_TEXT(key,field,room) char field[3*room];
+#define FORM_EVENT(key,field) char field[64];
+#include "properties.def"
+} FormProps;
+/* kind is n for a number, e for a handler and t for text. */
+typedef struct { const char *key,*field; int kind,limit; size_t at; } Property;
+static const Property rowProps[]={
+#define PROP_NUMBER(key,field,largest) {#key,#field,'n',largest,offsetof(Row,field)},
+#define PROP_TEXT(key,field,room) {#key,#field,'t',3*room,offsetof(Row,field)},
+#define PROP_EVENT(key,field) {#key,#field,'e',64,offsetof(Row,field)},
+#include "properties.def"
+};
+static const Property formProps[]={
+#define FORM_NUMBER(key,field,largest) {#key,#field,'n',largest,offsetof(FormProps,field)},
+#define FORM_TEXT(key,field,room) {#key,#field,'t',3*room,offsetof(FormProps,field)},
+#define FORM_EVENT(key,field) {#key,#field,'e',64,offsetof(FormProps,field)},
+#include "properties.def"
+};
+enum { ROW_PROPS=sizeof rowProps/sizeof *rowProps, FORM_PROPS=sizeof formProps/sizeof *formProps };
 static char problem[400]; /* Shown in Output when a form cannot be generated. */
 static int imageId;
 
@@ -145,6 +175,18 @@ int menu_line(const char *text,MenuLine *out) {
     strcpy(out->caption,p);
     return 1;
 }
+/* Text values write spaces as %20 and percent signs as %25. */
+static int decode_value(char *s) {
+    char *out=s;
+    for(;*s;s++) {
+        if(*s!='%') { *out++=*s; continue; }
+        char hex[3]={s[1],s[1]?s[2]:0},*end;
+        long c=strtol(hex,&end,16);
+        if(strlen(hex)!=2 || *end || c<32) return 0;
+        *out++=(char)c; s+=2;
+    }
+    *out=0; return 1;
+}
 /* Optional settings follow their control on a line starting with a dot.
    Before the first control they describe the form itself. */
 static int properties(char *line,Row *r,FormProps *form) {
@@ -152,30 +194,18 @@ static int properties(char *line,Row *r,FormProps *form) {
         char *v=strchr(t,'=');
         if(!v) return 0;
         *v++=0;
-        char *name=NULL; int *number=NULL;
-        if(r) {
-            if(!strcmp(t,"style")) number=&r->style;
-            else if(!strcmp(t,"align")) number=&r->align;
-            else if(!strcmp(t,"font")) number=&r->font;
-            else if(!strcmp(t,"tab")) number=&r->tab;
-            else if(!strcmp(t,"color")) number=&r->color;
-            else if(!strcmp(t,"focus")) name=r->focus;
-            else if(!strcmp(t,"leave")) name=r->leave;
-            else if(!strcmp(t,"double")) name=r->twice;
+        const Property *p=r?rowProps:formProps,*end=p+(r?ROW_PROPS:FORM_PROPS);
+        while(p<end && strcmp(t,p->key)) p++;
+        if(p==end) return 0;
+        char *at=(r?(char *)r:(char *)form)+p->at;
+        if(p->kind=='n') {
+            if(!*v || strlen(v)>8 || v[strspn(v,"0123456789")] || atoi(v)>p->limit) return 0;
+            *(int *)at=atoi(v);
         } else {
-            if(!strcmp(t,"fixed")) number=&form->fixed;
-            else if(!strcmp(t,"load")) name=form->load;
-            else if(!strcmp(t,"close")) name=form->close;
-            else if(!strcmp(t,"resize")) name=form->resize;
-            else if(!strcmp(t,"key")) name=form->key;
+            if(p->kind=='t'?!decode_value(v):!identifier(v)) return 0;
+            if(strlen(v)>=(size_t)p->limit) return 0;
+            strcpy(at,v);
         }
-        if(name) {
-            if(strlen(v)>=64 || !identifier(v)) return 0;
-            strcpy(name,v);
-        } else if(number) {
-            if(!*v || strlen(v)>8 || v[strspn(v,"0123456789")]) return 0;
-            *number=atoi(v);
-        } else return 0;
     }
     return 1;
 }
@@ -276,6 +306,14 @@ static int generate(FILE *in, FILE *out,int index,int *extras,int ide,const char
     if (ax) fputs("#define VC_AX 1\n",out);
     fputs("#ifdef VISUALC_RUNTIME\n",out);
     if(form.fixed) fputs("#define VC_FIXED 1\n",out);
+    if(form.nomin) fputs("#define VC_NOMIN 1\n",out);
+    if(form.nomax) fputs("#define VC_NOMAX 1\n",out);
+    if(form.maximized) fputs("#define VC_MAXIMIZED 1\n",out);
+    if(form.topmost) fputs("#define VC_TOPMOST 1\n",out);
+    if(form.opacity) fprintf(out,"#define VC_OPACITY %d\n",max(20,form.opacity));
+    if(form.back) fprintf(out,"#define VC_BACK %d\n",form.back);
+    if(form.font) fprintf(out,"#define VC_FONT_SIZE %d\n",max(6,form.font));
+    if(*form.face) { fputs("#define VC_FONT ",out); quote(out,form.face); fputc('\n',out); }
     if(*form.load) fprintf(out,"#define VC_ON_LOAD %s\n",form.load);
     if(*form.close) fprintf(out,"#define VC_ON_CLOSE %s\n",form.close);
     if(*form.resize) fprintf(out,"#define VC_ON_RESIZE %s\n",form.resize);
@@ -284,8 +322,12 @@ static int generate(FILE *in, FILE *out,int index,int *extras,int ide,const char
         "#define START_X %d\n#define START_Y %d\n#define CONTROL_COUNT %d\n"
         "typedef struct { int kind; size_t offset; int x,y,w,h,flags; "
         "void (*click)(Main *); const wchar_t *text,*name,*binding; "
-        "int style,align,font,color,tab,image; void (*focus)(Main *),(*leave)(Main *),(*twice)(Main *); } Item;\n"
-        "static const Item items[]={\n",title,width,height,startX,startY,count);
+        "int image;",title,width,height,startX,startY,count);
+    for(int i=0;i<ROW_PROPS;i++) {
+        const Property *p=rowProps+i;
+        fprintf(out,p->kind=='n'?" int %s;":p->kind=='t'?" const wchar_t *%s;":" void (*%s)(Main *);",p->field);
+    }
+    fputs(" } Item;\nstatic const Item items[]={\n",out);
     for(int i=0;i<count;i++) {
         const Row *r=rows+i;
         fprintf(out,"{%s,offsetof(Main,%s),%d,%d,%d,%d,%d,%s,",r->kind,r->name,r->x,r->y,r->w,r->h,
@@ -293,9 +335,15 @@ static int generate(FILE *in, FILE *out,int index,int *extras,int ide,const char
             *r->fn=='-'?"NULL":r->fn);
         quote(out,r->text);
         const char *binding=strlen(r->anchor)<sizeof r->anchor-1 && r->anchor[strlen(r->anchor)+1]?r->anchor+strlen(r->anchor)+1:"";
-        fprintf(out,",L\"%s\",L\"%s\",%d,%d,%d,%d,%d,%d",r->name,binding,
-            r->style,r->align,r->font,r->color,r->tab,r->image?2000+r->image:0);
-        handler(out,r->focus); handler(out,r->leave); handler(out,r->twice);
+        fprintf(out,",L\"%s\",L\"%s\",%d",r->name,binding,r->image?2000+r->image:0);
+        for(int j=0;j<ROW_PROPS;j++) {
+            const Property *p=rowProps+j; const char *at=(const char *)r+p->at;
+            if(p->kind=='n') { if(*(const int *)at) fprintf(out,",.%s=%d",p->field,*(const int *)at); }
+            else if(*at) {
+                fprintf(out,",.%s=",p->field);
+                if(p->kind=='t') quote(out,at); else fputs(at,out);
+            }
+        }
         fputs("},\n",out);
     }
     if (!count) fputs("{0},\n",out);
@@ -441,9 +489,16 @@ static int self_contained(const char *path) {
         if(q==data || q[-1]!='#') continue;
         q=p+7; q+=strspn(q," \t");
         if(*q=='<') continue;
-        if(strncmp(q,"\"Main.ui.h\"",11) && strncmp(q,"\"state.h\"",9) && strncmp(q,"\"ui.h\"",6)) ok=0;
+        if(strncmp(q,"\"Main.ui.h\"",11) && strncmp(q,"\"state.h\"",9) && strncmp(q,"\"ui.h\"",6) && strncmp(q,"\"vb.h\"",6)) ok=0;
     }
     free(data); return ok;
+}
+/* vb.c joins the program only when a source asks for its header. That
+   leaves its function names free for everyone else. */
+static int wants_vb(const char *path) {
+    size_t n=0; char *data=slurp(path,&n);
+    int found=data && strstr(data,"\"vb.h\"");
+    free(data); return found;
 }
 static void append_log(FILE *out,const char *path) {
     size_t n=0; char *data=slurp(path,&n);
@@ -491,7 +546,7 @@ static int report(unsigned id,const char *text) {
     return 3;
 }
 int build_workspace(unsigned id,int count,int startup,int debug,const Settings *config) {
-    int extras=0,rc=3,unitCount=0;
+    int extras=0,rc=3,unitCount=0,vb=0;
     char path[256], cmd[420];
     if (count<1 || count>INT_MAX/3 || startup<1 || startup>count) return 1;
     begin_build(); *problem=0; imageId=0;
@@ -501,7 +556,7 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
     char *list=slurp(path,&listSize);
     int extraCount=0;
     for(char *p=list;p && *p;p++) if(*p=='\n') extraCount++;
-    Unit *units=calloc((size_t)count*2+extraCount+3,sizeof *units);
+    Unit *units=calloc((size_t)count*2+extraCount+4,sizeof *units);
     if(!units) { free(list); return 1; }
     sprintf(path,"build/work%u/obj",id); _mkdir(path);
     sprintf(path,"build/work%u/units.rsp",id);
@@ -557,10 +612,10 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
         fprintf(unit,"#define VC_HEADER \"F%d/Main.ui.h\"\n#define VC_OPEN vc_open%d\n#define VC_CLASS L\"VisualCForm%d\"\n#include \"../../runtime.c\"\n",n,n,n);
         if(fclose(unit)) goto done;
         sprintf(path,"%s/state.h",dir);
-        u->cacheable=self_contained(path);
+        u->cacheable=self_contained(path); vb|=wants_vb(path);
         u=units+unitCount++;
         sprintf(u->src,"%s/Form%d.c",dir,n); sprintf(u->stem,"Form%d",n);
-        u->cacheable=u[-1].cacheable && self_contained(u->src);
+        u->cacheable=u[-1].cacheable && self_contained(u->src); vb|=wants_vb(u->src);
     }
     Unit *dispatch=units+unitCount++;
     sprintf(dispatch->src,"build/work%u/forms.c",id); strcpy(dispatch->stem,"forms"); dispatch->cacheable=1;
@@ -575,11 +630,13 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
     if (extras&2) { strcpy(units[unitCount].src,"activex.c"); units[unitCount].cacheable=1; strcpy(units[unitCount++].stem,"activex"); }
     for(char *p=list?strtok(list,"\r\n"):NULL;p;p=strtok(NULL,"\r\n")) {
         size_t n=strlen(p);
+        if(n<=60) { sprintf(path,"build/work%u/extra/%s",id,p); vb|=wants_vb(path); }
         if(n>60 || n<3 || _stricmp(p+n-2,".c")) continue; /* Headers are only included. */
         Unit *u=units+unitCount;
         sprintf(u->src,"build/work%u/extra/%s",id,p); sprintf(u->stem,"extra%d",unitCount);
         u->cacheable=self_contained(u->src); unitCount++;
     }
+    if(vb) { strcpy(units[unitCount].src,"vb.c"); units[unitCount].cacheable=1; strcpy(units[unitCount++].stem,"vb"); }
     fprintf(res,"1 VERSIONINFO\nFILEVERSION %d,%d,%d,0\nPRODUCTVERSION %d,%d,%d,0\nFILETYPE 1\nBEGIN\n"
         " BLOCK \"StringFileInfo\"\n BEGIN\n BLOCK \"040904B0\"\n BEGIN\n"
         " VALUE \"ProductName\", \"%ls\"\n VALUE \"FileDescription\", \"%ls\"\n"
@@ -601,8 +658,8 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
     rsp=NULL;
     sprintf(path,"build/work%u/units.rsp",id);
     unsigned long long base=hash_file(hash_file(hash_file(14695981039346656037ull,path),"compiler.cmd"),"build/compiler.path");
-    sprintf(path,"build/work%u/ui.h",id); base=hash_file(base,path);
-    unsigned long long runtime=hash_file(hash_file(hash_file(base,"runtime.c"),"controls.inc"),"theme.inc");
+    sprintf(path,"build/work%u/ui.h",id); base=hash_file(hash_file(base,path),"vb.h");
+    unsigned long long runtime=hash_file(hash_file(hash_file(hash_file(base,"runtime.c"),"controls.inc"),"theme.inc"),"box.inc");
     for(int i=0;i<unitCount;i++) {
         Unit *u=units+i;
         int form=i<2*count?i/2+1:0;

@@ -1,4 +1,4 @@
-Tools menu|1 340 322 0 0 1 1 @menu 8 tools T
+Tools menu|1 340 418 0 0 1 1 @menu 8 tools T
 Button item1 8 8 324 29 x:options - Settings…
 Label item2 8 40 324 16 x -
 Button item3 8 58 324 29 x:complete - Complete Symbol
@@ -7,5 +7,8 @@ Button item5 8 122 324 29 x:refs - Find References
 Button item6 8 154 324 29 x:typeinfo - Symbol Type
 Button item7 8 186 324 29 x:gotodef - Go to Definition
 Button item8 8 218 324 29 x:checkc - Check C
-Button item9 8 250 324 29 x:theme - Cycle Theme
-Button item10 8 282 324 29 x:grid - Snap to Grid
+Button extra1 8 250 324 29 x:nexterror - Next Problem
+Button extra2 8 282 324 29 x:fixit - Quick Fix
+Button extra3 8 314 324 29 x:functions - Built-in Functions…
+Button item9 8 346 324 29 x:theme - Cycle Theme
+Button item10 8 378 324 29 x:grid - Snap to Grid

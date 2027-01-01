@@ -22,5 +22,6 @@ build\verify\VisualC.exe --visual-test || exit /b 14
 build\verify\VisualC.exe --self-test || exit /b 15
 build\verify\VisualC.exe --extension-test || exit /b 16
 build\verify\VisualC.exe --project-test || exit /b 17
-echo Project files, recovery, application menus, pictures, events, build cache, custom panes, menus, toolbars, commands, self-host editor, dark controls, dialogs, flat icons, resizing, folding, search, project settings, semantic references, parameter hints, SQLite, ActiveX, hover, multi-form, debugger, self-build, counter, theme, DPI, docking and designer tests passed.
+build\verify\VisualC.exe --feature-test || exit /b 18
+echo Live problems, quick fixes, event lists, settings, built-in functions, properties, tabs, project files, recovery, application menus, pictures, events, build cache, custom panes, menus, toolbars, commands, self-host editor, dark controls, dialogs, flat icons, resizing, folding, search, project settings, semantic references, parameter hints, SQLite, ActiveX, hover, multi-form, debugger, self-build, counter, theme, DPI, docking and designer tests passed.
 

@@ -5,6 +5,9 @@
 #pragma comment(lib,"comctl32.lib")
 #pragma comment(lib,"uxtheme.lib")
 enum { VC_CHECK_FACE=1, VC_RADIO_FACE, VC_COMBO_FACE, VC_GROUP_FACE, VC_PUSH_FACE, VC_SCROLL_FACE };
+static COLORREF between(COLORREF a,COLORREF b,int p) {
+    return RGB((GetRValue(a)*p+GetRValue(b)*(100-p))/100,(GetGValue(a)*p+GetGValue(b)*(100-p))/100,(GetBValue(a)*p+GetBValue(b)*(100-p))/100);
+}
 static void paint_native(HWND c,HDC dc,int kind) {
     RECT r; GetClientRect(c,&r);
     int saved=SaveDC(dc),height=r.bottom,width=r.right;
@@ -20,10 +23,17 @@ static void paint_native(HWND c,HDC dc,int kind) {
     UINT flags=DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS;
     if(SendMessageW(c,WM_QUERYUISTATE,0,0)&UISF_HIDEACCEL) flags|=DT_HIDEPREFIX;
     if(kind==VC_GROUP_FACE) {
-        SelectObject(dc,GetStockObject(NULL_BRUSH));
-        Rectangle(dc,0,unit/2,width,height);
+        /* Nothing else paints the inside. Controls on top of it stay as they are. */
+        int clip=SaveDC(dc);
+        for(HWND w=GetWindow(GetParent(c),GW_CHILD);w;w=GetWindow(w,GW_HWNDNEXT)) if(w!=c && IsWindowVisible(w)) {
+            RECT other; GetWindowRect(w,&other); MapWindowPoints(NULL,c,(POINT *)&other,2);
+            ExcludeClipRect(dc,other.left,other.top,other.right,other.bottom);
+        }
+        SetDCBrushColor(dc,bg); FillRect(dc,&r,GetStockObject(DC_BRUSH)); RestoreDC(dc,clip);
+        SelectObject(dc,GetStockObject(NULL_BRUSH)); SetDCPenColor(dc,between(fg,bg,35));
+        RoundRect(dc,0,unit/2,width,height,gap*2,gap*2);
         r.left=gap*2; r.bottom=unit+gap;
-        SetBkMode(dc,OPAQUE); SetBkColor(dc,bg);
+        SetBkMode(dc,OPAQUE); SetBkColor(dc,back_of(c,bg));
     } else if(kind==VC_SCROLL_FACE) {
         SCROLLINFO si={sizeof si,SIF_ALL}; GetScrollInfo(c,SB_CTL,&si);
         int vert=!!(GetWindowLongPtrW(c,GWL_STYLE)&SBS_VERT);
@@ -41,44 +51,51 @@ static void paint_native(HWND c,HDC dc,int kind) {
         BOOL push=kind==VC_PUSH_FACE;
         BOOL down=push?(SendMessageW(c,BM_GETSTATE,0,0)&BST_PUSHED)!=0:(BOOL)SendMessageW(c,CB_GETDROPPEDSTATE,0,0);
         int primary=push && GetPropW(c,L"VisualC.Primary")!=NULL;
-        COLORREF fill=primary?(down?RGB(19,83,186):RGB(26,104,213)):push?(down?field:face):(down?face:field);
+        COLORREF fill=primary?(down?RGB(19,83,186):RGB(26,104,213)):push?(down?field:face):down?face:back_of(c,field);
         SetDCBrushColor(dc,fill);
-        SetDCPenColor(dc,focus || down?accent:push?fill:face);
+        SetDCPenColor(dc,focus || down?accent:push?fill:between(fg,bg,35));
         if(push) {
             FillRect(dc,&r,surface);
             RoundRect(dc,0,0,width,height,gap*3,gap*3);
             if(primary) SetTextColor(dc,RGB(255,255,255));
-        } else Rectangle(dc,0,0,width,height);
-        InflateRect(&r,-gap,0);
+        } else { FillRect(dc,&r,surface); RoundRect(dc,0,0,width,height,gap*2,gap*2); }
+        InflateRect(&r,push?-gap:-2*gap,0);
         if(push) flags|=DT_CENTER;
         else {
             int x=width-3*gap;
-            POINT tri[]={{x-gap,mid-gap/2},{x+gap,mid-gap/2},{x,mid+gap}};
-            SetDCPenColor(dc,text); SetDCBrushColor(dc,text); Polygon(dc,tri,3);
+            POINT tri[]={{x-gap,mid-gap/2},{x,mid+gap-gap/2},{x+gap+1,mid-gap/2-1}};
+            HPEN pen=CreatePen(PS_SOLID,max(1,unit/10),text); HGDIOBJ old=SelectObject(dc,pen);
+            Polyline(dc,tri,3); SelectObject(dc,old); DeleteObject(pen);
             r.right-=unit+gap; flags|=DT_NOPREFIX;
         }
     } else {
-        FillRect(dc,&r,surface);
+        SetDCBrushColor(dc,back_of(c,bg)); FillRect(dc,&r,GetStockObject(DC_BRUSH));
         int n=min(unit,max(4,height-2)),top=mid-n/2;
         BOOL checked=SendMessageW(c,BM_GETCHECK,0,0)==BST_CHECKED;
         COLORREF mark=enabled?accent:text;
-        SetDCPenColor(dc,checked?mark:text);
+        HPEN ring=CreatePen(PS_SOLID,focus?max(2,n/8):1,focus?accent:checked?mark:between(text,bg,65));
+        HGDIOBJ plain=SelectObject(dc,ring);
         SetDCBrushColor(dc,checked?mark:field);
         if(kind==VC_RADIO_FACE) {
             Ellipse(dc,1,top,1+n,top+n);
-            if(checked) { SetDCBrushColor(dc,field); Ellipse(dc,1+gap,top+gap,1+n-gap,top+n-gap); }
+            if(checked) { SetDCBrushColor(dc,field); SelectObject(dc,GetStockObject(NULL_PEN)); Ellipse(dc,1+gap,top+gap,1+n-gap,top+n-gap); }
         } else {
-            Rectangle(dc,1,top,1+n,top+n);
+            RoundRect(dc,1,top,1+n,top+n,gap,gap);
             if(checked) {
                 POINT tick[]={{1+n/6,mid},{1+n*2/5,mid+n/4},{1+n*5/6,mid-n/4}};
                 HPEN pen=CreatePen(PS_SOLID,max(2,n/7),field);
                 HGDIOBJ old=SelectObject(dc,pen); Polyline(dc,tick,3); SelectObject(dc,old); DeleteObject(pen);
             }
         }
-        r.left=n+gap+2;
+        SelectObject(dc,plain); DeleteObject(ring);
+        r.left=n+gap+4;
+    }
+    if(kind==VC_COMBO_FACE && !*caption && GetPropW(c,L"VCCue")) {
+        lstrcpynW(caption,GetPropW(c,L"VCCue"),512);
+        SetTextColor(dc,RGB((GetRValue(fg)+GetRValue(bg))/2,(GetGValue(fg)+GetGValue(bg))/2,(GetBValue(fg)+GetBValue(bg))/2));
     }
     DrawTextW(dc,caption,-1,&r,flags);
-    if(focus && !(SendMessageW(c,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)) {
+    if(focus && kind==VC_PUSH_FACE && !(SendMessageW(c,WM_QUERYUISTATE,0,0)&UISF_HIDEFOCUS)) {
         InflateRect(&r,-2,-2); DrawFocusRect(dc,&r);
     }
     RestoreDC(dc,saved);
@@ -103,6 +120,87 @@ static LRESULT CALLBACK native_face(HWND c,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR
     }
     return DefSubclassProc(c,msg,wp,lp);
 }
+/* A single-line box centers its text, keeps clear of the border and shows
+   the focus. Windows would put the text against the top edge. */
+static LRESULT CALLBACK edit_face(HWND c,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data) {
+    (void)data;
+    if(msg==WM_NCDESTROY) RemoveWindowSubclass(c,edit_face,id);
+    if(highContrast) return DefSubclassProc(c,msg,wp,lp);
+    if(msg==WM_NCCALCSIZE) {
+        RECT *r=(RECT *)lp; TEXTMETRICW t; HDC dc=GetDC(c);
+        HFONT f=(HFONT)SendMessageW(c,WM_GETFONT,0,0); HGDIOBJ old=f?SelectObject(dc,f):NULL;
+        GetTextMetricsW(dc,&t); if(old) SelectObject(dc,old); ReleaseDC(c,dc);
+        int side=MulDiv(6,GetDpiForWindow(c),96),space=r->bottom-r->top-t.tmHeight,above=max(1,space/2);
+        if(r->right-r->left>3*side) { r->left+=side; r->right-=side; }
+        if(space>1) { r->top+=above; r->bottom-=max(1,space-above); }
+        return 0;
+    }
+    if(msg==WM_NCPAINT) {
+        RECT r,in; GetWindowRect(c,&r); GetClientRect(c,&in); MapWindowPoints(c,NULL,(POINT *)&in,2);
+        HDC dc=GetWindowDC(c); int saved=SaveDC(dc),round=MulDiv(8,GetDpiForWindow(c),96);
+        ExcludeClipRect(dc,in.left-r.left,in.top-r.top,in.right-r.left,in.bottom-r.top); OffsetRect(&r,-r.left,-r.top);
+        int still=!IsWindowEnabled(c) || (GetWindowLongPtrW(c,GWL_STYLE)&ES_READONLY);
+        COLORREF fill=back_of(c,still?bg:field);
+        SelectObject(dc,GetStockObject(DC_BRUSH)); SelectObject(dc,GetStockObject(DC_PEN));
+        FillRect(dc,&r,surface); SetDCBrushColor(dc,fill);
+        SetDCPenColor(dc,!(GetWindowLongPtrW(c,GWL_STYLE)&WS_BORDER)?fill:GetFocus()==c?accent:between(fg,bg,35));
+        RoundRect(dc,0,0,r.right,r.bottom,round,round);
+        RestoreDC(dc,saved); ReleaseDC(c,dc); return 0;
+    }
+    if(msg==WM_NCHITTEST) return HTCLIENT;
+    if(msg==WM_SETFOCUS || msg==WM_KILLFOCUS || msg==WM_ENABLE || msg==EM_SETREADONLY || msg==WM_SETFONT) {
+        LRESULT result=DefSubclassProc(c,msg,wp,lp);
+        if(msg==WM_SETFONT) SetWindowPos(c,NULL,0,0,0,0,SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOMOVE|SWP_NOZORDER|SWP_FRAMECHANGED);
+        RedrawWindow(c,NULL,NULL,RDW_INVALIDATE|RDW_FRAME); return result;
+    }
+    return DefSubclassProc(c,msg,wp,lp);
+}
+/* Plain list boxes get centered rows, a quiet frame and the accent color. */
+static LRESULT CALLBACK list_face(HWND c,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data) {
+    (void)data;
+    if(msg==WM_NCDESTROY) RemoveWindowSubclass(c,list_face,id);
+    if(highContrast) return DefSubclassProc(c,msg,wp,lp);
+    if(msg==WM_ERASEBKGND) return 1;
+    if(msg==WM_NCPAINT) {
+        LRESULT result=DefSubclassProc(c,msg,wp,lp);
+        if(GetWindowLongPtrW(c,GWL_STYLE)&WS_BORDER) {
+            RECT r; GetWindowRect(c,&r); OffsetRect(&r,-r.left,-r.top);
+            HDC dc=GetWindowDC(c); SetDCBrushColor(dc,GetFocus()==c?accent:between(fg,bg,35)); FrameRect(dc,&r,GetStockObject(DC_BRUSH)); ReleaseDC(c,dc);
+        }
+        return result;
+    }
+    if(msg==WM_PAINT) {
+        PAINTSTRUCT ps; RECT all; GetClientRect(c,&all);
+        HDC screen=BeginPaint(c,&ps),dc=CreateCompatibleDC(screen);
+        HBITMAP page=CreateCompatibleBitmap(screen,max(1,all.right),max(1,all.bottom)); HGDIOBJ old=SelectObject(dc,page);
+        HFONT font=(HFONT)SendMessageW(c,WM_GETFONT,0,0); HGDIOBJ oldFont=font?SelectObject(dc,font):NULL;
+        HBRUSH brush=(HBRUSH)SendMessageW(GetParent(c),WM_CTLCOLORLISTBOX,(WPARAM)dc,(LPARAM)c);
+        COLORREF text=GetTextColor(dc); int pad=MulDiv(7,GetDpiForWindow(c),96),n=(int)SendMessageW(c,LB_GETCOUNT,0,0);
+        FillRect(dc,&all,brush?brush:surface); SetBkMode(dc,TRANSPARENT);
+        for(int i=(int)SendMessageW(c,LB_GETTOPINDEX,0,0);i<n;i++) {
+            RECT r; if(SendMessageW(c,LB_GETITEMRECT,(WPARAM)i,(LPARAM)&r)==LB_ERR || r.top>=all.bottom) break;
+            int chosen=SendMessageW(c,LB_GETSEL,(WPARAM)i,0)>0,size=(int)SendMessageW(c,LB_GETTEXTLEN,(WPARAM)i,0);
+            wchar_t *s=size>=0?malloc(((size_t)size+1)*sizeof *s):NULL; if(!s) continue;
+            *s=0; SendMessageW(c,LB_GETTEXT,(WPARAM)i,(LPARAM)s);
+            PCWSTR shown=s; COLORREF tone=IsWindowEnabled(c)?text:between(fg,bg,45);
+            if(chosen) { SetDCBrushColor(dc,RGB(26,104,213)); FillRect(dc,&r,GetStockObject(DC_BRUSH)); tone=RGB(255,255,255); }
+#ifdef IDE
+            if(!wcsncmp(s,L"—  ",3)) { shown=s+3; if(!chosen) tone=accent; }
+#endif
+            SetTextColor(dc,tone); r.left+=pad; r.right-=pad;
+            DrawTextW(dc,shown,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS); free(s);
+        }
+        BitBlt(screen,ps.rcPaint.left,ps.rcPaint.top,ps.rcPaint.right-ps.rcPaint.left,ps.rcPaint.bottom-ps.rcPaint.top,dc,ps.rcPaint.left,ps.rcPaint.top,SRCCOPY);
+        if(oldFont) SelectObject(dc,oldFont);
+        SelectObject(dc,old); DeleteObject(page); DeleteDC(dc); EndPaint(c,&ps); return 0;
+    }
+    LRESULT result=DefSubclassProc(c,msg,wp,lp);
+    /* The system draws a changed selection at once, in its own colors. */
+    if(msg==LB_SETCURSEL || msg==LB_SETSEL || msg==LB_SELITEMRANGE || msg==LB_SETTOPINDEX || msg==WM_LBUTTONDOWN || msg==WM_LBUTTONUP || msg==WM_KEYDOWN || msg==WM_CHAR ||
+       msg==WM_VSCROLL || msg==WM_MOUSEWHEEL || msg==WM_ENABLE || msg==WM_TIMER || (msg==WM_MOUSEMOVE && GetCapture()==c)) InvalidateRect(c,NULL,FALSE);
+    if(msg==WM_SETFOCUS || msg==WM_KILLFOCUS) RedrawWindow(c,NULL,NULL,RDW_INVALIDATE|RDW_FRAME);
+    return result;
+}
 static void theme_child(HWND c) {
     wchar_t cls[48]; GetClassNameW(c,cls,48);
     int style=(int)GetWindowLongPtrW(c,GWL_STYLE),kind=0;
@@ -115,10 +213,28 @@ static void theme_child(HWND c) {
         }
     } else if(!_wcsicmp(cls,L"ComboBox") && (style&3)==CBS_DROPDOWNLIST) kind=VC_COMBO_FACE;
     else if(!_wcsicmp(cls,L"ScrollBar")) kind=VC_SCROLL_FACE;
-    if(!_wcsicmp(cls,L"Edit") && (GetWindowLongPtrW(c,GWL_EXSTYLE)&WS_EX_CLIENTEDGE)) {
+    if((!_wcsicmp(cls,L"Edit") || !_wcsicmp(cls,L"RICHEDIT50W")) && (GetWindowLongPtrW(c,GWL_EXSTYLE)&WS_EX_CLIENTEDGE)) {
         SetWindowLongPtrW(c,GWL_EXSTYLE,GetWindowLongPtrW(c,GWL_EXSTYLE)&~WS_EX_CLIENTEDGE);
         SetWindowLongPtrW(c,GWL_STYLE,style|WS_BORDER);
         SetWindowPos(c,NULL,0,0,0,0,SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOMOVE|SWP_NOZORDER|SWP_FRAMECHANGED);
+    }
+    if(!_wcsicmp(cls,L"Edit") && !(style&ES_MULTILINE)
+#ifdef IDE
+        && (GetWindowLongPtrW(c,GWL_STYLE)&WS_BORDER)
+#endif
+        ) {
+        wchar_t parent[32]=L""; GetClassNameW(GetParent(c),parent,32);
+        if(_wcsicmp(parent,L"ComboBox")) {
+            SetWindowSubclass(c,edit_face,1,0);
+            SetWindowPos(c,NULL,0,0,0,0,SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOMOVE|SWP_NOZORDER|SWP_FRAMECHANGED);
+        }
+    }
+    if(!_wcsicmp(cls,L"ListBox") && !(style&(LBS_OWNERDRAWFIXED|LBS_OWNERDRAWVARIABLE|LBS_MULTICOLUMN|LBS_USETABSTOPS))) {
+        if(GetWindowLongPtrW(c,GWL_EXSTYLE)&WS_EX_CLIENTEDGE) {
+            SetWindowLongPtrW(c,GWL_EXSTYLE,GetWindowLongPtrW(c,GWL_EXSTYLE)&~WS_EX_CLIENTEDGE); SetWindowLongPtrW(c,GWL_STYLE,style|WS_BORDER);
+            SetWindowPos(c,NULL,0,0,0,0,SWP_NOACTIVATE|SWP_NOSIZE|SWP_NOMOVE|SWP_NOZORDER|SWP_FRAMECHANGED);
+        }
+        SetWindowSubclass(c,list_face,1,0);
     }
     if(kind) SetWindowSubclass(c,native_face,1,kind);
     PCWSTR themeName=darkMode?L"DarkMode_Explorer":NULL;

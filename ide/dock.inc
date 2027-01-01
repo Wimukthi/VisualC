@@ -1,8 +1,6 @@
 /* Slot pointers remain valid for the process lifetime. The floating
    and docked views share the same HWND, title and designer width. */
 static const Slot **panelSlot;
-static const Slot *propertyKey[]={&uiProperties_key0,&uiProperties_key1,&uiProperties_key2,&uiProperties_key3,&uiProperties_key4,&uiProperties_key5,&uiProperties_key6,&uiProperties_key7,&uiProperties_key8};
-static const Slot *propertyValue[]={&uiProperties_value0,&uiProperties_value1,&uiProperties_value2,&uiProperties_value3,&uiProperties_value4,&uiProperties_value5,&uiProperties_value6,&uiProperties_value7,&uiProperties_value8};
 static int moving=-1,startDrag=-1,layoutDrag;
 static POINT origin;
 static int dockWidth(int i) { return panelSlot[i]->w; }
@@ -181,23 +179,6 @@ static void start_position(int x,int y,int width,int height) {
     if (!dirty) { dirty=1; title(); }
     InvalidateRect(pane[LAYOUT],NULL,FALSE);
 }
-/* Scale the editable rows together when docked. Leave the heading at
-   its designed height and hide help before shrinking below 21 DIP. */
-static void property_cell(HWND control,const Slot *slot,int width,int step,int visible) {
-    int y=62+MulDiv(slot->y-62,step,32);
-    place(control,slot->x,y,slot->w+(slot->x>=90?width-uiPropertiesWidth:0),
-        MulDiv(slot->h,step,32),visible);
-}
-static void arrange_properties(int width,int height) {
-    int step=clamp((height-64)/PROPS,21,32);
-    const Slot *a=&uiProperties_heading,*b=&uiProperties_hint;
-    place(heading,a->x,a->y,width+a->w-uiPropertiesWidth,a->h,1);
-    for(int i=0;i<PROPS;i++) {
-        property_cell(labels[i],propertyKey[i],width,step,1);
-        property_cell(prop[i],propertyValue[i],width,step,1);
-    }
-    place(hint,b->x,b->y,width+b->w-uiPropertiesWidth,b->h,height>=b->y+b->h);
-}
 static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if (msg==WM_NCCREATE) SetWindowLongPtrW(w,GWLP_USERDATA,(LONG_PTR)((CREATESTRUCTW *)lp)->lpCreateParams);
     int id=(int)GetWindowLongPtrW(w,GWLP_USERDATA);
@@ -211,7 +192,7 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_ERASEBKGND: return 1;
     case WM_SIZE:
         if(scale && paneSpec[id]->count) resize_fields(paneSpec[id],width,height);
-        if (id==PROPERTIES && prop[PROPS-1]) arrange_properties(width,height);
+        if (id==PROPERTIES && sheet) { close_cell(1); arrange_sheet(width,height); }
         return 0;
     case WM_GETMINMAXINFO:
         if (floating[id]) ((MINMAXINFO *)lp)->ptMinTrackSize=(POINT){dip(dockWidth(id)),dip(id==PROPERTIES?310:id==TOOLS?375:166)};
@@ -220,6 +201,7 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(designer_notify(paneSpec[id],wp,lp) || id>=FIRST_PANE) return 0;
         return SendMessageW(frame,msg,wp,lp);
     case WM_DRAWITEM: case WM_CTLCOLOREDIT: case WM_CTLCOLORSTATIC: case WM_CTLCOLORLISTBOX: case WM_CTLCOLORBTN:
+        if(id==PROPERTIES && msg!=WM_DRAWITEM) { LRESULT brush; if(prop_color((HWND)lp,(HDC)wp,&brush)) return brush; }
         return SendMessageW(frame,msg,wp,lp);
     case WM_PAINT: {
         PAINTSTRUCT ps; HDC target=BeginPaint(w,&ps);
@@ -232,12 +214,18 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if (id==TOOLS) toolbox_draw(dc,width,height);
         if (id==PROJECT) project_draw(dc,width,height);
         if (id==LAYOUT) layout_draw(dc,width,height);
-        if (id==PROPERTIES) { box(dc,0,58,width,1,line); box(dc,89,61,1,min(256,height-68),line); }
+        if (id==PROPERTIES) {
+            RECT thumb;
+            rule_rows(dc,width); box(dc,0,58,width,1,line);
+            box(dc,0,height-HELP_HEIGHT,width,1,line);
+            if(thumb_rect(width,height,&thumb)) box(dc,thumb.left,thumb.top,5,thumb.bottom-thumb.top,thumbDrag>=0?blue:muted);
+        }
         present_buffer(&panelBuffer[id],dc,target,ps.rcPaint);
         EndPaint(w,&ps); return 0;
     }
     case WM_CLOSE: hidden[id]=1; arrange(); return 0;
     case WM_MOUSEWHEEL:
+        if(id==PROPERTIES) { hide_tip(); scroll_rows(-GET_WHEEL_DELTA_WPARAM(wp)/40); return 0; }
         if(id==PROJECT && hostFile>=0) { hostTop-=GET_WHEEL_DELTA_WPARAM(wp)/40; InvalidateRect(w,NULL,FALSE); return 0; }
         if (id==TOOLS) {
             POINT pt={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)}; ScreenToClient(w,&pt);
@@ -258,7 +246,13 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             if (x>=width-52) { dock_panel(id,!floating[id]); return 0; }
             GetCursorPos(&origin); startDrag=id; SetCapture(w); return 0;
         }
-        if (id==PROJECT) {
+        if(id==PROPERTIES) {
+            RECT thumb;
+            if(x>=width-9 && y>=ROWS_TOP && thumb_rect(width,height,&thumb)) {
+                thumbDrag=y>=thumb.top && y<thumb.bottom?y-thumb.top:(thumb.bottom-thumb.top)/2;
+                SetCapture(w); drag_thumb(y,height); InvalidateRect(w,NULL,FALSE);
+            }
+        } else if (id==PROJECT) {
             if(hostFile>=0) { if(y>=uiExplorer_files.y) host_open(hostTop+(y-uiExplorer_files.y)/26); else surface_picker(w); return 0; }
             if (y<uiExplorer_files.y && x>=width-uiExplorerWidth+uiExplorer_previous.x) { command(x<width-uiExplorerWidth+uiExplorer_next.x?PREVFORM:x<width-uiExplorerWidth+uiExplorer_create.x?NEXTFORM:ADDFORM); }
             else if (y<uiExplorer_files.y && x>28) form_picker(w);
@@ -266,7 +260,7 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             else if (!projectFold && y<uiExplorer_files.y+78) switch_view((y-uiExplorer_files.y)/26);
         } else if (id==TOOLS) {
             if (y<60 && x>=width-uiToolboxWidth+uiToolbox_up.x) { toolTop+=x>=width-uiToolboxWidth+uiToolbox_down.x?4:-4; InvalidateRect(w,NULL,FALSE); }
-            else if (k>=0) { if (view) switch_view(0); tool=k; SetCapture(w); redraw(); }
+            else if (k>=0) { hide_tip(); note(help_for(tools[k].type)->help); if (view) switch_view(0); tool=k; SetCapture(w); redraw(); }
             else if (y>=split+31) {
                 int i=(y-split-31)/26+outlineStart-1;
                 if (i>=-1 && i<doc.count) { if(view) switch_view(0); select_item(i); }
@@ -276,10 +270,13 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         }
         return 0;
     case WM_MOUSELEAVE:
+        hide_tip();
         if (id==TOOLS && hot>=0) { damage(w,4,60+(tool_row(hot)-toolTop)*29,width-8,29); hot=-1; }
         return 0;
     case WM_MOUSEMOVE: {
         POINT pt; GetCursorPos(&pt);
+        if(id==PROPERTIES && thumbDrag>=0) { drag_thumb(y,height); return 0; }
+        if(id==TOOLS && tool<0) hover_tip(w,k>=0?help_for(tools[k].type)->help:NULL,k>=0?k:-2);
         if (startDrag==id && (abs(pt.x-origin.x)>5 || abs(pt.y-origin.y)>5)) {
             startDrag=-1; moving=id;
             if (!floating[id]) { dock_panel(id,1); SetCapture(w); }
@@ -303,7 +300,7 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     }
     case WM_LBUTTONUP: {
         POINT p={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
-        startDrag=-1; layoutDrag=0;
+        startDrag=thumbDrag=-1; layoutDrag=0;
         if (moving==id) {
             moving=-1; MapWindowPoints(w,frame,&p,1);
             if (p.y>=0 && p.y<dip(fullHeight) && p.x>=0 && p.x<dip(fullWidth) &&
@@ -338,6 +335,7 @@ static void create_shell(void) {
     pane_fields(canvas,editorSpec);
     SetParent(heading,pane[PROPERTIES]); SetParent(hint,pane[PROPERTIES]);
     for (int i=0;i<PROPS;i++) { SetParent(labels[i],pane[PROPERTIES]); SetParent(prop[i],pane[PROPERTIES]); }
+    create_sheet();
 }
 
 /* Layout preferences stay outside source files. Ignore disconnected monitors. */
