@@ -1,0 +1,340 @@
+# Say hello | Hello
+This is a complete program: a window with a button and a line of text. Let us make it yours.
+## Run it
+Press F5, or click Start in the toolbar. Click the button in the new window, then close the window.
+?run
+! Press F5. The program opens in its own window.
+## Use your own words
+Find the line with "Hello, world!" in the code. The text between the quotation marks appears in the window. Write something else there, for example your name. Press F5 to see it.
+?!L"Hello, world!"
+?ui_text(form->label1,
+! Change only the words between the quotation marks. Keep the L in front of them: it stands for letters of all languages.
+- L"Hello, world!"
++ L"Hello, Ada!"
+## Ask a question
+A variable is a box with a name that keeps something for later. InputBox asks a question and returns the answer. Concat joins pieces of text.
+
+Put the answer into a variable called name, and greet that person:
+
+String name = InputBox(L"What is your name?");
+ui_text(form->label1, Concat(L"Hello ", name, L"!"));
+?InputBox(
+?Concat(
+! Write the first line above ui_text, and change ui_text as shown.
+-     ui_text(form->label1, L"Hello, Ada!");
++     String name = InputBox(L"What is your name?");
++     ui_text(form->label1, Concat(L"Hello ", name, L"!"));
+## Add some color
+ui_color changes the color of a control. 0xFF4080 is a mix of much red, some green and more blue. Each part goes from 00 to FF.
+
+Add this line below ui_text, then try other numbers:
+
+ui_color(form->label1, 0xFF4080);
+?ui_color(form->label1,
+! The line belongs inside the curly braces of hello_click.
+- name, L"!"));
++ name, L"!"));
++     ui_color(form->label1, 0xFF4080);
+
+# Count the clicks | Clicker
+Programs remember things in variables. This one counts.
+## Run it
+Press F5 and click the large button a few times. Reset does nothing yet.
+?run
+! Press F5. The program opens in its own window.
+## Make every click count more
+Look at this line:
+
+form->state.clicks = form->state.clicks + 1;
+
+It reads: take the old number, add 1, and keep the result. In C, = means "becomes". Make every click worth 5.
+?clicks+5
+! Change the 1 in that line to 5.
+- form->state.clicks + 1
++ form->state.clicks + 5
+## Repair the Reset button
+The function reset_click is empty. Two steps are missing: the number becomes 0, and the label shows it.
+?form->state.clicks=0;
+?reset_click*ui_set_int(
+! Write form->state.clicks = 0; and then the same ui_set_int line as above.
+- void reset_click(Main *form)
+- {
++ void reset_click(Main *form)
++ {
++     form->state.clicks = 0;
++     ui_set_int(form->label1, form->state.clicks);
+## Give a prize
+if runs something only when its question is answered with yes. Add this at the end of count_click:
+
+if (form->state.clicks >= 50)
+    ui_text(form->label1, L"You win!");
+
+>= means "is at least".
+?clicks>=
+?ui_text(form->label1,
+! The two lines belong below the ui_set_int line of count_click.
+-     ui_set_int(form->label1, form->state.clicks);
+- }
+- 
+- void reset_click
++     ui_set_int(form->label1, form->state.clicks);
++     if (form->state.clicks >= 50)
++         ui_text(form->label1, L"You win!");
++ }
++ 
++ void reset_click
+
+# Guess my number | Guess
+The computer thinks of a number, and you find it. Your job is to make it helpful.
+## Run it
+Press F5 and try to guess. You will notice that "No" does not help much.
+?run
+! Press F5. The program opens in its own window.
+## Give hints
+Between if and else you can ask more questions. Put this between the two:
+
+else if (guess < form->state.secret)
+    ui_text(form->label1, L"My number is higher.");
+
+and change the last answer to "My number is lower."
+?elseif(guess<form->state.secret)
+?lower
+! == asks whether two numbers are equal, < whether the left one is smaller.
+-     else
+-         ui_text(form->label1, L"No. Try again.");
++     else if (guess < form->state.secret)
++         ui_text(form->label1, L"My number is higher.");
++     else
++         ui_text(form->label1, L"My number is lower.");
+## Count the tries
+state.h has a second variable called tries. ++ adds one to it. Text puts numbers into words: %d stands for the number.
+
+At the beginning of guess_click, below int guess, write:
+
+form->state.tries++;
+
+and praise the winner with:
+
+ui_text(form->label1, Text(L"Yes, after %d tries!", form->state.tries));
+?tries++
+?Text(L
+! Both changes are in guess_click. Text needs the number as its second part.
+-     int guess = (int)Val(TextOf(form->text1));
++     int guess = (int)Val(TextOf(form->text1));
++     form->state.tries++;
+- ui_text(form->label1, L"Yes! That is it!");
++ ui_text(form->label1, Text(L"Yes, after %d tries!", form->state.tries));
+
+# Draw with loops | Circles
+A loop repeats something for you. With a few lines you draw hundreds of things.
+## Run it
+Press F5 and click Draw. The program draws ten circles, but the code says it only once.
+?run
+! Press F5, then click Draw in the new window.
+## Mix the colors
+RandomInt(0, 0xFFFFFF) gives any color. Use it in place of 0xFFD040.
+?RandomInt(0,0xFFFFFF)
+! The color is the last value in ui_draw_circle.
+- 0xFFD040
++ RandomInt(0, 0xFFFFFF)
+## A loop inside a loop
+One loop makes a row. Put it into a second loop, and you get many rows:
+
+for (int row = 0; row < 7; row++)
+    for (int i = 0; i < 10; i++)
+
+Then use 20 + row * 46 in place of 160.
+?row<
+?!,160,
+! The new line goes above the other for. 160 is the height of the row.
+-     for (int i = 0; i < 10; i++)
++     for (int row = 0; row < 7; row++)
++         for (int i = 0; i < 10; i++)
+- 160, 20
++ 20 + row * 46, 20
+## Let it rain circles
+Now let the computer choose everything. Use 300 circles with random places and sizes: RandomInt(0, 480), RandomInt(0, 320) and RandomInt(4, 30).
+?RandomInt(4,30)
+?i<300
+! Remove the row loop again, count to 300 and replace the place and the size.
+-     for (int row = 0; row < 7; row++)
+-         for (int i = 0; i < 10; i++)
++     for (int i = 0; i < 300; i++)
+- 24 + i * 48, 20 + row * 46, 20
++ RandomInt(0, 480), RandomInt(0, 320), RandomInt(4, 30)
+
+# Make a paint program | Paint
+Draw with the mouse in a program that you understand completely.
+## Run it
+Press F5 and draw with the mouse button held. Move fast: the line breaks into dots.
+?run
+! Press F5, hold the mouse button and move over the white area.
+## Connect the dots
+The program remembers the last place of the mouse in lastX and lastY. Draw a line from there to the new place, in place of the circle:
+
+ui_draw_line(form->picture1, form->state.lastX, form->state.lastY, x, y, form->state.color, 6);
+?ui_draw_line(form->picture1,form->state.lastX,form->state.lastY,x,y
+! Replace the whole ui_draw_circle line.
+- ui_draw_circle(form->picture1, x, y, 3, form->state.color);
++ ui_draw_line(form->picture1, form->state.lastX, form->state.lastY, x, y, form->state.color, 6);
+## Take a new sheet
+clear_click is empty. Fill the picture with white, as form_load does.
+?clear_click(Main*form){ui_draw_clear(
+! 0xFFFFFF is white: all the red, green and blue there is.
+- void clear_click(Main *form)
+- {
++ void clear_click(Main *form)
++ {
++     ui_draw_clear(form->picture1, 0xFFFFFF);
+## Invent a brush
+Make the line thicker while a key is held. For example, 30 with the space bar and 6 without it:
+
+int width = ui_key_down(' ') ? 30 : 6;
+
+The question mark chooses: the first value for yes, the second for no.
+?ui_key_down(
+! Write the line above the if, and use width in place of 6 in ui_draw_line.
+-     if (ui_mouse_down())
++     int width = ui_key_down(' ') ? 30 : 6;
++     if (ui_mouse_down())
+- form->state.color, 6);
++ form->state.color, width);
+
+# Bounce a ball | Ball
+Games are films that you control. First, something has to move.
+## Run it
+Press F5. The ball flies out of the window and never comes back.
+?run
+! Press F5 and watch the ball.
+## Add walls
+The ball already bounces at the top and the bottom. -speed turns the direction around. Do the same for the left and the right:
+
+if (form->state.x < 20 || form->state.x > 620)
+    form->state.speedX = -form->state.speedX;
+
+|| means "or".
+?form->state.speedX=-form->state.speedX
+! Copy the if for y, and change every y to x. The picture is 640 wide and the ball 20 around its middle.
+-     ui_draw_clear(
++     if (form->state.x < 20 || form->state.x > 620)
++         form->state.speedX = -form->state.speedX;
++ 
++     ui_draw_clear(
+## Leave a trail
+What happens when you do not clear the picture? Put // in front of ui_draw_clear. A line behind // is only a note and does not run.
+?!ui_draw_clear(
+! Write two slashes at the beginning of the line.
+-     ui_draw_clear(form->picture1, 0x101828);
++     // ui_draw_clear(form->picture1, 0x101828);
+
+# Let it snow | Snow
+One flake needs two numbers. For fifty flakes you use arrays. This program also has a real mistake in it, and you will repair it.
+## See what goes wrong
+Press F5. VisualC stops the program and shows you the line. An array of 50 has the numbers 0 to 49, but this loop also uses number 50.
+
+In many other tools you would not notice, and something else would break later.
+?run
+! Press F5 and read the explanation under the code.
+## Repair it
+Count only while i is smaller than FLAKES. VisualC can also do it for you: put the caret on the marked line and press Ctrl+. (the period key).
+?!<=FLAKES
+! Change <= to < in form_load.
+- i <= FLAKES
++ i < FLAKES
+## Make a blizzard
+Because the number has a name, you change it in one place only. Use 500 flakes.
+?#defineFLAKES500
+! Change 50 in the line with #define.
+- #define FLAKES 50
++ #define FLAKES 500
+## Not all flakes are equal
+Flakes that are closer look larger and fall faster. i % 3 is what remains after dividing by 3, so it is 0, 1 or 2. Use it for the speed and for the size:
+
+y[i] += 1 + i % 3;
+?i%3
+! Use 1 + i % 3 in place of 2, and 2 + i % 3 as the size of the circle.
+- y[i] += 2;
++ y[i] += 1 + i % 3;
+- y[i], 3, 0xFFFFFF
++ y[i], 2 + i % 3, 0xFFFFFF
+
+# Catch the apples | Catch
+Everything comes together in a game: movement, keys, questions and points.
+## Run it
+Press F5 and hold the left arrow key. The basket only goes in one direction.
+?run
+! Press F5, click the window and hold the left arrow.
+## Go right, too
+Add a second question for the RIGHT key. += adds to a variable, -= takes away from it.
+?ui_key_down(RIGHT)
+?basket+=
+! Copy the line for LEFT, then change LEFT to RIGHT and -= to +=.
+-     if (ui_key_down(LEFT)) game->basket -= 6;
++     if (ui_key_down(LEFT)) game->basket -= 6;
++     if (ui_key_down(RIGHT)) game->basket += 6;
+## Count points
+The long if asks whether the apple landed in the basket. Add a point there.
+?points++
+! Write game->points++; above new_apple(form); inside the curly braces.
+-  game->appleX < game->basket + 80) {
++  game->appleX < game->basket + 80) {
++         game->points++;
+## Make it harder
+A game gets exciting when it becomes faster. Raise the speed a little with every apple:
+
+game->speed += 0.3;
+
+Then play! What would you add next? Golden apples? Three lives?
+?game->speed+=
+! The line belongs next to game->points++;
+- game->points++;
++ game->points++;
++         game->speed += 0.3;
+
+# Ask for memory | Bars
+Now you meet pointers, the famous part of C. With VisualC at your side they are harmless.
+## Run it
+Press F5, type a number and click Draw. It works, but VisualC has marked two lines in the code. Press F8 to go from one to the next and read why.
+?run
+! Press F5 first, then F8 in the editor.
+## What if there is no memory?
+malloc returns the address of new memory. When nothing is left, it returns NULL, and using that would end the program. Always ask first:
+
+if (!bars) return;
+?if(!bars)
+! Write the line below malloc, or press Ctrl+. on the marked line.
+-     int *bars = malloc(count * sizeof *bars);
++     int *bars = malloc(count * sizeof *bars);
++     if (!bars) return;
+## Give it back
+Memory from malloc belongs to you until you call free. Without it, every click takes more memory and never returns it. Call free when the bars are drawn.
+?free(bars);
+! The last line of draw_click should be free(bars); Ctrl+. does it, too.
+- width - 1, bars[i], 0x3080E0);
++ width - 1, bars[i], 0x3080E0);
++     free(bars);
+## Sort the bars
+Exchange two neighbours when they are in the wrong order, often enough, and everything is sorted. Add this above ui_draw_clear:
+
+for (int n = 1; n < count; n++)
+    for (int i = 0; i + 1 < count; i++)
+        if (bars[i] > bars[i + 1]) {
+            int keep = bars[i];
+            bars[i] = bars[i + 1];
+            bars[i + 1] = keep;
+        }
+
+Now try 300 bars. You know enough to make your own programs. Have fun!
+?bars[i]>bars[i+1]
+?bars[i+1]=
+! Mind the curly braces: three lines belong to the if.
+-     ui_draw_clear(
++     for (int n = 1; n < count; n++)
++         for (int i = 0; i + 1 < count; i++)
++             if (bars[i] > bars[i + 1]) {
++                 int keep = bars[i];
++                 bars[i] = bars[i + 1];
++                 bars[i + 1] = keep;
++             }
++ 
++     ui_draw_clear(

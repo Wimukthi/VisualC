@@ -1,4 +1,5 @@
-/* Friendly built-in functions in the style of Visual Basic. Include this
+/* GNU GPL version 3 with the VisualC Runtime Exception. See LICENSE-EXCEPTION. */
+/* Friendly built-in functions for messages, text, dates and files. Include this
    after "Main.ui.h" or "ui.h". Everything here is ordinary C.
 
    Text results are temporary. They stay valid until the event handler that
@@ -12,37 +13,37 @@ typedef double Date; /* Days since 30 December 1899. The fraction is the time. *
 
 enum { False, True };
 enum {
-    vbOKOnly=0, vbOKCancel=1, vbAbortRetryIgnore=2, vbYesNoCancel=3, vbYesNo=4, vbRetryCancel=5,
-    vbCritical=16, vbQuestion=32, vbExclamation=48, vbInformation=64,
-    vbDefaultButton1=0, vbDefaultButton2=256, vbDefaultButton3=512
+    vcOKOnly=0, vcOKCancel=1, vcAbortRetryIgnore=2, vcYesNoCancel=3, vcYesNo=4, vcRetryCancel=5,
+    vcCritical=16, vcQuestion=32, vcExclamation=48, vcInformation=64,
+    vcDefaultButton1=0, vcDefaultButton2=256, vcDefaultButton3=512
 };
-enum { vbOK=1, vbCancel, vbAbort, vbRetry, vbIgnore, vbYes, vbNo };
-enum { vbBinaryCompare, vbTextCompare };
-enum { vbUpperCase=1, vbLowerCase, vbProperCase };
-enum { vbSunday=1, vbMonday, vbTuesday, vbWednesday, vbThursday, vbFriday, vbSaturday };
-#define vbCr L"\r"
-#define vbLf L"\n"
-#define vbCrLf L"\r\n"
-#define vbNewLine L"\r\n"
-#define vbTab L"\t"
+enum { vcOK=1, vcCancel, vcAbort, vcRetry, vcIgnore, vcYes, vcNo };
+enum { vcBinaryCompare, vcTextCompare };
+enum { vcUpperCase=1, vcLowerCase, vcProperCase };
+enum { vcSunday=1, vcMonday, vcTuesday, vcWednesday, vcThursday, vcFriday, vcSaturday };
+#define vcCr L"\r"
+#define vcLf L"\n"
+#define vcCrLf L"\r\n"
+#define vcNewLine L"\r\n"
+#define vcTab L"\t"
 
 /* The form runtime reads state.h, which may use the types above. It has
    its own meaning for a few of the names below. */
 #ifndef VISUALC_RUNTIME
-#define VB_EXPAND(x) x
-#define VB_PICK2(a,b,name,...) name
-#define VB_PICK3(a,b,c,name,...) name
-#define VB_PICK4(a,b,c,d,name,...) name
+#define VC_EXPAND(x) x
+#define VC_PICK2(a,b,name,...) name
+#define VC_PICK3(a,b,c,name,...) name
+#define VC_PICK4(a,b,c,d,name,...) name
 
 /* Messages and questions */
-#define MsgBox(...) VB_EXPAND(VB_PICK3(__VA_ARGS__,vb_msgbox3,vb_msgbox2,vb_msgbox1,0))(__VA_ARGS__)
-#define InputBox(...) VB_EXPAND(VB_PICK3(__VA_ARGS__,vb_inputbox3,vb_inputbox2,vb_inputbox1,0))(__VA_ARGS__)
-int vb_msgbox1(String text);
-int vb_msgbox2(String text,int buttons);
-int vb_msgbox3(String text,int buttons,String title);
-String vb_inputbox1(String prompt);
-String vb_inputbox2(String prompt,String title);
-String vb_inputbox3(String prompt,String title,String start);
+#define MsgBox(...) VC_EXPAND(VC_PICK3(__VA_ARGS__,vc_msgbox3,vc_msgbox2,vc_msgbox1,0))(__VA_ARGS__)
+#define InputBox(...) VC_EXPAND(VC_PICK3(__VA_ARGS__,vc_inputbox3,vc_inputbox2,vc_inputbox1,0))(__VA_ARGS__)
+int vc_msgbox1(String text);
+int vc_msgbox2(String text,int buttons);
+int vc_msgbox3(String text,int buttons,String title);
+String vc_inputbox1(String prompt);
+String vc_inputbox2(String prompt,String title);
+String vc_inputbox3(String prompt,String title,String start);
 int InputCancelled(void);
 String ShowOpen(String filter);
 String ShowSave(String filter,String name);
@@ -51,58 +52,59 @@ int ShowColor(int start);
 void SoundBeep(void);
 
 /* Text */
-#define Concat(...) vb_concat(__VA_ARGS__,(String)0)
-#define Mid(...) VB_EXPAND(VB_PICK3(__VA_ARGS__,vb_mid3,vb_mid2,0,0))(__VA_ARGS__)
-#define InStr(...) VB_EXPAND(VB_PICK4(__VA_ARGS__,vb_instr4,vb_instr3,vb_instr2,0,0))(__VA_ARGS__)
-#define StrComp(...) VB_EXPAND(VB_PICK3(__VA_ARGS__,vb_strcomp3,vb_strcomp2,0,0))(__VA_ARGS__)
-#define Split(...) VB_EXPAND(VB_PICK3(__VA_ARGS__,vb_split3,vb_split2,0,0))(__VA_ARGS__)
+#define Concat(...) vc_concat(__VA_ARGS__,(String)0)
+#define Mid(...) VC_EXPAND(VC_PICK3(__VA_ARGS__,vc_mid3,vc_mid2,0,0))(__VA_ARGS__)
+#define InStr(...) VC_EXPAND(VC_PICK4(__VA_ARGS__,vc_instr4,vc_instr3,vc_instr2,0,0))(__VA_ARGS__)
+#define StrComp(...) VC_EXPAND(VC_PICK3(__VA_ARGS__,vc_strcomp3,vc_strcomp2,0,0))(__VA_ARGS__)
+#define Split(...) VC_EXPAND(VC_PICK3(__VA_ARGS__,vc_split3,vc_split2,0,0))(__VA_ARGS__)
 String Text(String format,...);
-String vb_concat(String first,...);
+String vc_concat(String first,...);
 int Len(String text);
 String Left(String text,int count);
 String Right(String text,int count);
-String vb_mid2(String text,int start);
-String vb_mid3(String text,int start,int count);
+String vc_mid2(String text,int start);
+String vc_mid3(String text,int start,int count);
 String Trim(String text);
 String LTrim(String text);
 String RTrim(String text);
 String UCase(String text);
 String LCase(String text);
 String StrConv(String text,int conversion);
-int vb_instr2(String text,String find);
-int vb_instr3(int start,String text,String find);
-int vb_instr4(int start,String text,String find,int compare);
+int vc_instr2(String text,String find);
+int vc_instr3(int start,String text,String find);
+int vc_instr4(int start,String text,String find,int compare);
 int InStrRev(String text,String find);
 String Replace(String text,String find,String with);
-int vb_strcomp2(String a,String b);
-int vb_strcomp3(String a,String b,int compare);
+int vc_strcomp2(String a,String b);
+int vc_strcomp3(String a,String b,int compare);
 String StrReverse(String text);
 String Space(int count);
 String Repeat(String text,int count);
 String Chr(int code);
 int Asc(String text);
-String *vb_split2(String text,String separator);
-String *vb_split3(String text,String separator,int *count);
+String *vc_split2(String text,String separator);
+String *vc_split3(String text,String separator,int *count);
 String Join(String *parts,int count,String separator);
 /* Copies into an array such as form->state.name and always fits. */
 #ifdef __clang__
-#define VB_ROOM(target) (sizeof(target)/sizeof *(target)+0*sizeof(char[1-2*__builtin_types_compatible_p(__typeof__(target),__typeof__(&(target)[0]))]))
+#define VC_ROOM(target) (sizeof(target)/sizeof *(target)+0*sizeof(char[1-2*__builtin_types_compatible_p(__typeof__(target),__typeof__(&(target)[0]))]))
 #else
-#define VB_ROOM(target) (sizeof(target)/sizeof *(target))
+#define VC_ROOM(target) (sizeof(target)/sizeof *(target))
 #endif
-#define CopyText(target,text) vb_copy((target),VB_ROOM(target),(text))
-int vb_copy(wchar_t *target,size_t room,String text);
+#define CopyText(target,text) vc_copy((target),VC_ROOM(target),(text))
+int vc_copy(wchar_t *target,size_t room,String text);
 
 /* Controls */
 String TextOf(UiControl control);
 String ItemOf(UiControl control,int index);
+String CellOf(UiControl control,int row,int column);
 
 /* Numbers */
-#define Format(...) VB_EXPAND(VB_PICK2(__VA_ARGS__,vb_format2,vb_format1,0))(__VA_ARGS__)
-#define Round(...) VB_EXPAND(VB_PICK2(__VA_ARGS__,vb_round2,vb_round1,0))(__VA_ARGS__)
+#define Format(...) VC_EXPAND(VC_PICK2(__VA_ARGS__,vc_format2,vc_format1,0))(__VA_ARGS__)
+#define Round(...) VC_EXPAND(VC_PICK2(__VA_ARGS__,vc_round2,vc_round1,0))(__VA_ARGS__)
 #define IIf(test,yes,no) ((test)?(yes):(no))
-String vb_format1(double value);
-String vb_format2(double value,String pattern);
+String vc_format1(double value);
+String vc_format2(double value,String pattern);
 double Val(String text);
 int IsNumeric(String text);
 String CStr(double value);
@@ -114,8 +116,8 @@ int Sgn(double value);
 double Sqr(double value);
 double Int(double value);
 double Fix(double value);
-double vb_round1(double value);
-double vb_round2(double value,int digits);
+double vc_round1(double value);
+double vc_round2(double value,int digits);
 double Rnd(void);
 int RandomInt(int low,int high);
 void Randomize(int seed);
@@ -162,16 +164,16 @@ String AppPath(void);
 String ErrorText(void);
 
 /* Programs, clipboard and saved settings */
-#define Shell(command) vb_shell(command)
-int vb_shell(String command);
+#define Shell(command) vc_shell(command)
+int vc_shell(String command);
 int Launch(String target);
 String Environ(String name);
 String ClipboardText(void);
 int SetClipboardText(String text);
-#define GetSetting(...) VB_EXPAND(VB_PICK4(__VA_ARGS__,vb_setting4,vb_setting3,0,0,0))(__VA_ARGS__)
+#define GetSetting(...) VC_EXPAND(VC_PICK4(__VA_ARGS__,vc_setting4,vc_setting3,0,0,0))(__VA_ARGS__)
 int SaveSetting(String app,String section,String key,String value);
-String vb_setting3(String app,String section,String key);
-String vb_setting4(String app,String section,String key,String missing);
+String vc_setting3(String app,String section,String key);
+String vc_setting4(String app,String section,String key,String missing);
 int DeleteSetting(String app,String section,String key);
 int DoEvents(void);
 int Pause(double seconds);

@@ -2,7 +2,7 @@
 
 # StrConv
 
-Changes the case of a text. vbProperCase starts every word with a capital letter.
+Changes the case of a text. vcProperCase starts every word with a capital letter.
 
 ## Syntax
 
@@ -15,7 +15,7 @@ String StrConv(String text, int conversion)
 | Name | Meaning |
 |---|---|
 | `text` | Any text. |
-| `conversion` | vbUpperCase, vbLowerCase or vbProperCase. |
+| `conversion` | vcUpperCase, vcLowerCase or vcProperCase. |
 
 ## Return value
 
@@ -24,12 +24,12 @@ The changed text.
 ## Example
 
 ```c
-StrConv(L"ada lovelace", vbProperCase)   /* Ada Lovelace */
+StrConv(L"ada lovelace", vcProperCase)   /* Ada Lovelace */
 ```
 
 ## Requirements
 
-Needs `#include "vb.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
+Needs `#include "vc.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
 
 ## See also
 

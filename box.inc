@@ -1,6 +1,8 @@
+/* GNU GPL version 3 with the VisualC Runtime Exception. See LICENSE-EXCEPTION. */
 /* One message box for VisualC and every program it builds. It follows the
    light or dark theme, sizes itself to its text and can ask for a line of
    text. High contrast keeps the standard Windows message box. */
+#include "smooth.inc"
 typedef struct {
     PCWSTR text,title,start; UINT flags; wchar_t **answer;
     HFONT font; HICON icon; COLORREF ink,page,strip,line,button,accent; int dark,footer,unit;
@@ -20,8 +22,7 @@ static LRESULT CALLBACK box_button(HWND c,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR 
         SetDCBrushColor(dc,b->strip); FillRect(dc,&r,GetStockObject(DC_BRUSH));
         COLORREF fill=main?RGB(26,104,213):b->button;
         if(down) fill=RGB(GetRValue(fill)*4/5,GetGValue(fill)*4/5,GetBValue(fill)*4/5);
-        SetDCBrushColor(dc,fill); SetDCPenColor(dc,focus?b->accent:main?fill:b->line);
-        RoundRect(dc,0,0,r.right,r.bottom,round,round);
+        smooth_round(dc,0,0,r.right,r.bottom,round,fill,focus?b->accent:main?fill:b->line,1);
         SelectObject(dc,b->font); SetBkMode(dc,TRANSPARENT); SetTextColor(dc,main?RGB(255,255,255):b->ink);
         DrawTextW(dc,s,-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE|(SendMessageW(c,WM_QUERYUISTATE,0,0)&UISF_HIDEACCEL?DT_HIDEPREFIX:0));
         RestoreDC(dc,saved);
@@ -109,9 +110,7 @@ static INT_PTR CALLBACK box_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         HWND edit=GetDlgItem(w,BOX_ANSWER);
         if(edit) {
             GetWindowRect(edit,&r); MapWindowPoints(NULL,w,(POINT *)&r,2); InflateRect(&r,U(8),U(5));
-            SelectObject(dc,GetStockObject(DC_BRUSH)); SelectObject(dc,GetStockObject(DC_PEN));
-            SetDCBrushColor(dc,b->dark?RGB(18,21,27):RGB(255,255,255)); SetDCPenColor(dc,b->accent);
-            RoundRect(dc,r.left,r.top,r.right,r.bottom,U(8),U(8));
+            smooth_round(dc,r.left,r.top,r.right-r.left,r.bottom-r.top,U(8),b->dark?RGB(18,21,27):RGB(255,255,255),b->accent,1);
         }
         RestoreDC(dc,saved); return TRUE;
     }

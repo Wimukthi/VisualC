@@ -96,16 +96,15 @@ static void draw_well(const DRAWITEMSTRUCT *d) {
     COLORREF p[CODE_COLORS]; int k=(int)d->CtlID-WELL_ID; HDC dc=d->hDC; RECT r=d->rcItem; int saved=SaveDC(dc),h=r.bottom;
     sample_palette(p); SetDCBrushColor(dc,d->itemState&ODS_FOCUS?tile:panel); FillRect(dc,&r,GetStockObject(DC_BRUSH));
     SelectObject(dc,GetStockObject(DC_BRUSH)); SelectObject(dc,GetStockObject(DC_PEN));
-    SetDCBrushColor(dc,p[k]); SetDCPenColor(dc,d->itemState&ODS_FOCUS?blue:muted);
-    RoundRect(dc,2,h/8,h*3/2,h-h/8,h/4,h/4);
+    smooth_round(dc,2,h/8,h*3/2-2,h-h/8-h/8,h/4,p[k],d->itemState&ODS_FOCUS?blue:muted,1);
     r.left=h*3/2+h/3; SetBkMode(dc,TRANSPARENT); SetTextColor(dc,ink); SelectObject(dc,(HFONT)SendMessageW(d->hwndItem,WM_GETFONT,0,0));
     DrawTextW(dc,colorNames[k],-1,&r,DT_SINGLELINE|DT_VCENTER); RestoreDC(dc,saved);
 }
 /* A short program in the chosen font and colors. */
 static void draw_sample(HWND w,const DRAWITEMSTRUCT *d) {
-    static const struct { int color; PCWSTR text; } parts[]={{CODE_DIRECTIVE,L"#include "},{CODE_STRING,L"\"vb.h\""},{-1,NULL},
+    static const struct { int color; PCWSTR text; } parts[]={{CODE_DIRECTIVE,L"#include "},{CODE_STRING,L"\"vc.h\""},{-1,NULL},
         {CODE_COMMENT,L"/* Runs when the button is pressed. */"},{-1,NULL},{CODE_KEYWORD,L"void "},{CODE_CALL,L"greet_click"},{CODE_TEXT,L"("},{CODE_KEYWORD,L"Main "},{CODE_TEXT,L"*form)"},{-1,NULL},{CODE_TEXT,L"{"},{-1,NULL},
-        {CODE_KEYWORD,L"    int "},{CODE_TEXT,L"age = "},{CODE_NUMBER,L"42"},{CODE_TEXT,L";"},{-1,NULL},{CODE_CALL,L"    MsgBox"},{CODE_TEXT,L"("},{CODE_STRING,L"L\"Hello!\""},{CODE_TEXT,L", vbInformation);"},{-1,NULL},{CODE_TEXT,L"}"}};
+        {CODE_KEYWORD,L"    int "},{CODE_TEXT,L"age = "},{CODE_NUMBER,L"42"},{CODE_TEXT,L";"},{-1,NULL},{CODE_CALL,L"    MsgBox"},{CODE_TEXT,L"("},{CODE_STRING,L"L\"Hello!\""},{CODE_TEXT,L", vcInformation);"},{-1,NULL},{CODE_TEXT,L"}"}};
     COLORREF p[CODE_COLORS]; HDC dc=d->hDC; RECT r=d->rcItem; int saved=SaveDC(dc),x=dress_dip(w,12),y=dress_dip(w,8),size=min(16,(int)draft.editorSize);
     sample_palette(p); SetDCBrushColor(dc,p[CODE_BACK]); FillRect(dc,&r,GetStockObject(DC_BRUSH)); SetDCBrushColor(dc,line); FrameRect(dc,&r,GetStockObject(DC_BRUSH));
     HFONT f=CreateFontW(-dress_dip(w,size),0,0,0,400,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,draft.face); HGDIOBJ old=SelectObject(dc,f);

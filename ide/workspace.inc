@@ -25,7 +25,7 @@ static void sync_props(void) {
         if (i==7 && !a && hostFile<0) swprintf_s(buf,256,L"%s  →",*doc.load?doc.load:L"load");
         if (i==8 && a) wcscpy(buf,a->binding);
         update_field(prop[i],buf);
-        EnableWindow(prop[i],i==8?(a && (type_of(a->kind)==1 || type_of(a->kind)==2 || type_of(a->kind)==3 || type_of(a->kind)==7)):(a || i==1 || i==4 || i==5 || (i==7 && hostFile<0)));
+        EnableWindow(prop[i],i==8?(a && (type_of(a->kind)==1 || type_of(a->kind)==2 || type_of(a->kind)==3 || type_of(a->kind)==7 || type_of(a->kind)==KT_NUMBER || type_of(a->kind)==KT_DATE)):(a || i==1 || i==4 || i==5 || (i==7 && hostFile<0)));
     }
     PCWSTR tip=a && (type_of(a->kind)==5 || type_of(a->kind)==6)?
         L"Separate list items with |":L"Anchor: x stretch width, y height,\r\nr pin right, b pin bottom, - fixed.";
@@ -77,7 +77,13 @@ static void commit(int i) {
     if (i==6 && wcslen(s) && (wcslen(s)>3 || s[wcsspn(s,L"xybr-")] || (wcschr(s,'y') && wcschr(s,'b')) || (wcschr(s,'x') && wcschr(s,'r')) || (hostFile>=0 && wcschr(s,'r')))) {
         note(hostFile>=0?L"Use -, x, y, xy, b or xb.":L"Combine x or r with y or b. Use - for a fixed control."); sync_props(); return;
     }
-    if (i==1 && a && type_of(a->kind)>=11 && type_of(a->kind)<=13) {
+    if (i==1 && a && (type_of(a->kind)==KT_DATE || type_of(a->kind)==KT_CALENDAR) && *s) {
+        int y,m,d; wchar_t more;
+        if(swscanf(s,L"%4d-%2d-%2d%lc",&y,&m,&d,&more)!=3 || y<1800 || m<1 || m>12 || d<1 || d>31 || (d==31 && (m==4 || m==6 || m==9 || m==11)) || (m==2 && d>28+(y%4==0 && (y%100!=0 || y%400==0)))) {
+            note(L"Enter the date as year-month-day, for example 2027-03-15, or leave it empty for today."); sync_props(); return;
+        }
+    }
+    if (i==1 && a && ((type_of(a->kind)>=11 && type_of(a->kind)<=13) || (type_of(a->kind)>=KT_PROGRESS && type_of(a->kind)<=KT_NUMBER))) {
         int timer=type_of(a->kind)==13;
         if (!*s || wcslen(s)>9 || s[wcsspn(s,L"0123456789")] || (timer?_wtoi(s)<10:_wtoi(s)<a->low || _wtoi(s)>max(a->low,a->high?a->high:100))) {
             note(timer?L"Timer interval must be at least 10 milliseconds":L"Enter a value between Minimum and Maximum"); sync_props(); return;
@@ -93,7 +99,7 @@ static void commit(int i) {
         n=_wtoi(s);
     }
     remember();
-    if (i==0) { wcscpy(a->name,s); note(L"Renamed. Check references in your C code."); }
+    if (i==0) { rename_holder(a->name,s); wcscpy(a->name,s); note(L"Renamed. Check references in your C code."); }
     if (i==1) wcscpy(a?a->text:doc.title,s);
     if (i==2) a->x=clamp(n,0,doc.width-a->w);
     if (i==3) a->y=clamp(n,0,doc.height-a->h);
@@ -140,7 +146,7 @@ static void pick_command(void) {
         extras++;
         AppendMenuW(root,MF_OWNERDRAW,1001+i,(PCWSTR)&e->info.action);
     }
-    if(extras) AppendMenuW(root,MF_SEPARATOR,0,NULL);
+    if(extras) AppendMenuW(root,MF_SEPARATOR|MF_OWNERDRAW,0,NULL);
     for(int i=0;i<(int)_countof(catalog);i++) {
         if(!(i%14)) {
             group=CreatePopupMenu(); SetMenuInfo(group,&info);
@@ -152,7 +158,7 @@ static void pick_command(void) {
         AppendMenuW(group,MF_OWNERDRAW,i+1,(PCWSTR)&catalog[i].action);
     }
     RECT r; GetWindowRect(prop[7],&r);
-    int choice=TrackPopupMenu(root,TPM_RETURNCMD|TPM_RIGHTALIGN,r.right,r.bottom,0,header,NULL);
+    int choice=track_menu(root,TPM_RETURNCMD|TPM_RIGHTALIGN,r.right,r.bottom);
     DestroyMenu(root); DeleteObject(brush);
     if(choice && current()) {
         const struct CommandInfo *item=choice>=1001?&additions[choice-1001].info:catalog+choice-1;
@@ -238,22 +244,29 @@ static void open_event(void) {
 /* Compare in parent-client pixels before moving a child. Repositioning
    an unchanged HWND generates unnecessary resize and repaint messages.
    Convert the far edge separately to avoid one-pixel gaps at 125% DPI. */
+static int placed; /* Windows that moved, appeared or went away. */
 static void place(HWND w,int x,int y,int width,int height,int visible) {
     int shown=(GetWindowLongPtrW(w,GWL_STYLE)&WS_VISIBLE)!=0;
-    if (!visible) { if (shown) ShowWindow(w,SW_HIDE); return; }
+    if (!visible) { if (shown) { ShowWindow(w,SW_HIDE); placed=1; } return; }
     RECT r; GetWindowRect(w,&r); MapWindowPoints(NULL,GetParent(w),(POINT *)&r,2);
     int left=dip(x),top=dip(y),cx=max(1,dip(x+width)-left),cy=max(1,dip(y+height)-top);
-    if (!shown || r.left!=left || r.top!=top || r.right-left!=cx || r.bottom-top!=cy)
-        SetWindowPos(w,NULL,left,top,cx,cy,SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    if (!shown || r.left!=left || r.top!=top || r.right-left!=cx || r.bottom-top!=cy) {
+        placed=1;
+        /* A window that moves must not carry its old pixels along. */
+        SetWindowPos(w,NULL,left,top,cx,cy,SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW|(r.left!=left || r.top!=top?SWP_NOCOPYBITS:0));
+    }
 }
 static void arrange(void) {
     if (!scale) return;
     RECT r; GetClientRect(frame,&r);
+    /* Panels that open or close move their neighbors. Paint that at once.
+       While the window is resized, painting waits for a quiet moment. */
+    static RECT prior; int resized=!EqualRect(&prior,&r); prior=r; placed=0;
     fullWidth=logical(r.right); fullHeight=logical(r.bottom);
     /* Main.form is the reference size with Output expanded. Reclaim
        hidden panes for the canvas, and split extra height between the
        three right docks. Floating windows own their screen rectangles. */
-    int hostEditor=hostFile>=0 && view;
+    int hostEditor=(hostFile>=0 && view) || plain();
     int shown[FIRST_PANE],right=0;
     for(int i=0;i<PANELS;i++) {
         if(i>=FIRST_PANE) {
@@ -303,6 +316,7 @@ static void arrange(void) {
     resize_fields(rootSpec,fullWidth,fullHeight);
     resize_fields(editorSpec,cw,ch);
     metrics(); redraw();
+    if(placed && !resized) RedrawWindow(frame,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
 }
 static COLORREF blend(COLORREF a,COLORREF b,int p) {
     return RGB((GetRValue(a)*p+GetRValue(b)*(100-p))/100,
@@ -373,6 +387,7 @@ void on_load(Main *m) {
     heading=make(L"STATIC",L"",SS_CENTERIMAGE,501);
     hint=make(L"STATIC",L"",0,502);
     output=make(L"EDIT",L"",ES_MULTILINE|ES_READONLY|WS_VSCROLL|WS_HSCROLL,503);
+    SendMessageW(output,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(dip(10),dip(10)));
     for (int i=0;i<PROPS;i++) {
         labels[i]=make(L"STATIC",propertyKey[i]->text,SS_CENTERIMAGE,510+i);
         prop[i]=make(i==7?L"BUTTON":L"EDIT",L"",WS_TABSTOP|(i==7?BS_OWNERDRAW:ES_AUTOHSCROLL),530+i);
@@ -415,7 +430,7 @@ void on_load(Main *m) {
     reset_view(); m->state.loaded=1;
 }
 
-/* Visual Basic checked a line when the caret left it. So does this. */
+/* A line is checked as soon as the caret leaves it. */
 static void caret_moved(void) {
     static int line=-1,checked=-1; if(!view) return;
     refresh_navigation(); tell_problem();
@@ -443,6 +458,7 @@ int ide_message(UINT msg,WPARAM wp,LPARAM lp) {
     if(msg==WM_TIMER && wp==49) { save_recovery(); return 1; }
     if(msg==WM_TIMER && wp==50) { KillTimer(frame,50); if(hostFile<0 && !dirty) offer_recovery(); reopen_last(); return 1; }
     if(msg==UPDATE_READY) { update_result((int)wp,(Update *)lp); return 1; }
+    if (msg==SAFETY_READY) { safety_result((Safety *)lp); return 1; }
     if (msg==SEMANTIC_READY) { semantic_result((int)wp,(Analysis *)lp); return 1; }
     if (msg==WM_TIMER && wp==47) {
         KillTimer(frame,47);
@@ -459,8 +475,9 @@ int ide_message(UINT msg,WPARAM wp,LPARAM lp) {
     }
     if (msg==WM_CLOSE && selectedProp>=0) commit(selectedProp);
     if (msg==WM_APP+15 || (msg==WM_TIMER && wp==42)) { poll_build(); if (!job) redraw(); return 1; }
-    if (msg==WM_TIMER && wp==43 && !running()) {
-        KillTimer(frame,43); KillTimer(frame,48); redraw();
+    if (msg==WM_TIMER && wp==43) {
+        int shown=show_mistake(); if(running()) return 1;
+        KillTimer(frame,43); KillTimer(frame,48); redraw(); if(shown) return 1;
         DWORD code=0; wchar_t text[180];
         if(child) GetExitCodeProcess(child,&code);
         describe_exit(text,180,code);
@@ -491,6 +508,7 @@ int ide_message(UINT msg,WPARAM wp,LPARAM lp) {
     return 0;
 }
 int ide_key(MSG *m) {
+    if(lesson_key(m)) return 1;
     if(m->message==WM_MOUSELEAVE && m->hwnd==tipOwner) hide_tip();
     /* Arrow keys browse the open list. They never write code by themselves. */
     if(m->message==WM_KEYDOWN && (m->hwnd==navObject || m->hwnd==navEvent)) {
@@ -582,9 +600,9 @@ int ide_key(MSG *m) {
     if (ctrl && (key==VK_F4 || key=='W')) { command(CLOSETAB); return 1; }
     if (ctrl && key==VK_F5) { command(DEBUGRUN); return 1; }
     if (ctrl && key=='S') { save_project(shift); return 1; }
-    if (ctrl && key=='N') { new_click(app); return 1; }
+    if (ctrl && key=='N') { command(NEW); return 1; }
     if (ctrl && key=='O') { open_click(app); return 1; }
-    if (key==VK_F1) { if(ctrl) command(SHORTCUTS); else help_here(); return 1; }
+    if (key==VK_F1) { if(shift) command(LESSONS); else if(ctrl) command(SHORTCUTS); else help_here(); return 1; }
     if(hostFile>=0 && view && key==VK_F4 && !ctrl) { command(PANE0+1); return 1; }
     if (key==VK_F4) { toggle_panel(PROPERTIES,1); scroll_rows(-list_rows()); SetFocus(prop[current()?0:1]); return 1; }
     if (ctrl && (key=='R' || key=='T')) { toggle_panel(key=='T'?TOOLS:PROJECT,1); return 1; }

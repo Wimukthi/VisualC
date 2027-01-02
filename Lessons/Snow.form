@@ -1,0 +1,4 @@
+Snow|1 672 472 50 50
+.load=form_load nomax=1
+PictureBox picture1 16 16 640 440 - - 
+Timer timer1 600 400 28 28 - snow_tick 15

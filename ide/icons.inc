@@ -5,7 +5,7 @@ static HDC atlas;
 static HBITMAP sprites;
 static int iconSize;
 static COLORREF iconPanel,iconInk;
-enum { PIN_ICON=82, FLOAT_ICON, ICONS=LAST_COMMAND };
+enum { PIN_ICON=96, FLOAT_ICON, ICONS=LAST_COMMAND };
 static void art(HDC dc,int id) {
     COLORREF b=RGB(255,0,0),m=RGB(0,255,0),clear=0;
 #define F(c) SetDCBrushColor(dc,c)
@@ -16,6 +16,7 @@ static void art(HDC dc,int id) {
 #define PLUS(x,y) do { R(m,(x)-4,(y)-1,8,2); R(m,(x)-1,(y)-4,2,8); } while(0)
     switch(id) {
     case NEWPANE: case NEWMENU: case NEWBAR: case NEWCOMMAND: case NEW: R(b,4,2,13,19); R(clear,6,4,9,15); R(clear,10,11,10,11); PLUS(16,17); break;
+    case LESSONS: P(b,{12,3},{23,8},{12,13},{1,8}); P(m,{5,12},{12,15},{19,12},{19,17},{12,20},{5,17}); R(b,21,9,2,8); break;
     case OPEN: case PANE0+1: case 75:
         P(b,{2,4},{10,4},{12,6},{21,6},{21,19},{2,19});
         P(m,{5,9},{23,9},{20,20},{2,20}); break;
@@ -85,6 +86,17 @@ static void art(HDC dc,int id) {
     /* Commands that previously only appeared in text menus can now be
        placed on either strip. Give them a visible generic command glyph. */
     default: B(3,4,18,16); R(m,6,8,12,2); R(m,6,13,8,2); break;
+    case 82: R(b,2,8,20,14); R(clear,4,10,16,10); R(b,2,3,8,6); R(m,12,4,8,3); break;
+    case 83: B(1,7,22,10); R(m,4,10,10,4); break;
+    case 84: R(b,1,11,22,2); O(m,9,7,10,10); break;
+    case 85: B(1,5,22,14); R(b,15,5,2,14); P(m,{17,10},{21,10},{19,7}); P(m,{17,13},{21,13},{19,16}); R(m,6,9,2,6); break;
+    case 86: B(2,4,20,18); R(b,2,4,20,5); R(m,6,2,2,4); R(m,16,2,2,4); R(m,13,14,5,5); break;
+    case 87: B(2,3,20,19); R(b,2,3,20,5); for(int y=10;y<20;y+=4) for(int x=5;x<19;x+=5) R(x==10 && y==14?m:b,x,y,3,2); break;
+    case 88: B(1,3,22,18); R(b,1,3,22,5); R(b,9,3,2,18); R(m,13,11,7,2); R(m,13,15,7,2); R(b,4,11,4,2); R(b,4,15,4,2); break;
+    case 89: R(b,2,2,8,5); R(b,5,7,2,13); R(b,7,11,4,2); R(b,7,18,4,2); R(m,11,9,10,6); R(m,11,16,10,6); break;
+    case 90: B(2,2,20,20); R(m,6,6,6,6); R(b,14,7,5,2); R(b,14,10,5,2); R(b,6,14,13,2); R(b,6,17,9,2); break;
+    case 91: O(b,1,8,12,9); O(clear,3,10,8,5); O(m,11,8,12,9); O(clear,13,10,8,5); R(b,8,12,8,2); break;
+    case 92: B(1,3,22,18); R(m,3,15,12,4); R(b,16,15,5,4); break;
     case 80: B(2,2,13,13); B(9,9,13,13); R(m,10,10,4,4); break;
     }
 #undef PLUS

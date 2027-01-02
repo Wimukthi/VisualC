@@ -84,7 +84,7 @@ static int storage_test(wchar_t *base) {
     open_extra(0); capture_source(); if(!wcsstr(source[2],L"2*n")) return 34;
     if(add_extra(L"..\\x.c") || add_extra(L"ui.h") || extraCount!=2) return 35;
     swprintf_s(base,MAX_PATH,L"%s\\store",jobdir); CreateDirectoryW(jobdir,NULL); CreateDirectoryW(base,NULL);
-    GetFullPathNameW(base,MAX_PATH,path,NULL); wcscat(path,L"\\Store.form"); wcscpy(base,path);
+    GetFullPathNameW(base,MAX_PATH,path,NULL); wcscat(path,L"\\Store.visualc"); wcscpy(base,path);
     if(!extra_path(file,base,L"red.png")) return 36;
     FILE *png=_wfopen(file,L"wb"); if(!png) return 36;
     fwrite(redPixel,1,sizeof redPixel,png); fclose(png);
@@ -100,7 +100,7 @@ static int storage_test(wchar_t *base) {
     HANDLE lock=CreateFileW(code,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
     if(!store_page() || write_project(base)) return 40;
     CloseHandle(lock);
-    if(!read_file(base,text) || !parse(text,&copy) || copy.controls[0].x!=left) return 41;
+    if(!file_for(file,base,0,0) || !read_file(file,text) || wcschr(text,'%') || !parse(text,&copy) || copy.controls[0].x!=left) return 41;
     swprintf_s(file,MAX_PATH,L"%s.tmp%lu",base,GetCurrentProcessId()); if(GetFileAttributesW(file)!=INVALID_FILE_ATTRIBUTES) return 42;
     /* A second program's edit is noticed. Our own save is not. */
     if(disk_changed(which) || !save_project(0) || disk_changed(which)) return 43;
@@ -119,6 +119,48 @@ static int storage_test(wchar_t *base) {
     dirty=0; load_project(base);
     if(folder_owner(L"work12",L"work")!=12 || folder_owner(L"work12x",L"work") || folder_owner(L"worker",L"work")) return 50;
     return 0;
+}
+/* The project file by itself: names of its own, mistakes, removed forms and
+   projects of version 0.2.0. Ends with the project of the caller open. */
+static int project_file_test(PCWSTR kept) {
+    static wchar_t text[CAP],old[CAP]; wchar_t dir[MAX_PATH],base[MAX_PATH],file[MAX_PATH]; static ProjectFile p;
+    static const struct { PCWSTR text; int line; } bad[]={{L"name = A\r\nform = A.form\r\ncolour = red\r\n",3},{L"form = ..\\A.form",1},{L"form = A.form\nform = a.form",2},
+        {L"theme = pink",1},{L"version = 1.0",1},{L"source = ui.h",1},{L"form",1},{L"# nothing\r\nname = A",0},{L"form = A.form\nstart = B.form",0},{L"type = console\ncode = A.c",0},{L"name = two words",1}};
+    for(size_t i=0;i<_countof(bad);i++) {
+        wcscpy(text,bad[i].text); int ok=read_project(text,&p); free(p.forms); p.forms=NULL;
+        if(ok || p.line!=bad[i].line) { wprintf(L"Case %d: %d, line %d\n",(int)i,ok,p.line); return 51; }
+    }
+    wcscpy(text,L"  # comment\n\n FORM=x\n"); if(read_project(text,&p) || p.line!=3) return 51;
+    swprintf_s(dir,MAX_PATH,L"%s\\named",jobdir); CreateDirectoryW(dir,NULL); GetFullPathNameW(dir,MAX_PATH,base,NULL); wcscat(base,L"\\My game.visualc");
+    dirty=0; new_click(app); add(0,16,16,NULL); add_form(); add_form(); first=2; wcscpy(path,base);
+    if(!save_project(0) || !file_for(file,base,2,0) || wcscmp(leaf_of(file),L"My game.Form3.form") || GetFileAttributesW(file)==INVALID_FILE_ATTRIBUTES) return 52;
+    /* Form 2 gets another name, as someone might do by hand. */
+    for(int i=0;i<3;i++) { wchar_t to[MAX_PATH]; if(!file_for(file,base,1,i) || !part_path(to,base,L"Scores",0,i) || !MoveFileExW(file,to,MOVEFILE_REPLACE_EXISTING)) return 53; }
+    if(!read_file(base,text)) return 53;
+    for(wchar_t *at;(at=wcsstr(text,L"My game.Form2.form"))!=NULL;) { memmove(at+11,at+18,(wcslen(at+18)+1)*sizeof *at); wmemcpy(at,L"Scores.form",11); }
+    if(!write_file(base,text)) return 53;
+    dirty=0; load_project(base);
+    if(_wcsicmp(path,base) || forms!=3 || first!=2 || wcscmp(pages[1].file,L"Scores") || *pages[0].file || *pages[2].file) return 54;
+    wcscpy(old,project_source(base)); if(wcscmp(old,text)) return 54;
+    /* The third form moves up to the second place and its old files go. */
+    if(!store_page()) return 55;
+    free_page(pages+1); pages[1]=pages[2]; forms=2; first=1; active=0; dirty=1; load_page(0,0);
+    if(!save_project(0)) return 55;
+    if(!part_path(file,base,L"Scores",0,0) || GetFileAttributesW(file)!=INVALID_FILE_ATTRIBUTES || !part_path(file,base,L"My game.Form3",0,1) || GetFileAttributesW(file)!=INVALID_FILE_ATTRIBUTES ||
+        !part_path(file,base,L"My game.Form2",0,1) || GetFileAttributesW(file)==INVALID_FILE_ATTRIBUTES) return 56;
+    /* A program without windows saves its two files under plain names. */
+    GetFullPathNameW(dir,MAX_PATH,base,NULL); wcscat(base,L"\\Tool.visualc"); dirty=0; new_project(KIND_CONSOLE,L"Tool"); wcscpy(path,base);
+    if(!save_project(0) || !file_for(file,base,0,2) || wcscmp(leaf_of(file),L"Tool.h") || GetFileAttributesW(file)==INVALID_FILE_ATTRIBUTES ||
+        !part_path(file,base,L"Tool",0,0) || GetFileAttributesW(file)!=INVALID_FILE_ATTRIBUTES) return 57;
+    /* Version 0.2.0 had only forms. Saving adds the project file. */
+    GetFullPathNameW(dir,MAX_PATH,base,NULL); wcscat(base,L"\\Old.form"); wcscpy(file,base); dirty=0;
+    write_file(file,L"Old one|1 400 300 50 50 1 1 1 0 Oldie 2 0 1 3 2 1\r\n% more.c\r\nButton go 16 16 96 32 - - Go\r\n");
+    extra_path(file,base,L"Old.c"); write_file(file,L"int a;\r\n"); extra_path(file,base,L"Old.state.h"); write_file(file,L"typedef struct { int b; } MainState;\r\n"); extra_path(file,base,L"more.c"); write_file(file,L"int c;\r\n");
+    load_project(base);
+    if(wcscmp(leaf_of(path),L"Old.visualc") || !dirty || doc.count!=1 || extraCount!=1 || settings.optimize!=1 || settings.strict || settings.theme!=2 || settings.major!=3 || wcscmp(settings.name,L"Oldie")) return 58;
+    imported=0; if(!save_project(0)) return 58; /* Without a change to the recent projects. */
+    dirty=0; load_project(base); if(dirty || doc.count!=1 || extraCount!=1 || settings.major!=3) return 59;
+    dirty=0; load_project(kept); return _wcsicmp(path,kept)?59:0;
 }
 static int shown_pixel(HWND item,COLORREF want) {
     /* The form paints pictures for the control, so capture all of it. */
@@ -263,8 +305,10 @@ int project_test(void) {
     wchar_t base[MAX_PATH];
     int result=editing_test();
     if(!result) result=storage_test(base);
+    if(!result) result=project_file_test(base);
     if(!result) result=application_test(base);
     if(!result) result=dialog_test();
+    if(result) wprintf(L"Project test stopped at %d.\n",result);
     nbreak=0; dirty=0;
     return result;
 }

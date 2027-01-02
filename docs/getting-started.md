@@ -2,6 +2,9 @@
 
 # Your first program
 
+> [!TIP]
+> New to programming? **Help → Learn C** starts from zero with small projects such as a paint program and a game. See [Learn C](learn-c.md).
+
 In ten minutes you draw a window, write one line of C and have a program that runs on any 64-bit Windows 10 or 11 computer.
 
 ## Look around
@@ -23,7 +26,7 @@ Rest the pointer on any button, tab or tool to read what it does.
 
 ## Draw the window
 
-1. Choose **File → New Project**.
+1. Choose **File → New Project**, then **Windowed program**. [Types of projects](project-types.md) describes the others.
 2. Drag a **Label** from the toolbox onto the form, then a **TextBox**, then a **Button**.
 3. Click the label. In Properties, change **Text** to `What is your name?` and press Enter.
 4. Click the button and change its **Text** to `Say hello`.
@@ -33,7 +36,7 @@ Rest the pointer on any button, tab or tool to read what it does.
 Double-click the button. VisualC writes an empty function and puts the caret inside it. This function runs whenever the button is pressed. Type one line:
 
 ```c
-MsgBox(Concat(L"Hello ", TextOf(form->text1), L"!"), vbInformation);
+MsgBox(Concat(L"Hello ", TextOf(form->text1), L"!"), vcInformation);
 ```
 
 - `form->text1` is the text box. Every control is reached by its name this way.
@@ -49,14 +52,15 @@ Press **F5**. Type your name and click the button.
 
 ## Save and share
 
-- **Ctrl+S** saves the project. Choose a folder of its own, because a project consists of several files.
-- **File → Make Application.exe** writes one exe file. Copy it to another computer and start it there. It needs no installation.
+- **Ctrl+S** saves the project. Choose a folder of its own, because a project consists of [several files](projects.md#the-project-file). Later, double-click the file that ends in `.visualc` to open it again.
+- **File → Export Program** writes one exe file. Copy it to another computer and start it there. It needs no installation. The program is yours: you may share or sell it under any license. [More about the license](../README.md#license)
 
 > [!TIP]
 > Press **F2** for a searchable list of all built-in functions, or **F1** on a control to open its page in this documentation.
 
 ## Next steps
 
+- [Learn C](learn-c.md) teaches the language with small games.
 - [Tutorial: a booking form](tutorial-booking.md) uses dates, files, settings and checks.
 - [Design a form](designer.md) explains placing, aligning and resizing.
 - [Write code](code-editor.md) shows the event lists, error checking and suggestions.

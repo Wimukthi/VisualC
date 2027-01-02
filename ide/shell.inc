@@ -18,6 +18,10 @@ static int copiedCount;
 static int running(void);
 static void stop_child(void) {
     EnumWindows(stop_window,GetProcessId(child));
+    /* The window of a console program can belong to any process in it. */
+    struct { JOBOBJECT_BASIC_PROCESS_ID_LIST list; ULONG_PTR more[63]; } all={0};
+    if(childJob && QueryInformationJobObject(childJob,JobObjectBasicProcessIdList,&all,sizeof all,NULL))
+        for(DWORD i=0;i<all.list.NumberOfProcessIdsInList;i++) EnumWindows(stop_window,(LPARAM)all.list.ProcessIdList[i]);
     SetTimer(frame,48,3000,NULL); note(L"Closing the application…");
 }
 static void stop_overdue(void) {
@@ -25,7 +29,7 @@ static void stop_overdue(void) {
     if(!running()) return;
     HANDLE target=child;
     if(vc_message(frame,L"The application is still running. End it now? Anything unsaved in it is lost.",L"Stop application",MB_YESNO|MB_DEFBUTTON2)==IDYES &&
-       child==target && running()) TerminateProcess(child,1);
+       child==target && running()) { if(childJob) TerminateJobObject(childJob,1); TerminateProcess(child,1); }
 }
 static int running(void) { return child && WaitForSingleObject(child,0)==WAIT_TIMEOUT; }
 /* All entry points, including keyboard shortcuts, pass through this gate.
@@ -35,6 +39,11 @@ static int enabled(int id) {
     if(hostFile>=0 && (id==PROJSET || id==ADDFORM || id==STARTFORM || id==EXPORT || id==SAVEAS ||
         id==MARK || id==DEBUGRUN || id==TYPEINFO || id==REFS || id==CHECKC || id==PARAMS || id==GOTODEF ||
         id==MOREPROPS || id==FORMOPTS || id==APPMENU || id==PROJFILES || id==REMOVEFORM)) return 0;
+    /* Only projects with forms have a designer. A library cannot start. */
+    if(plain() && (id==DESIGN || id==ADDFORM || id==REMOVEFORM || id==STARTFORM || id==NEXTFORM || id==PREVFORM || id==FORM || id==EVENT ||
+        id==MOREPROPS || id==FORMOPTS || id==APPMENU || id==GRID || id==ZOOMIN || id==ZOOMOUT || id==FIT || id==PANE0+TOOLS || id==PANE0+PROPERTIES || id==PANE0+LAYOUT ||
+        (id>=INSERT0 && id<INSERT0+NT))) return 0;
+    if(id==DEBUGRUN && hostFile<0 && !runnable(settings.kind)) return 0;
     if (id==DEBUGRUN || (id==RUN && debugging())) return !job && !running() && (!debugging() || session.paused);
     if (id==STOP) return running() || debugging() || (job && !canceling);
     if (id==PAUSEAPP) return debugging() && !session.paused;
@@ -58,7 +67,8 @@ static int enabled(int id) {
 }
 static int checked(int id) {
     if(id>=EXT_BASE && id<EXT_BASE+numberedCount) return extension_checked(builtExtensions+id-EXT_BASE);
-    if (id>=PANE0 && id<PANE0+4) return !hidden[id-PANE0];
+    if (id>=PANE0 && id<PANE0+4) return !hidden[id-PANE0] && (!plain() || id==PANE0+PROJECT);
+    if(id==GRID && plain()) return 0;
     if (id>=DESIGN && id<=STATE) return id==DESIGN+view;
     return (id==FORMATBAR && layoutBar) || (id==GRID && grid>1) || (id==TOOLBAR && toolbar) || (id==OUTPUT && showlog);
 }
@@ -92,7 +102,7 @@ static void command(int id) {
     case FINDNEXT: if(view) find_next(0); else quick_find(); return;
     case FOLD: case CONTRACT: case EXPAND: outline_action(id==FOLD?0:id==CONTRACT?1:-1,caret()); return;
     case PROJSET: DialogBoxW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(102),frame,settings_dialog); break;
-    case NEW: new_click(app); break;
+    case NEW: show_dialog(113,new_dialog); break;
     case OPEN: open_click(app); break;
     case SAVE: case SAVEAS: save_project(id==SAVEAS); break;
     case QUIT: PostMessageW(frame,WM_CLOSE,0,0); break;
@@ -145,7 +155,7 @@ static void command(int id) {
     case STEP: debug_action(DBG_STEP); break;
     case INTO: debug_action(DBG_INTO); break;
     case PAUSEAPP: debug_action(DBG_PAUSE); break;
-    case RUN: if(hostFile>=0) { host_build(1); return; } if (debugging() || nbreak) debug_action(DBG_RESUME); else run_click(app); break;
+    case RUN: if(hostFile>=0) { host_build(1); return; } if (debugging() || (nbreak && runnable(settings.kind))) debug_action(DBG_RESUME); else run_click(app); break;
     case STOP: if (debugging()) debug_action(DBG_END);
         else if(job) { canceling=1; cancel_build(); note(L"Canceling the build…"); }
         else stop_child();
@@ -162,6 +172,7 @@ static void command(int id) {
     case OPTIONS: show_dialog(103,options_dialog); break;
     case UPDATES: check_updates(1); break;
     case GUIDE: open_help(NULL); break;
+    case LESSONS: open_lessons(); return;
     }
     redraw();
 }
@@ -257,7 +268,7 @@ static void append_creators(HMENU menu) {
         AppendMenuW(menu,MF_OWNERDRAW|(enabled(a->id)?0:MF_GRAYED),CREATE_BASE+a->id,(PCWSTR)a);
         count++;
     }
-    if(count) AppendMenuW(menu,MF_SEPARATOR,0,NULL);
+    if(count) AppendMenuW(menu,MF_SEPARATOR|MF_OWNERDRAW,0,NULL);
 }
 /* Owner-drawn items borrow pointers to immutable Action records. The
    popup is synchronous, so destroy its native resources before dispatching
@@ -267,12 +278,14 @@ static void action_popup(const Action *list,int x,int y) {
     HBRUSH brush=CreateSolidBrush(panel);
     MENUINFO info={sizeof info,MIM_BACKGROUND,0,0,brush};
     SetMenuInfo(menu,&info);
-    for (const Action *a=list;a->id;a++) {
+    /* A long menu stands in two columns, so it fits a small screen. */
+    int count=0,at=0; while(list[count].id) count++;
+    for (const Action *a=list;a->id;a++,at++) {
         if(hostFile<0 && a->id>=NEWPANE && a->id<=NEWCOMMAND) continue;
-        if (a->id<0) AppendMenuW(menu,MF_SEPARATOR,0,NULL);
-        else AppendMenuW(menu,MF_OWNERDRAW|(enabled(a->id)?0:MF_GRAYED),a->id,(PCWSTR)a);
+        if (a->id<0) AppendMenuW(menu,MF_SEPARATOR|MF_OWNERDRAW,0,NULL);
+        else AppendMenuW(menu,MF_OWNERDRAW|(enabled(a->id)?0:MF_GRAYED)|(count>24 && at==(count+1)/2?MF_MENUBARBREAK:0),a->id,(PCWSTR)a);
     }
-    int id=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,x,y,0,header,NULL);
+    int id=track_menu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,x,y);
     DestroyMenu(menu); DeleteObject(brush); menuHot=-1;
     if (id) command(id);
     InvalidateRect(header,NULL,FALSE);
@@ -289,7 +302,7 @@ static void more_menus(void) {
         AppendMenuW(root,MF_OWNERDRAW,i+1,(PCWSTR)&items[i]);
     }
     POINT pt={dip(fullWidth-34),dip(30)}; ClientToScreen(header,&pt);
-    int pick=TrackPopupMenu(root,TPM_RETURNCMD|TPM_RIGHTALIGN,pt.x,pt.y,0,header,NULL);
+    int pick=track_menu(root,TPM_RETURNCMD|TPM_RIGHTALIGN,pt.x,pt.y);
     DestroyMenu(root); DeleteObject(brush); free(items);
     if(pick) popup(pick-1,pt.x,pt.y);
 }
@@ -304,7 +317,7 @@ static void more_strips(void) {
         AppendMenuW(menu,MF_OWNERDRAW,i+1,(PCWSTR)&items[i]);
     }
     POINT pt={dip(fullWidth-36),dip(overflowTop+34)}; ClientToScreen(header,&pt);
-    int pick=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,pt.x,pt.y,0,header,NULL);
+    int pick=track_menu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,pt.x,pt.y);
     DestroyMenu(menu); DeleteObject(brush);
     free(items);
     if(pick) action_popup(extraBar[pick-1]->actions,pt.x,pt.y);
@@ -333,11 +346,7 @@ static LRESULT CALLBACK editor_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if(msg==WM_KEYUP || msg==WM_LBUTTONUP || msg==EM_SETSEL) nav_soon();
     return CallWindowProcW(oldEditor,w,msg,wp,lp);
 }
-static void menu_open(int i) {
-    POINT p={dip(menu_x(i)),dip(29)};
-    ClientToScreen(header,&p); menuHot=i; InvalidateRect(header,NULL,FALSE); UpdateWindow(header);
-    popup(i,p.x,p.y);
-}
+#include "menus.inc"
 static void damage_chrome(HWND w,int m,int b) {
     if (m>=0) damage(w,menu_x(m),0,menu_x(m+1)-menu_x(m),30);
     if(customBarCount && b>0 && b<(EXT_BASE+surfaceCount))
@@ -352,7 +361,7 @@ static LRESULT CALLBACK chrome_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_MEASUREITEM: {
         MEASUREITEMSTRUCT *m=(void *)lp;
         const Action *a=(const Action *)m->itemData;
-        m->itemHeight=dip(a && a->h?a->h:29); m->itemWidth=dip(a && a->w?a->w:324); return TRUE;
+        m->itemHeight=dip(a?a->h?a->h:29:9); m->itemWidth=dip(a && a->w?a->w:324); return TRUE;
     }
     case WM_DRAWITEM: {
         DRAWITEMSTRUCT *d=(void *)lp;
@@ -361,6 +370,7 @@ static LRESULT CALLBACK chrome_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         SetViewportOrgEx(dc,d->rcItem.left,d->rcItem.top,NULL); SetBkMode(dc,TRANSPARENT);
         int width=logical(d->rcItem.right-d->rcItem.left);
         int height=logical(d->rcItem.bottom-d->rcItem.top);
+        if(!a) { box(dc,0,0,width,height,panel); box(dc,8,height/2,width-16,1,line); RestoreDC(dc,old); return TRUE; }
         box(dc,0,0,width,height,(d->itemState&ODS_SELECTED)?tile:panel);
         COLORREF c=(d->itemState&ODS_DISABLED)?muted:ink;
         if (checked(a->id)) label(dc,0,0,32,height,L"✓",blue,3);
@@ -390,8 +400,11 @@ static LRESULT CALLBACK chrome_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         }
         box(dc,0,29,fullWidth,1,line);
         if (toolbar || layoutBar) {
+            box(dc,0,30,fullWidth,fullHeight-30,blend(ink,panel,9));
             if (fullWidth>1390) label(dc,fullWidth-226,31,214,34,job?L"Building…":debugging()?L"Debugging":running()?L"Running":settings.optimize==1?L"Size    /    C17    /    x64":settings.optimize==2?L"No optimization   /   x64":L"Speed    /    C17    /    x64",muted,1);
-            box(dc,0,66,fullWidth,1,line);
+            /* The toolbar has a shade of its own, and a strong line ends it. */
+            RECT all; GetClientRect(w,&all); int end=logical(all.bottom);
+            box(dc,0,end-2,fullWidth,2,blend(ink,panel,38));
         }
         custom_strip(dc,0,0,NULL);
         present_buffer(&chromeBuffer,dc,target,ps.rcPaint);

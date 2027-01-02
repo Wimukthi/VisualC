@@ -10,6 +10,7 @@ A picture with a border.
 
 ```c
 ui_picture(form->picture1, L"photo.jpg");
+ui_draw_circle(form->picture1, 60, 60, 24, 0xFFD040);
 ```
 
 ## Properties
@@ -41,6 +42,11 @@ ui_picture(form->picture1, L"photo.jpg");
 ## Useful functions
 
 - [ui_picture](../functions/ui_picture.md)  Shows another picture.
+- [ui_draw_clear](../functions/ui_draw_clear.md)  Fills the whole picture with one color.
+- [ui_draw_line](../functions/ui_draw_line.md)  Draws a smooth line with round ends.
+- [ui_draw_circle](../functions/ui_draw_circle.md)  Draws a filled circle.
+- [ui_draw_box](../functions/ui_draw_box.md)  Draws a filled rectangle.
+- [ui_draw_text](../functions/ui_draw_text.md)  Writes words into the picture.
 
 ## Facts
 

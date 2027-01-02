@@ -2,7 +2,7 @@
 
 # ui_range
 
-Changes the limits of a scroll bar.
+Changes the smallest and the largest value.
 
 ## Syntax
 
@@ -14,9 +14,9 @@ void ui_range(UiControl control, int low, int high)
 
 | Name | Meaning |
 |---|---|
-| `control` | A scroll bar. |
-| `low` | The value at the left or top end. |
-| `high` | The value at the right or bottom end. |
+| `control` | A Slider, NumberBox, ProgressBar or scroll bar. |
+| `low` | The smallest value. |
+| `high` | The largest value. |
 
 ## Return value
 

@@ -11,7 +11,7 @@ enum { CHECK, UNCHECK, CHOICE, NUMBER, COLOR, TEXTROW, FACE, EVENTROW };
 #define ROW_FACE FACE
 #define ROW_EVENT EVENTROW
 #define WIDE(s) VC_WIDEN(s)
-typedef struct { PCWSTR label; int kind; size_t at; int argument,largest; PCWSTR controls,choices,help; unsigned mask; } SheetRow;
+typedef struct { PCWSTR label; int kind; size_t at; int argument,largest; PCWSTR controls,choices,help; unsigned long long mask; } SheetRow;
 /* Limits come from the storage lines of the same file. */
 enum {
 #define PROP_NUMBER(key,field,largest) TOP_##field=largest,
@@ -56,10 +56,10 @@ static void prepare_rows(void) {
     for(size_t i=0;i<_countof(controlRows);i++) {
         SheetRow *r=controlRows+i; PCWSTR list=r->controls; int invert=*list=='~';
         if(*list=='*') continue;
-        wchar_t words[200]; swprintf_s(words,200,L" %s ",list+invert);
+        wchar_t words[500]; swprintf_s(words,500,L" %s ",list+invert);
         for(int k=0;k<NT;k++) {
             wchar_t word[40]; swprintf_s(word,40,L" %s ",tools[k].type);
-            if((wcsstr(words,word)!=NULL)!=invert) r->mask|=1u<<k;
+            if((wcsstr(words,word)!=NULL)!=invert) r->mask|=1ull<<k;
         }
     }
 }

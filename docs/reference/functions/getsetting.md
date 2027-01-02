@@ -31,7 +31,7 @@ ui_text(form->text1, GetSetting(L"Notes", L"Window", L"Title", L"Untitled"));
 
 ## Requirements
 
-Needs `#include "vb.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
+Needs `#include "vc.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
 
 ## See also
 

@@ -101,13 +101,15 @@ static int run_analysis(Analysis *a) {
     swprintf_s(dir,160,L"%hs",r->dir);
     CreateDirectoryW(jobdir,NULL); CreateDirectoryW(dir,NULL);
     swprintf_s(name,200,L"%s\\state.h",dir);
-    if (!priorState || strcmp(priorState,r->state)) {
+    /* Adding or removing a project file clears this folder. */
+    if (!priorState || strcmp(priorState,r->state) || GetFileAttributesW(name)==INVALID_FILE_ATTRIBUTES) {
         FILE *headerFile=_wfopen(name,L"wb");
         if (!headerFile) return 0;
         fputs(r->state,headerFile); if (fclose(headerFile)) return 0;
         free(priorState); priorState=_strdup(r->state);
     }
-    if (!last || wcscmp(last,a->layout)) {
+    swprintf_s(name,200,L"%s\\Main.ui.h",dir);
+    if (!last || wcscmp(last,a->layout) || GetFileAttributesW(name)==INVALID_FILE_ATTRIBUTES) {
         swprintf_s(name,200,L"%s\\Main.form",dir);
         if (!write_file(name,a->layout) || semantic_header(r->dir)) return 0;
         free(last); last=_wcsdup(a->layout);
@@ -138,6 +140,12 @@ static Analysis *analysis_input(int mode,int pos,int start) {
         wchar_t dir[160]; swprintf_s(dir,160,L"%s\\semantic",jobdir);
         CreateDirectoryW(jobdir,NULL);
         if(snapshot_extras(dir)) writtenExtras=extraRevision;
+    }
+    if(plain()) {
+        /* The service keeps the header of the main source as state.h. */
+        wchar_t dir[160],file[200]; swprintf_s(dir,160,L"%s\\semantic",jobdir); swprintf_s(file,200,L"%s\\Main.h",dir);
+        CreateDirectoryW(jobdir,NULL); CreateDirectoryW(dir,NULL);
+        if(GetFileAttributesW(file)==INVALID_FILE_ATTRIBUTES) write_file(file,L"#pragma once\n#include \"state.h\"\n");
     }
     Analysis *a=calloc(1,sizeof *a);
     if (!a) return NULL;
@@ -183,6 +191,7 @@ static void describe_choice(int);
 static void take_problems(const Request *);
 static void list_problems(void);
 static void tell_problem(void);
+static void start_safety(int stamp);
 static int problemCount;
 static void damage_badge(void) { RECT r={0,dip(34),dip(cw),dip(36+nav_height())}; InvalidateRect(canvas,&r,FALSE); }
 static void semantic_result(int ok,Analysis *a) {
@@ -204,6 +213,7 @@ static void semantic_result(int ok,Analysis *a) {
             if (r->mode==VC_CHECK) {
                 showlog=1; arrange(); note(problemCount?L"Double-click a line to go there    •    F8  Next problem    •    Ctrl+.  Quick fix":L"No problems found");
             } else tell_problem();
+            start_safety(r->stamp);
         } else if (r->mode==VC_DEFINITION) {
             if (r->line && r->target) {
                 if(r->target!=view) switch_view(r->target);
@@ -220,7 +230,7 @@ static void semantic_result(int ok,Analysis *a) {
             /* Described functions lead the list. The rest keeps its order. */
             int rows=0,n=editor_text(),from=clamp(r->start,0,n),typed=clamp(r->pos,from,n)-from;
             int member=from && (codeText[from-1]=='.' || (from>1 && codeText[from-1]=='>' && codeText[from-2]=='-'));
-            if(!member && typed && view!=2) for(size_t i=0;i<_countof(functionHelp) && rows<40;i++) if(!wcsncmp(functionHelp[i].name,codeText+from,typed)) {
+            if(!member && typed && view!=2) for(size_t i=0;i<_countof(functionHelp) && rows<40;i++) if(fits_project(functionHelp[i].name) && !wcsncmp(functionHelp[i].name,codeText+from,typed)) {
                 SendMessageW(completion,LB_ADDSTRING,0,(LPARAM)functionHelp[i].name); wcscpy_s(signatures[rows++],256,functionHelp[i].syntax);
             }
             int led=rows;

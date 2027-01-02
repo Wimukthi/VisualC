@@ -1,3 +1,4 @@
+/* GNU GPL version 3 with the VisualC Runtime Exception. See LICENSE-EXCEPTION. */
 #define UNICODE
 #define COBJMACROS
 #include <windows.h>
@@ -5,17 +6,20 @@
 #include <wincodec.h>
 #include <dwmapi.h>
 #include <stdio.h>
+#include <commctrl.h>
 #include <stddef.h>
 #include <stdlib.h>
 #include <errno.h>
 #include <limits.h>
-enum { None, Label, Button, Edit, TextBox, CheckBox, Radio, ListBox, ComboBox, Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, DriveListBox, DirListBox, FileListBox, Shape, Line, Data, OLE, ActiveX };
+enum { None, Label, Button, Edit, TextBox, CheckBox, Radio, ListBox, ComboBox, Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, DriveListBox, DirListBox, FileListBox, Shape, Line, Data, OLE, ActiveX,
+    TabControl, ProgressBar, Slider, NumberBox, DatePicker, Calendar, ListView, TreeView, RichTextBox, LinkLabel, StatusBar };
 #define VISUALC_RUNTIME
 #ifndef VC_HEADER
 #define VC_HEADER "Main.ui.h"
 #define VC_CLASS L"VisualCMain"
 #endif
 #include VC_HEADER
+#include "widgets.h"
 #ifdef IDE
 #include "build.h"
 #include "installed.inc"
@@ -25,6 +29,7 @@ int fixture_headers(PCWSTR dest) {
 void on_load(Main *);
 void set_theme(Main *,int);
 void startup_preferences(void);
+void open_named(const wchar_t *);
 void open_self(void);
 int can_close(Main *);
 void ide_layout(UINT,HFONT,COLORREF,COLORREF,COLORREF,COLORREF,COLORREF);
@@ -68,7 +73,7 @@ static int px(int dip) { return MulDiv(dip,(int)dpi,96); }
 enum {
     P_DISABLED=1, P_HIDDEN=2, P_READONLY=4, P_BOLD=8, P_ITALIC=16, P_UNDERLINE=32, P_STRIKE=64, P_SKIP=128,
     P_PASSWORD=256, P_DIGITS=512, P_SELECT=1024, P_WRAP=2048, P_CHECKED=4096, P_SORTED=8192, P_MANY=16384,
-    P_EDITABLE=32768, P_DEFAULT=65536, P_CANCEL=131072, P_FONT=P_BOLD|P_ITALIC|P_UNDERLINE|P_STRIKE
+    P_EDITABLE=32768, P_DEFAULT=65536, P_CANCEL=131072, P_SHOW=262144, P_BUSY=524288, P_PLAIN=1048576, P_FONT=P_BOLD|P_ITALIC|P_UNDERLINE|P_STRIKE
 };
 #ifndef VC_FONT
 #define VC_FONT L"Segoe UI"
@@ -117,7 +122,7 @@ static COLORREF ink_of(HWND c,COLORREF usual) {
 /* Shared by the form event handlers of every form in the application. */
 #if !defined(VC_FORM) || VC_FORM==1
 int vc_key,vc_cancelled;
-/* vb.c frees its temporary text here, once an event has finished. */
+/* vc.c frees its temporary text here, once an event has finished. */
 void (*vc_idle)(void);
 int ui_key(void) { return vc_key; }
 void ui_cancel(void) { vc_cancelled=1; }
@@ -154,16 +159,28 @@ int ui_get_int(UiControl c,int *out) {
 }
 void ui_check(UiControl c,int on) { SendMessageW(c,BM_SETCHECK,on?BST_CHECKED:BST_UNCHECKED,0); }
 void ui_enable(UiControl c,int on) { EnableWindow(c,on); InvalidateRect(c,NULL,TRUE); }
-void ui_visible(UiControl c,int on) { ShowWindow(c,on?SW_SHOWNA:SW_HIDE); }
+/* The form decides about controls on the page of a tab control. */
+void ui_visible(UiControl c,int on) {
+    if(on) RemovePropW(c,L"VCHidden"); else SetPropW(c,L"VCHidden",(HANDLE)1);
+#ifndef IDE
+    if(SendMessageW(GetParent(c),VCM_PAGES,0,(LPARAM)c)) return;
+#endif
+    ShowWindow(c,on?SW_SHOWNA:SW_HIDE);
+}
 void ui_focus(UiControl c) { SetFocus(c); }
-/* List helpers accept either list boxes or combo boxes. */
+/* List helpers accept every control with items. The newer ones answer the
+   messages of a list box. */
+static int has_items(PCWSTR cls) {
+    return !_wcsicmp(cls,L"ListBox") || !_wcsicmp(cls,L"VisualC.Widget") || !_wcsicmp(cls,WC_LISTVIEWW) || !_wcsicmp(cls,WC_TREEVIEWW);
+}
 static int list_call(HWND c,UINT list,UINT combo,WPARAM wp,LPARAM lp) {
     wchar_t cls[32]; GetClassNameW(c,cls,32);
     if(!_wcsicmp(cls,L"ComboBox")) return (int)SendMessageW(c,combo,wp,lp);
-    return !_wcsicmp(cls,L"ListBox")?(int)SendMessageW(c,list,wp,lp):-1;
+    return has_items(cls)?(int)SendMessageW(c,list,wp,lp):-1;
 }
 static int many(HWND c) {
     wchar_t cls[32]; GetClassNameW(c,cls,32);
+    if(!_wcsicmp(cls,WC_LISTVIEWW)) return !(GetWindowLongPtrW(c,GWL_STYLE)&LVS_SINGLESEL);
     return !_wcsicmp(cls,L"ListBox") && (GetWindowLongPtrW(c,GWL_STYLE)&(LBS_EXTENDEDSEL|LBS_MULTIPLESEL));
 }
 int ui_select(UiControl c,int i) {
@@ -213,6 +230,29 @@ int ui_index(UiControl c) {
     if (!_wcsicmp(cls,L"Button")) return (int)(INT_PTR)GetPropW(c,L"VCIndex");
     return (int)SendMessageW(c,!_wcsicmp(cls,L"ComboBox")?CB_GETCURSEL:LB_GETCURSEL,0,0);
 }
+/* Changes one item, or one cell of a list view. */
+int ui_set_cell(UiControl c,int row,int column,const wchar_t *s) {
+    wchar_t cls[32]; GetClassNameW(c,cls,32); int combo=!_wcsicmp(cls,L"ComboBox");
+    if(combo || !_wcsicmp(cls,L"ListBox")) {
+        int at=ui_index(c); if(column || row<0 || row>=ui_count(c)) return 0;
+        ui_remove(c,row); int ok=SendMessageW(c,combo?CB_INSERTSTRING:LB_INSERTSTRING,(WPARAM)row,(LPARAM)s)>=0;
+        if(at==row) ui_select(c,at);
+        return ok;
+    }
+    Cell cell={row,column,0,NULL,s}; return has_items(cls) && SendMessageW(c,VCM_SETCELL,0,(LPARAM)&cell);
+}
+int ui_cell(UiControl c,int row,int column,wchar_t *s,int n) {
+    wchar_t cls[32]; GetClassNameW(c,cls,32); if(n<1) return 0;
+    *s=0; if(!_wcsicmp(cls,L"ComboBox") || !_wcsicmp(cls,L"ListBox")) return !column && ui_item(c,row,s,n);
+    Cell cell={row,column,n,s,NULL}; return has_items(cls) && SendMessageW(c,VCM_GETCELL,0,(LPARAM)&cell);
+}
+int ui_add_child(UiControl c,int parent,const wchar_t *s) { return (int)SendMessageW(c,VCM_ADDCHILD,(WPARAM)parent,(LPARAM)s); }
+void ui_expand(UiControl c,int i,int on) { SendMessageW(c,VCM_EXPAND,(WPARAM)i,on); }
+double ui_date(UiControl c) { return (double)(int)SendMessageW(c,VCM_GETDATE,0,0); }
+void ui_set_date(UiControl c,double date) { SendMessageW(c,VCM_SETDATE,0,(LPARAM)(int)(date<0?date-.999999:date)); }
+int ui_rich_load(UiControl c,const wchar_t *path) { return SendMessageW(c,VCM_RICHLOAD,0,(LPARAM)path)!=0; }
+int ui_rich_save(UiControl c,const wchar_t *path) { return SendMessageW(c,VCM_RICHSAVE,0,(LPARAM)path)!=0; }
+int ui_rich_format(UiControl c,const wchar_t *format) { return SendMessageW(c,VCM_RICHFORMAT,0,(LPARAM)format)!=0; }
 int ui_selected(UiControl c,int i) { return many(c)?SendMessageW(c,LB_GETSEL,(WPARAM)i,0)>0:i>=0 && ui_index(c)==i; }
 /* Colors are 0xRRGGBB. A negative value follows the theme again. */
 static void tint(HWND c,PCWSTR name,int rgb) {
@@ -222,12 +262,14 @@ static void tint(HWND c,PCWSTR name,int rgb) {
 void ui_color(UiControl c,int rgb) { tint(c,L"VCColor",rgb); }
 void ui_back(UiControl c,int rgb) { tint(c,L"VCBack",rgb); }
 const wchar_t *ui_tag(UiControl c) { PCWSTR s=GetPropW(c,L"VCTag"); return s?s:L""; }
-void ui_range(UiControl c,int low,int high) { SetScrollRange(c,SB_CTL,low,max(low,high),TRUE); }
+void ui_range(UiControl c,int low,int high) { SendMessageW(c,SBM_SETRANGEREDRAW,(WPARAM)low,max(low,high)); }
 int ui_checked(UiControl c) { return SendMessageW(c,BM_GETCHECK,0,0)==BST_CHECKED; }
 void ui_message(const wchar_t *s) { vc_box(GetActiveWindow(),s,TITLE,MB_OK,NULL,NULL); }
 
 #endif
+#include "smooth.inc"
 #include "controls.inc"
+#include "draw.inc"
 #include "theme.inc"
 #if !defined(VC_FORM) || VC_FORM==1
 #include "box.inc"
@@ -266,7 +308,7 @@ static void refresh(void) {
     if (form.state.loaded) ide_layout(dpi,normal,fg,bg,field,face,accent);
 }
 #endif
-#ifdef VC_MENU
+#if defined(VC_MENU) || defined(IDE)
 static void theme_popups(void);
 #endif
 static void palette(HWND w) {
@@ -294,13 +336,18 @@ static void palette(HWND w) {
 #endif
     DeleteObject(surface); DeleteObject(paper);
     surface=CreateSolidBrush(bg); paper=CreateSolidBrush(field);
-#ifdef VC_MENU
+#if defined(VC_MENU) || defined(IDE)
     theme_popups();
 #endif
 #ifdef IDE
     if(form.state.loaded) { theme_window(w); refresh(); }
 #else
-    for(size_t i=0;i<_countof(items);i++) if(items[i].kind) theme_child(control(&items[i]));
+    for(size_t i=0;i<_countof(items);i++) if(items[i].kind) {
+#ifdef VC_WIDGETS
+        if(items[i].kind>=TabControl) { Look look={fg,bg,field,face,accent,dark,contrast}; vc_widget_look(control(&items[i]),&look); continue; }
+#endif
+        theme_child(control(&items[i]));
+    }
 #endif
     RedrawWindow(w,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_FRAME);
 }
@@ -351,6 +398,7 @@ static void layout(HWND w, UINT scale) {
         if (i->kind==Edit) SendMessageW(c,EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(px(10),px(10)));
         /* The closed list is as tall as it was drawn. */
         if (i->kind==ComboBox || i->kind==DriveListBox) SendMessageW(c,CB_SETITEMHEIGHT,(WPARAM)-1,max(px(14),px(i->h)-px(6)));
+        if (i->kind==DriveListBox && !(i->style&P_PLAIN)) SendMessageW(c,CB_SETITEMHEIGHT,0,px(26));
 #endif
     }
     #ifdef IDE
@@ -368,13 +416,10 @@ static void draw_button(DRAWITEMSTRUCT *d) {
     int saved=SaveDC(dc);
     FillRect(dc,&r,surface);
     const Item *item=d->CtlID>=100 && d->CtlID-100<_countof(items)?items+d->CtlID-100:NULL;
-    SetDCBrushColor(dc,(d->itemState&ODS_SELECTED)?field:back_of(d->hwndItem,face));
     int disabled=(d->itemState&ODS_DISABLED)!=0;
     COLORREF text=ink_of(d->hwndItem,fg);
-    SetDCPenColor(dc,(d->itemState&ODS_FOCUS) || (item && (item->style&P_DEFAULT))?accent:disabled?text:fg);
-    SelectObject(dc,GetStockObject(DC_BRUSH));
-    SelectObject(dc,GetStockObject(DC_PEN));
-    RoundRect(dc,0,0,r.right,r.bottom,px(10),px(10));
+    smooth_round(dc,0,0,r.right,r.bottom,px(10),(d->itemState&ODS_SELECTED)?field:back_of(d->hwndItem,face),
+        (d->itemState&ODS_FOCUS) || (item && (item->style&P_DEFAULT))?accent:disabled?text:fg,1);
     HFONT own=(HFONT)SendMessageW(d->hwndItem,WM_GETFONT,0,0);
     SelectObject(dc,own?own:normal);
     SetBkMode(dc,TRANSPARENT); SetTextColor(dc,highContrast && disabled?GetSysColor(COLOR_GRAYTEXT):text);
@@ -430,6 +475,8 @@ static void paint_bar_edge(HWND w) {
     r.top=r.bottom; r.bottom++;
     HDC dc=GetWindowDC(w); FillRect(dc,&r,surface); ReleaseDC(w,dc);
 }
+#endif
+#if defined(VC_MENU) || defined(IDE)
 /* Drop-down menus follow one setting for the whole process. */
 static void theme_popups(void) {
     HMODULE ux=GetModuleHandleW(L"uxtheme.dll");
@@ -444,6 +491,7 @@ static void set_up(HWND c,const Item *i) {
     if(i->color) SetPropW(c,L"VCColor",(HANDLE)(INT_PTR)i->color);
     if(i->back) SetPropW(c,L"VCBack",(HANDLE)(INT_PTR)i->back);
     if(i->tag) SetPropW(c,L"VCTag",(HANDLE)i->tag);
+    if((i->kind==DriveListBox || i->kind==DirListBox || i->kind==FileListBox) && !(i->style&P_PLAIN)) SetPropW(c,L"VCIcons",(HANDLE)1);
     if(i->kind==ComboBox || i->kind==DriveListBox) {
         if(i->cue) { SendMessageW(c,CB_SETCUEBANNER,0,(LPARAM)i->cue); SetPropW(c,L"VCCue",(HANDLE)i->cue); }
         if(i->limit) SendMessageW(c,CB_LIMITTEXT,i->limit,0);
@@ -486,6 +534,33 @@ static void add_tips(HWND w) {
     }
 }
 #endif
+#ifdef VC_PAGES
+/* A control on a page is a neighbor of the tab control, not its child. The
+   page decides whether it can be seen, and ui_visible whether it may be. */
+static const Item *holder(const Item *i) {
+    for(size_t j=0;i->holder && j<_countof(items);j++) if(items[j].kind==TabControl && !wcscmp(items[j].name,i->holder)) return items+j;
+    return NULL;
+}
+static int page_depth(const Item *i) { int n=0; while(n<8 && (i=holder(i))!=NULL) n++; return n; }
+static int on_page(const Item *i) {
+    const Item *tabs; int n=0;
+    for(;n<8 && (tabs=holder(i))!=NULL;n++,i=tabs) {
+        HWND c=control(tabs); int count=(int)SendMessageW(c,LB_GETCOUNT,0,0);
+        if(GetPropW(c,L"VCHidden") || (int)SendMessageW(c,LB_GETCURSEL,0,0)!=max(0,min(i->page,count)-1)) return 0;
+    }
+    return 1;
+}
+static void arrange_pages(void) {
+    for(int show=0;show<2;show++) for(size_t j=0;j<_countof(items);j++) if(items[j].holder && items[j].kind!=Timer) {
+        HWND c=control(&items[j]); int seen=!GetPropW(c,L"VCHidden") && on_page(items+j);
+        if(seen!=show || seen==!!(GetWindowLongPtrW(c,GWL_STYLE)&WS_VISIBLE)) continue;
+        if(!seen && (GetFocus()==c || IsChild(c,GetFocus())) && holder(items+j)) SetFocus(control(holder(items+j)));
+        ShowWindow(c,show?SW_SHOWNA:SW_HIDE);
+    }
+}
+#else
+static int page_depth(const Item *i) { (void)i; return 0; }
+#endif
 /* Shared native window procedure for generated applications and the IDE.
    IDE-only branches delegate workspace commands to Main.c. Ordinary forms
    dispatch control notifications through their generated binding tables. */
@@ -525,6 +600,9 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     }
 #endif
     case WM_CREATE:
+#ifdef VC_WIDGETS
+        vc_widget_class();
+#endif
         for (size_t j=0;j<_countof(items);j++) {
             const Item *i=&items[j];
             if (!i->kind) continue;
@@ -533,7 +611,7 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             switch (i->kind) {
             case Label: cls=L"STATIC"; style=(i->align==1?SS_LEFT:i->align==3?SS_RIGHT:SS_CENTER)|SS_CENTERIMAGE|SS_NOPREFIX|SS_NOTIFY; break;
             case Button: style|=BS_OWNERDRAW; break;
-            case Radio: style|=BS_AUTORADIOBUTTON; if(!j || items[j-1].kind!=Radio) style|=WS_GROUP; break;
+            case Radio: style|=BS_AUTORADIOBUTTON; if(!j || items[j-1].kind!=Radio || items[j-1].page!=i->page) style|=WS_GROUP; break;
             case CheckBox: style|=BS_AUTOCHECKBOX; break;
             case ListBox: cls=L"LISTBOX"; style|=LBS_NOTIFY|LBS_NOINTEGRALHEIGHT|WS_VSCROLL|(i->style&P_SORTED?LBS_SORT:0)|(i->style&P_MANY?LBS_EXTENDEDSEL:0); break;
             case ComboBox: cls=L"COMBOBOX"; style|=(i->style&P_EDITABLE?CBS_DROPDOWN|CBS_AUTOHSCROLL:CBS_DROPDOWNLIST)|WS_VSCROLL|(i->style&P_SORTED?CBS_SORT:0); break;
@@ -567,22 +645,29 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
                 else SendMessageW(c,i->kind==ListBox?LB_SETCURSEL:CB_SETCURSEL,pick,0);
             }
             set_up(c,i);
+            if(i->style&P_HIDDEN) SetPropW(c,L"VCHidden",(HANDLE)1);
             *(HWND *)((char *)&form+i->offset)=c;
             if (i->kind>ComboBox) init_extra(w,c,i,j);
-            if((i->style&P_READONLY) && (i->kind==TextBox || i->kind==Edit || i->kind==OLE)) SendMessageW(c,EM_SETREADONLY,TRUE,0);
+            if((i->style&P_READONLY) && (i->kind==TextBox || i->kind==Edit || i->kind==OLE || i->kind==RichTextBox)) SendMessageW(c,EM_SETREADONLY,TRUE,0);
             if(i->style&P_DISABLED) EnableWindow(c,FALSE);
         }
+        /* Frames and tab controls lie behind the controls on them. */
+        for(int depth=8;depth>=0;depth--) for(int kind=0;kind<2;kind++) for(size_t j=_countof(items);j--;)
+            if(items[j].kind==(kind?Frame:TabControl) && page_depth(items+j)==depth) SetWindowPos(control(&items[j]),HWND_BOTTOM,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE);
         /* Tab follows window order. Numbered controls come first, lowest at
            the top. The others keep their design order behind them. */
         for(int last=INT_MAX;;) {
             int highest=0;
             for(size_t j=0;j<_countof(items);j++) if(items[j].tab<last && items[j].tab>highest) highest=items[j].tab;
             if(!highest) break;
-            for(size_t j=_countof(items);j--;) if(items[j].kind && items[j].tab==highest)
+            for(size_t j=_countof(items);j--;) if(items[j].kind && items[j].kind!=TabControl && items[j].tab==highest)
                 SetWindowPos(control(&items[j]),HWND_TOP,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE);
             last=highest;
         }
         palette(w); layout(w,GetDpiForWindow(w));
+#ifdef VC_PAGES
+        arrange_pages();
+#endif
 #ifndef IDE
         add_tips(w);
 #endif
@@ -600,6 +685,21 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         on_load(&form); palette(w);
 #endif
         return 0;
+#ifdef VC_PAGES
+    case VCM_PAGES: {
+        unsigned j=lp?(unsigned)GetDlgCtrlID((HWND)lp)-100u:_countof(items);
+        int mine=j<_countof(items) && items[j].holder && items[j].kind!=Timer;
+        if(lp && !mine && j<_countof(items)) ShowWindow((HWND)lp,GetPropW((HWND)lp,L"VCHidden")?SW_HIDE:SW_SHOWNA);
+        arrange_pages(); return lp!=0;
+    }
+#endif
+#ifdef VC_WIDGETS
+    case WM_NOTIFY: {
+        NMHDR *n=(NMHDR *)lp; LRESULT out=0; int code=vc_widget_notify(n,&out);
+        if(code>=0) SendMessageW(w,WM_COMMAND,MAKEWPARAM(n->idFrom,code),(LPARAM)n->hwndFrom);
+        return out;
+    }
+#endif
     case WM_TIMER: case WM_HSCROLL: case WM_VSCROLL:
         if (extra_event(w,msg,wp,lp)) return 0;
         break;
@@ -642,7 +742,7 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         }
         if (j<_countof(items) && items[j].click && (HWND)lp==control(&items[j])) {
             int k=items[j].kind;
-            int notification=(k==TextBox || k==Edit || k==OLE)?EN_CHANGE:
+            int notification=(k==TextBox || k==Edit || k==OLE || k==RichTextBox)?EN_CHANGE:
                 (k==ListBox || k==DirListBox || k==FileListBox)?LBN_SELCHANGE:(k==ComboBox || k==DriveListBox)?CBN_SELCHANGE:BN_CLICKED;
             if (k==ComboBox && (items[j].style&P_EDITABLE)) {
                 /* The box still shows the old text during this message. */
@@ -655,10 +755,11 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             const Item *i=items+j;
             int code=HIWORD(wp),k=i->kind,gain,lose,twice;
             switch(k) {
-            case TextBox: case Edit: case OLE: gain=EN_SETFOCUS; lose=EN_KILLFOCUS; twice=-1; break;
+            case TextBox: case Edit: case OLE: case RichTextBox: gain=EN_SETFOCUS; lose=EN_KILLFOCUS; twice=-1; break;
             case ListBox: case DirListBox: case FileListBox: gain=LBN_SETFOCUS; lose=LBN_KILLFOCUS; twice=LBN_DBLCLK; break;
             case ComboBox: case DriveListBox: gain=CBN_SETFOCUS; lose=CBN_KILLFOCUS; twice=-1; break;
-            case Button: case CheckBox: case Radio: case Data: gain=BN_SETFOCUS; lose=BN_KILLFOCUS; twice=BN_DBLCLK; break;
+            case Button: case CheckBox: case Radio: case Data: case TabControl: case Slider: case NumberBox: case DatePicker:
+            case Calendar: case ListView: case TreeView: case LinkLabel: gain=BN_SETFOCUS; lose=BN_KILLFOCUS; twice=BN_DBLCLK; break;
             default: gain=lose=-1; twice=STN_DBLCLK; break;
             }
             if(code==gain && k==TextBox && (i->style&P_SELECT)) PostMessageW((HWND)lp,EM_SETSEL,0,-1);
@@ -782,6 +883,12 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR a
     }
     /* The executable lives under build/<target>. An installed copy redirects
        writable sources and outputs to the user workspace before building. */
+    /* Explorer passes a project. Resolve it before the folder changes. */
+    wchar_t project[MAX_PATH]=L"";
+    if(*args && wcsncmp(args,L"--",2)) {
+        wchar_t *from=args+(*args=='"'),*end=wcschr(from,'"'); if(*args=='"' && end) *end=0;
+        if(!GetFullPathNameW(from,MAX_PATH,project,NULL)) *project=0;
+    }
     if (!prepare_root(path,args)) {
         MessageBoxW(NULL,L"Unable to initialize the VisualC build directory. Check permissions and path length.",L"VisualC",MB_ICONERROR); return 8;
     }
@@ -899,6 +1006,7 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR a
     startup_preferences();
     workspace_settings(0);
     if(!wcscmp(args,L"--self")) open_self();
+    else if(*project) open_named(project);
     ShowWindow(w,show==SW_SHOWNORMAL?SW_SHOWMAXIMIZED:show);
     #else
     ShowWindow(w,show);

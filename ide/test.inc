@@ -56,7 +56,7 @@ int designer_test(void) {
     if (wcslen(source[0])!=length) return 28;
     switch_view(0);
     CreateDirectoryW(jobdir,NULL);
-    GetFullPathNameW(jobdir,MAX_PATH,path,NULL); wcscat(path,L"\\Roundtrip.form");
+    GetFullPathNameW(jobdir,MAX_PATH,path,NULL); wcscat(path,L"\\Roundtrip.visualc");
     wcscpy(doc.title,L"Designer test");
     /* Exercise growth, history ownership and a real compiled HWND past 128. */
     while(doc.count<160) {
@@ -68,7 +68,7 @@ int designer_test(void) {
     redo_click(app); if(doc.count!=160) return 262;
     if (!save_project(0)) return 29;
     static wchar_t text[CAP]; static Design reload;
-    if (!read_file(path,text) || !parse(text,&reload) || reload.startX!=doc.startX || reload.startY!=doc.startY || reload.count!=160 ||
+    wchar_t saved[MAX_PATH]; if (!file_for(saved,path,0,0) || !read_file(saved,text) || !parse(text,&reload) || reload.startX!=doc.startX || reload.startY!=doc.startY || reload.count!=160 ||
         wcscmp(reload.controls[0].event,L"greet_click") || wcscmp(reload.title,doc.title)) return 30;
     settings.optimize=1; settings.strict=0;
     ULONGLONG start=GetTickCount64();
@@ -144,7 +144,7 @@ int advanced_test(void) {
     goto_page(0,1);
     CreateDirectoryW(jobdir,NULL);
     wchar_t base[MAX_PATH]; GetFullPathNameW(jobdir,MAX_PATH,base,NULL);
-    wcscat(base,L"\\Example.form"); wcscpy(path,base);
+    wcscat(base,L"\\Example.visualc"); wcscpy(path,base);
     settings=(Settings){1,1,L"TwoForms",2,1,1,2,3,4};
     if (!save_project(0)) return 60;
     new_click(app); load_project(base);
@@ -188,13 +188,13 @@ int advanced_test(void) {
     }
     if (debugging()) { debug_action(DBG_END); wait_debug(5000); }
     if (result) return result;
-    GetFullPathNameW(L"Examples\\Clock.form",MAX_PATH,base,NULL);
+    GetFullPathNameW(L"Examples\\Clock.visualc",MAX_PATH,base,NULL);
     load_project(base);
     if (forms!=2 || wcscmp(doc.title,L"Session clock")) return 73;
     start_build(0);
     if (!job || WaitForSingleObject(job,60000)!=WAIT_OBJECT_0) return 74;
     poll_build();
-    if (!child) return 75;
+    if (!child) { static wchar_t log[6000]; GetWindowTextW(output,log,6000); _putws(log); return 75; }
     WaitForInputIdle(child,5000);
     testWindow=NULL; EnumWindows(find_app,GetProcessId(child));
     if (!testWindow) return 76;
@@ -251,8 +251,10 @@ int semantic_test(void) {
     }
     free_analysis(a); unload_service(); return 0;
 }
+/* Fixtures run watched, so wrong uses of memory in VisualC itself show too. */
+static int watchFixture=1;
 static int launch_fixture(void) {
-    start_build(0);
+    debugBuild=watchFixture && can_watch()?2:0; start_build(0); if(!job) debugBuild=0;
     if (!job || WaitForSingleObject(job,60000)!=WAIT_OBJECT_0) return 0;
     poll_build();
     if (!child) return 0;
@@ -266,9 +268,10 @@ static int fixture_text(int id,PCWSTR expected) {
 }
 static void end_fixture(void) {
     PostMessageW(testWindow,WM_CLOSE,0,0); WaitForSingleObject(child,5000);
+    wchar_t file[300]; static wchar_t log[CAP]; if(watch_report(file,0) && read_file(file,log)) { log[3000]=0; _putws(log); }
 }
 int integration_test(void) {
-    wchar_t base[MAX_PATH]; GetFullPathNameW(L"Examples\\Contacts.form",MAX_PATH,base,NULL);
+    wchar_t base[MAX_PATH]; GetFullPathNameW(L"Examples\\Contacts.visualc",MAX_PATH,base,NULL);
     load_project(base);
     if (wcscmp(doc.title,L"Contacts") || wcscmp(doc.controls[2].binding,L"people.name")) return 86;
     wchar_t folder[MAX_PATH]; GetFullPathNameW(jobdir,MAX_PATH,folder,NULL);
@@ -351,7 +354,7 @@ static int icon_test(void) {
     GdiFlush();
     DWORD *bits=dib.dsBm.bmBits;
     for(int id=1;id<ICONS;id++) {
-        int check=id>=INSERT0 && id<=FLOAT_ICON;
+        int check=(id>=INSERT0 && id<INSERT0+NT) || id==PIN_ICON || id==FLOAT_ICON;
         for(int j=0;j<customBarCount;j++) for(const Action *a=extraBar[j]->actions;a->id;a++) if(a->id==id) check=1;
         if(!check) continue;
         for(int row=0;row<=1;row++) {
@@ -425,6 +428,12 @@ int paint_test(void) {
 }
 #include "visual_test.inc"
 #include "project_test.inc"
+#include "kind_test.inc"
+#include "widget_test.inc"
+#include "safety_test.inc"
+#include "checked_test.inc"
+#include "lesson_test.inc"
+#include "menu_test.inc"
 #include "feature_test.inc"
 int self_test(void) {
     open_self();
@@ -443,6 +452,18 @@ int self_test(void) {
     if(_wgetenv(L"VISUALC_DOCS")) {
         SetWindowPos(frame,NULL,20,20,dip(1360),dip(900),SWP_NOZORDER);
         preview(frame,L"build\\shell-design.bgra");
+    }
+    /* Opening code hides the toolbox and moves the workspace. No old pixels
+       may stay on the screen, not even until the next message. */
+    ShowWindow(frame,SW_SHOWNORMAL); UpdateWindow(frame);
+    for(int i=1;i<7;i++) {
+        host_open(i&1);
+        int wrong=stale_pixels(); if(wrong>200) { wprintf(L"%d stale pixels after switch %d\n",wrong,i); return 236; }
+    }
+    static const int panels[]={TOOLS,PROPERTIES,LAYOUT};
+    for(int i=0;i<2*(int)_countof(panels);i++) {
+        int p=panels[i/2]; toggle_panel(p,i&1);
+        int wrong=stale_pixels(); if(wrong>200) { wprintf(L"%d stale pixels after panel %d %s\n",wrong,p,i&1?L"opens":L"closes"); return 237; }
     }
     for(int i=1;i<HOST_COUNT;i++) {
         host_open(i);

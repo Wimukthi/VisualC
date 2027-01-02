@@ -9,12 +9,12 @@ Every command of VisualC. Rest the pointer on a toolbar button to read the same 
 | Command | Shortcut | What it does |
 |---|---|---|
 | **Open VisualC Source** | `Ctrl+Shift+V` | Opens the source of VisualC itself, so you can change the program with the program. |
-| **New Project** | `Ctrl+N` | Starts an empty project with one form. |
+| **New Project…** | `Ctrl+N` | Starts a windowed program, a console program, a DLL, a Windows service or a static library. |
 | **Open Project…** | `Ctrl+O` | Opens a saved project. |
 | **Recent Projects…** |  | Lists the projects you opened last. |
 | **Save Project** | `Ctrl+S` | Saves all forms and source files of the project. |
 | **Save Project As…** | `Ctrl+Shift+S` | Saves the project under another name. |
-| **Make Application.exe…** |  | Builds one exe file that runs on any 64-bit Windows 10 or 11 computer. |
+| **Export Program…** |  | Saves the finished program as one exe file for any 64-bit Windows 10 or 11 computer. DLLs and libraries are saved with their header. |
 | **Exit** | `Alt+F4` | Closes VisualC. |
 
 ## Edit
@@ -74,7 +74,7 @@ Every command of VisualC. Rest the pointer on a toolbar button to read the same 
 | **Application Menu…** |  | Writes the menu bar of your program. |
 | **Edit MainState** |  | Shows the variables of the form. |
 | **Source Files…** |  | Adds, opens and removes source files. |
-| **Make Application.exe…** |  | Builds one exe file that runs on any 64-bit Windows 10 or 11 computer. |
+| **Export Program…** |  | Saves the finished program as one exe file for any 64-bit Windows 10 or 11 computer. DLLs and libraries are saved with their header. |
 
 ## Insert
 
@@ -102,6 +102,17 @@ Every command of VisualC. Rest the pointer on a toolbar button to read the same 
 | **Data** |  | Adds this control to the form. |
 | **OLE** |  | Adds this control to the form. |
 | **ActiveX** |  | Adds this control to the form. |
+| **TabControl** |  | Adds this control to the form. |
+| **ProgressBar** |  | Adds this control to the form. |
+| **Slider** |  | Adds this control to the form. |
+| **NumberBox** |  | Adds this control to the form. |
+| **DatePicker** |  | Adds this control to the form. |
+| **Calendar** |  | Adds this control to the form. |
+| **ListView** |  | Adds this control to the form. |
+| **TreeView** |  | Adds this control to the form. |
+| **RichTextBox** |  | Adds this control to the form. |
+| **LinkLabel** |  | Adds this control to the form. |
+| **StatusBar** |  | Adds this control to the form. |
 
 ## Format
 
@@ -174,6 +185,7 @@ Every command of VisualC. Rest the pointer on a toolbar button to read the same 
 
 | Command | Shortcut | What it does |
 |---|---|---|
+| **Learn C…** | `Shift+F1` | Small projects that teach C step by step, starting from zero. |
 | **VisualC Documentation** | `F1` | Opens the documentation. F1 on a function or a control goes to its page. |
 | **Built-in Functions…** | `F2` | Describes every built-in function, with examples to copy. |
 | **Check for Updates…** |  | Looks for a newer version. |

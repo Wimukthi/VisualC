@@ -24,12 +24,12 @@ True when it worked.
 ## Example
 
 ```c
-if (!WriteText(L"notes.txt", TextOf(form->memo1))) MsgBox(ErrorText(), vbCritical);
+if (!WriteText(L"notes.txt", TextOf(form->memo1))) MsgBox(ErrorText(), vcCritical);
 ```
 
 ## Requirements
 
-Needs `#include "vb.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
+Needs `#include "vc.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
 
 ## See also
 

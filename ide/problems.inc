@@ -2,7 +2,7 @@
    its place, so the editor underlines it, explains it under the pointer and
    repairs it with Ctrl+. when the compiler knows how. */
 static Problem problems[PROBLEMS];
-static int problemCount,problemPage=-1,problemView,listRow[PROBLEMS*3+4],priorLength;
+static int problemCount,problemPage=-1,problemView,problemStamp,safetyStamp,listRow[PROBLEMS*3+4],priorLength;
 static const struct { PCWSTR find,help; } explanations[]={
 #define EXPLAIN(find,help) {VC_WIDEN(find),VC_WIDEN(help)},
 #include "errors.def"
@@ -10,6 +10,10 @@ static const struct { PCWSTR find,help; } explanations[]={
 static PCWSTR explain(PCWSTR message) {
     if(options.explain) for(size_t i=0;i<_countof(explanations);i++) if(wcsstr(message,explanations[i].find)) return explanations[i].help;
     return NULL;
+}
+static PCWSTR safety_help(int number);
+static PCWSTR explain_problem(const Problem *p) {
+    return p->safety?(options.explain?safety_help(p->safety):NULL):explain(p->text);
 }
 static int problems_here(void) { return view && problemPage==active && problemView==view?problemCount:0; }
 static void forget_problems(void) {
@@ -39,17 +43,18 @@ static void mark_problems(int from,int through) {
         underline_range(problems[i].start,problems[i].end,CFU_UNDERLINEWAVE,problems[i].error?6:4);
 }
 /* The built-in functions have their own include line. */
-static int vb_included(void) {
-    return wcsstr(view==1?codeText:source[0],L"\"vb.h\"")!=NULL;
+static int functions_included(void) {
+    return wcsstr(view==1?codeText:source[0],L"\"vc.h\"")!=NULL;
 }
 static int include_place(void) {
     PCWSTR at=wcsstr(codeText,L"#include \"Main.ui.h\"");
     if(!at) at=wcsstr(codeText,L"#include \"ui.h\"");
+    if(!at) at=wcsstr(codeText,L"#include \"Main.h\"");
     if(!at || !(at=wcschr(at,'\r'))) return 0;
     return (int)(at-codeText)+1;
 }
 static int add_include(void) {
-    static const wchar_t text[]=L"#include \"vb.h\"\r";
+    static const wchar_t text[]=L"#include \"vc.h\"\r";
     int n=editor_text(),at=min(include_place(),n);
     SendMessageW(app->source,EM_SETSEL,at,at);
     SendMessageW(app->source,EM_REPLACESEL,TRUE,(LPARAM)text);
@@ -57,21 +62,21 @@ static int add_include(void) {
 }
 static int missing_include(const Problem *p) {
     static PCWSTR const starts[]={L"call to undeclared function '",L"use of undeclared identifier '",L"unknown type name '"};
-    if(view==2 || vb_included()) return 0;
+    if(view==2 || functions_included()) return 0;
     for(size_t i=0;i<_countof(starts);i++) {
         PCWSTR at=wcsstr(p->text,starts[i]);
         if(!at) continue;
         wchar_t name[64]; at+=wcslen(starts[i]);
         swprintf_s(name,64,L"%.*s",(int)min(63,wcscspn(at,L"'")),at);
         const struct FunctionHelp *f=function_help(name);
-        return (f && wcsncmp(name,L"ui_",3)) || !wcsncmp(name,L"vb",2) || !wcscmp(name,L"String") || !wcscmp(name,L"Date") || !wcscmp(name,L"True") || !wcscmp(name,L"False");
+        return (f && wcsncmp(name,L"ui_",3)) || !wcsncmp(name,L"vc",2) || !wcscmp(name,L"String") || !wcscmp(name,L"Date") || !wcscmp(name,L"True") || !wcscmp(name,L"False");
     }
     return 0;
 }
 /* What Ctrl+. would do, in words. */
 static int fix_words(const Problem *p,wchar_t *out,int n) {
     wchar_t shown[90];
-    if(missing_include(p)) { wcscpy_s(out,n,L"Add #include \"vb.h\""); return 1; }
+    if(missing_include(p)) { wcscpy_s(out,n,L"Add #include \"vc.h\""); return 1; }
     if(!p->fixable) return 0;
     swprintf_s(shown,90,L"%.60s",p->fix);
     for(wchar_t *c=shown;*c;c++) if(*c=='\n' || *c=='\r') *c=' ';
@@ -80,8 +85,8 @@ static int fix_words(const Problem *p,wchar_t *out,int n) {
     return 1;
 }
 static void problem_words(const Problem *p,wchar_t *out,int n) {
-    wchar_t fix[140]; PCWSTR help=explain(p->text);
-    swprintf_s(out,n,L"%s:  %s%s%s",p->error?L"Error":L"Warning",p->text,help?L"\r\n\r\n":L"",help?help:L"");
+    wchar_t fix[140]; PCWSTR help=explain_problem(p);
+    swprintf_s(out,n,L"%s:  %s%s%s",p->error?L"Error":p->safety?L"Memory":L"Warning",p->text,help?L"\r\n\r\n":L"",help?help:L"");
     if(fix_words(p,fix,140)) { wcscat_s(out,n,L"\r\n\r\nCtrl+.    "); wcscat_s(out,n,fix); }
 }
 static int problem_at(int pos) {
@@ -125,13 +130,13 @@ static void fix_problem(void) {
 /* The Output panel as a list. Double-click a line to go to the place. */
 static void list_problems(void) {
     static wchar_t text[PROBLEMS*700]; size_t used=0; int n=problems_here(),row=0;
-    wchar_t own[24]; swprintf_s(own,24,L"Form%d.c",active+1);
-    PCWSTR file=view==1?own:view==2?L"state.h":extraActive>=0?extras[extraActive].name:L"";
+    wchar_t own[24]; page_file(own,24,settings.kind,active,view==2?2:1);
+    PCWSTR file=view<3?own:extraActive>=0?extras[extraActive].name:L"";
     *text=0;
     if(!n) wcscpy(text,L"No problems found.");
     for(int i=0;i<n;i++) {
-        const Problem *p=problems+i; PCWSTR help=explain(p->text); wchar_t fix[140];
-        used+=(size_t)swprintf_s(text+used,_countof(text)-used,L"%s(%d,%d)    %s: %s\r\n",file,p->line,p->column,p->error?L"Error":L"Warning",p->text); listRow[row++]=i;
+        const Problem *p=problems+i; PCWSTR help=explain_problem(p); wchar_t fix[140];
+        used+=(size_t)swprintf_s(text+used,_countof(text)-used,L"%s(%d,%d)    %s: %s\r\n",file,p->line,p->column,p->error?L"Error":p->safety?L"Memory":L"Warning",p->text); listRow[row++]=i;
         if(help) { used+=(size_t)swprintf_s(text+used,_countof(text)-used,L"        %s\r\n",help); listRow[row++]=i; }
         if(fix_words(p,fix,140)) { used+=(size_t)swprintf_s(text+used,_countof(text)-used,L"        Ctrl+.  %s\r\n",fix); listRow[row++]=i; }
     }
@@ -148,9 +153,16 @@ static void tell_problem(void) {
     for(wchar_t *c=text;*c;c++) if(*c=='\r' || *c=='\n') *c=' ';
     note(text);
 }
+static int compare_problems(const void *,const void *);
 static void take_problems(const Request *r) {
+    /* What is known about memory stays until the next look at it. */
+    Problem kept[PROBLEMS]; int n=0,errors=0,same=problemPage==active && problemView==view;
+    for(int i=0;i<r->problemCount;i++) errors|=r->problems[i].error;
+    for(int i=0;i<problemCount && same && !errors && options.safety;i++) if(problems[i].safety) kept[n++]=problems[i];
     problemCount=clamp(r->problemCount,0,PROBLEMS); memcpy(problems,r->problems,(size_t)problemCount*sizeof *problems);
-    problemPage=active; problemView=view;
+    for(int i=0;i<n && problemCount<PROBLEMS;i++) problems[problemCount++]=kept[i];
+    if(n) qsort(problems,(size_t)problemCount,sizeof *problems,compare_problems);
+    problemPage=active; problemView=view; problemStamp=r->stamp; safetyStamp=-1;
 }
 static void count_problems(int *errors,int *warnings) {
     *errors=*warnings=0;

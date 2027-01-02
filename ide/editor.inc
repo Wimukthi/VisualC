@@ -166,9 +166,9 @@ static void complete(int force) {
         suggest(L"state",prefix,len);
     } else if (!deref || state) {
         if (!state) {
-            for(size_t j=0;j<_countof(functionHelp);j++) suggest(functionHelp[j].name,prefix,len);
-            PCWSTR api[]={L"form",L"Main",L"MainState",L"String",L"Date",L"True",L"False",L"vbCrLf",L"vbTab",L"vbYesNo",L"vbOKCancel",L"vbQuestion",L"vbExclamation",L"vbCritical",L"vbInformation",L"vbYes",L"vbNo"};
-            for (int j=0;j<(int)_countof(api);j++) suggest(api[j],prefix,len);
+            for(size_t j=0;j<_countof(functionHelp);j++) if(fits_project(functionHelp[j].name)) suggest(functionHelp[j].name,prefix,len);
+            PCWSTR api[]={L"form",L"Main",L"MainState",L"String",L"Date",L"True",L"False",L"vcCrLf",L"vcTab",L"vcYesNo",L"vcOKCancel",L"vcQuestion",L"vcExclamation",L"vcCritical",L"vcInformation",L"vcYes",L"vcNo"};
+            for (int j=0;j<(int)_countof(api);j++) if(j>2 || !plain()) suggest(api[j],prefix,len);
             wchar_t kw[512],*ctx; wcscpy(kw,keywords);
             for (wchar_t *p=wcstok_s(kw,L" ",&ctx);p;p=wcstok_s(NULL,L" ",&ctx)) suggest(p,prefix,len);
             for (int j=0;j<doc.count;j++) if (doc.controls[j].event[0]!='-') suggest(doc.controls[j].event,prefix,len);
@@ -198,7 +198,7 @@ static void describe_choice(int index) {
     if(f) { swprintf_s(text,500,L"%s    •    %s",f->syntax,f->help); note(text); }
     else if(index<semanticRows) note(signatures[index]);
 }
-static int vb_included(void);
+static int functions_included(void);
 static int add_include(void);
 static void accept_completion(void) {
     int index=(int)SendMessageW(completion,LB_GETCURSEL,0,0);
@@ -210,7 +210,7 @@ static void accept_completion(void) {
     const struct FunctionHelp *f=function_help(word);
     if(f && wcsncmp(word,L"ui_",3) && view!=2 && hostFile<0) {
         editor_text();
-        if(!vb_included()) { int moved=add_include(); completeStart+=moved; end+=moved; }
+        if(!functions_included()) { int moved=add_include(); completeStart+=moved; end+=moved; }
     }
     SendMessageW(app->source,EM_SETSEL,completeStart,end);
     SendMessageW(app->source,EM_REPLACESEL,TRUE,(LPARAM)word);

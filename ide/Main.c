@@ -12,6 +12,7 @@
 #include <stddef.h>
 #include <commctrl.h>
 #include <uxtheme.h>
+#include "../smooth.inc"
 #include "Main.ui.h"
 #include "build.h"
 #include "version.h"
@@ -58,7 +59,9 @@ typedef struct {
 #define PROP_TEXT(key,field,room) wchar_t field[room];
 #define PROP_EVENT(key,field) wchar_t field[64];
 #include "../properties.def"
-    int picked; /* Part of a multiple selection. Never saved. */
+    /* None of these is saved: part of a multiple selection, the page of a tab
+       control on view, and its place when the controls on it last followed. */
+    int picked,turned,lastX,lastY;
 } Widget;
 enum { S_DISABLED=1, S_HIDDEN=2, S_READONLY=4, S_BOLD=8, MENU_TEXT=4096 };
 typedef struct {
@@ -95,9 +98,22 @@ static const struct Tool { PCWSTR type,base,caption,event; int w,h; } tools[]={
     {L"Line",L"line",L"",L"click",144,24},
     {L"Data",L"data",L"First|Second|Third",L"change",208,32},
     {L"OLE",L"ole",L"",L"change",184,100},
-    {L"ActiveX",L"activex",L"",L"event",192,80}
+    {L"ActiveX",L"activex",L"",L"event",192,80},
+    {L"TabControl",L"tabs",L"General|Details",L"change",320,200},
+    {L"ProgressBar",L"progress",L"40",L"click",200,20},
+    {L"Slider",L"slider",L"40",L"change",200,32},
+    {L"NumberBox",L"number",L"1",L"change",112,32},
+    {L"DatePicker",L"date",L"",L"change",152,32},
+    {L"Calendar",L"calendar",L"",L"change",248,232},
+    {L"ListView",L"listview",L"Ann;31|Ben;28",L"change",280,160},
+    {L"TreeView",L"tree",L"Fruit|>Apple|>Pear|Vegetables|>Carrot",L"change",200,160},
+    {L"RichTextBox",L"rich",L"",L"change",280,140},
+    {L"LinkLabel",L"link",L"Open the web page",L"click",152,28},
+    {L"StatusBar",L"statusbar",L"Ready|Line 1",L"click",320,28}
 };
 #define NT ((int)_countof(tools))
+/* Positions in this list that the designer treats in a special way. */
+enum { KT_TABS=22, KT_PROGRESS, KT_SLIDER, KT_NUMBER, KT_DATE, KT_CALENDAR, KT_LIST, KT_TREE, KT_RICH, KT_LINK, KT_STATUS };
 static Main *app;
 static HWND labels[PROPS],heading,hint;
 enum { TOOLS, PROJECT, PROPERTIES, LAYOUT, FIRST_PANE, PANELS=FIRST_PANE+customPaneCount };
@@ -114,6 +130,7 @@ static void command(int cmd);
 static void designer_handler(int slot);
 static void place(HWND,int,int,int,int,int);
 static COLORREF blend(COLORREF,COLORREF,int);
+static int track_menu(HMENU menu,UINT flags,int x,int y);
 static void commit(int);
 static void metrics(void);
 static Design doc,*undo[DEPTH],*redo[DEPTH],before;
@@ -128,7 +145,7 @@ static wchar_t source[3][CAP],path[MAX_PATH],jobdir[128];
 static HWND editors[3];
 static int editorStale[3]={1,1,1};
 /* Only the active editor buffers need the editor's full capacity. */
-typedef struct { Design layout; wchar_t *code[2]; } Document;
+typedef struct { Design layout; wchar_t *code[2],file[64]; } Document; /* file is a name of its own, without ending. */
 static Document *pages;
 static int active,forms=1,first=1,buildCount,buildFirst,debugBuild;
 static void highlight(void);
@@ -153,7 +170,8 @@ static void open_help(PCWSTR topic);
 static void help_here(void);
 static int browse_word(void);
 static void next_problem(void);
-static int navLine=-1;
+static void open_lessons(void);
+static int navLine=-1,lessonRan;
 static void editor_hover(HWND,LPARAM);
 static HWND navObject,navEvent;
 static const struct FunctionHelp { PCWSTR name,group,syntax,params,returns,help,example,see; } functionHelp[]={
@@ -175,6 +193,9 @@ static void arrange(void);
 static int hostFile=-1,lastDesign;
 static void toggle_panel(int,int);
 static void host_open(int);
+static int plain(void);
+static int fits_project(PCWSTR function);
+static void page_file(wchar_t *,size_t,int kind,int page,int part);
 static int host_save(void);
 static void switch_view(int next);
 static void set_view(int next);
@@ -274,6 +295,8 @@ static void pop(Design **stack,int *n) {
 }
 /* Call once at the start of a logical edit. After the first new change,
    the previous redo branch no longer describes this document. */
+static void settle_pages(void);
+static void turn_to(int i);
 static int batch; /* Several edits that share one undo entry. */
 static void remember(void) { if(batch) return; push(undo,&nu,&doc); clear_stack(redo,&nr); }
 static void title(void) {
@@ -282,13 +305,15 @@ static void title(void) {
     swprintf_s(buf,400,L"%s%s   —   VisualC",dirty?L"* ":L"",*path?wcsrchr(path,L'\\')+1:doc.title);
     SetWindowTextW(frame,buf);
 }
-static void changed(void) { if(batch) return; dirty=1; title(); sync_props(); redraw(); }
+static void changed(void) { if(batch) return; settle_pages(); dirty=1; title(); sync_props(); redraw(); }
 static void select_item(int i) {
     for(int j=0;j<doc.count;j++) doc.controls[j].picked=0;
-    doc.sel=i; sync_props(); redraw();
+    doc.sel=i; if(i>=0) turn_to(i);
+    sync_props(); redraw();
 }
 /* The selected item leads a multiple selection. Alignment copies its edges
    and the property window shows its values. */
+#include "pages.inc"
 static int picked(int i) { return doc.sel>=0 && (i==doc.sel || doc.controls[i].picked); }
 static int picks(void) {
     int n=0;
@@ -340,7 +365,7 @@ static void add(int k,int x,int y,const Widget *copy) {
         if(k==0) wcscpy(a->binding,L"output");
     }
     wcscpy(a->event,L"-"); a->picked=0;
-    *a->focus=*a->leave=*a->twice=0;
+    *a->focus=*a->leave=*a->twice=0; *a->holder=0; a->page=0; if(k==KT_TABS && !copy) a->turned=0;
     /* Mark suffixes in a single pass. Checking every candidate against
        every name made repeated drops of the same type cubic overall. */
     size_t prefix=wcslen(t->base);
@@ -359,13 +384,18 @@ static void add(int k,int x,int y,const Widget *copy) {
     free(used);
     a->w=min(a->w,doc.width); a->h=min(a->h,doc.height);
     a->x=clamp(snap(x),0,doc.width-a->w); a->y=clamp(snap(y),0,doc.height-a->h);
-    doc.sel=doc.count++; changed();
+    if(!copy && k==KT_LIST) wcscpy(a->columns,L"Name|Age:80");
+    /* A status bar belongs to the bottom edge of the window. */
+    if(!copy && k==KT_STATUS) { a->x=0; a->w=doc.width; a->y=doc.height-a->h; wcscpy(a->anchor,L"xb"); }
+    a->lastX=a->x; a->lastY=a->y;
+    doc.sel=doc.count++; join_page(doc.sel); changed();
 }
 static void erase(void) {
     if (!current()) return;
     if(options.confirmRemove && vc_message(frame,picks()>1?L"Remove the selected controls?":L"Remove the selected control?",L"Delete control",MB_YESNO)!=IDYES) return;
     remember();
-    int n=0;
+    /* Mark first: removing a tab control would orphan what stands on it. */
+    int n=0; for(int again=1;again;) { again=0; for(int i=0;i<doc.count;i++) if(!picked(i) && goes_along(i)) { doc.controls[i].picked=1; again=1; } }
     for(int i=0;i<doc.count;i++) if(!picked(i)) { Widget keep=doc.controls[i]; doc.controls[n++]=keep; }
     doc.count=n; doc.sel=-1; changed();
 }
@@ -410,6 +440,7 @@ static void reset_editors(void) { textVersion++; if(app && app->source) forget_p
 /* Capture the outgoing text before changing view, which also selects the
    destination buffer. */
 static void set_view(int next) {
+    if(!next && plain()) next=1; /* There is no form to show. */
     if (view==next && view) { SetFocus(app->source); return; }
     capture_source(); reset_editor(); view=next;
     if (completion) ShowWindow(completion,SW_HIDE);
@@ -422,7 +453,8 @@ static void set_view(int next) {
     arrange();
     SetFocus(view?app->source:canvas);
     if(view) { nav_soon(); if(options.diagnostics) SetTimer(frame,47,250,NULL); }
-    note(view==1?L"F7  Design    |    Ctrl+Space  Complete    |    F9  Breakpoint    |    F5  Start    |    F10  Step over":
+    note(plain()?L"Ctrl+Space  Complete    |    F1  Help    |    F9  Breakpoint    |    F5  Start    |    F10  Step over":
+        view==1?L"F7  Design    |    Ctrl+Space  Complete    |    F9  Breakpoint    |    F5  Start    |    F10  Step over":
         view==2?L"State header    •    Add per-form variables inside MainState":
         view==3?L"Project source file    •    #include \"ui.h\" for the ui_ functions":
         L"Drag a control onto the form    •    Double-click to edit its event    •    Alt bypasses snap");
@@ -446,6 +478,9 @@ void workspace_settings(int);
 #include "update.inc"
 #include "sheet.inc"
 #include "problems.inc"
+#include "safety.inc"
+#include "checked.inc"
+#include "lessons.inc"
 #include "navigate.inc"
 #include "dock.inc"
 #include "workspace.inc"

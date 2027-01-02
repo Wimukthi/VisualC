@@ -1,17 +1,18 @@
-About VisualC|1 676 458 50 50 1 1 @dialog 104
-Image logo 16 10 122 122 - - VisualC
-Label title 158 12 484 56 - - VisualC
-Label subtitle 158 68 484 28 - - Visual form designer and native C development
-Label version 158 98 484 30 - - Version {version}   ·   Windows x64   ·   C17
-Label key0 34 166 168 32 - - Developer
-Label value0 202 166 440 32 - - Wimukthi Bandara
-Label key1 34 198 168 32 - - Build
-Label value1 202 198 440 32 - - {build}
-Label key2 34 230 168 32 - - Code analysis
-Label value2 202 230 440 32 - - LLVM libclang 18.1.1
-Label key3 34 262 168 32 - - LLVM license
-Label value3 202 262 440 32 - - Apache 2.0 with LLVM exceptions
-CheckBox field404 34 318 600 32 - - Check for updates at startup
-Button field405 34 378 128 48 - - GitHub
-Button field406 260 378 224 48 - - Check for updates
-Button ok 500 378 142 48 - - Close
+About VisualC|1 676 496 50 50 1 1 @dialog 104
+Image logo 34 30 104 104 - - VisualC
+Label title 162 22 320 60 - - VisualC
+Label subtitle 162 80 480 26 - - Draw a window. Double-click a button. Write C.
+Label version 162 112 480 30 - - Version {version}   ·   Windows x64   ·   C17
+Label key0 34 184 292 24 - - Developer
+Label value0 34 206 292 28 - - Wimukthi Bandara
+Label key1 350 184 292 24 - - Build
+Label value1 350 206 292 28 - - {build}
+Label key2 34 246 292 24 - - Code analysis
+Label value2 34 268 292 28 - - LLVM libclang 18.1.1
+Label key3 350 246 292 24 - - License
+Label value3 350 268 292 28 - - GNU GPL 3.0   ·   LLVM: Apache 2.0
+Label memory 34 314 608 50 - - /* In memory of Dennis Ritchie (1941–2011), who gave us C. */
+CheckBox field404 34 376 600 32 - - Check for updates at startup
+Button field405 34 434 128 44 - - GitHub
+Button field406 292 434 212 44 - - Check for updates
+Button ok 516 434 126 44 - - Close

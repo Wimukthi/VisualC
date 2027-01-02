@@ -2,7 +2,7 @@
 
 # ui_position
 
-Moves the thumb of a scroll bar.
+Changes a control that holds a number.
 
 ## Syntax
 
@@ -14,8 +14,8 @@ void ui_position(UiControl control, int value)
 
 | Name | Meaning |
 |---|---|
-| `control` | A scroll bar. |
-| `value` | The new position. |
+| `control` | A Slider, NumberBox, ProgressBar or scroll bar. |
+| `value` | The new value. |
 
 ## Return value
 
@@ -24,7 +24,7 @@ None.
 ## Example
 
 ```c
-ui_position(form->hscroll1, 50);
+for (int i = 0; i <= 100 && Pause(0.05); i++) ui_position(form->progress1, i);
 ```
 
 ## Requirements

@@ -20,9 +20,10 @@ static wchar_t *file_text(const wchar_t *s) {
     for(;*s;s++) { *q++=*s; if(*s=='\r') *q++='\n'; }
     *q=0; return t;
 }
-static int searchable(int j) { return j>=3*forms || j%3; }
+static int searchable(int j) { return j<3*forms+extraCount && (j>=3*forms || j%3); }
 static void search_name(int j,wchar_t *out,int n) {
     if(j>=3*forms) wcscpy_s(out,n,extras[j-3*forms].name);
+    else if(plain()) page_file(out,n,settings.kind,0,j%3);
     else swprintf_s(out,n,j%3==1?L"Form%d.c":L"Form%d state.h",j/3+1);
 }
 /* The project file on screen, or -1 in the designer. */

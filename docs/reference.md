@@ -2,7 +2,7 @@
 
 # Reference
 
-VisualC 0.2.0 has 22 controls and 142 built-in functions. Each has a page with its syntax, its parameters and an example.
+VisualC 0.2.0 has 33 controls and 163 built-in functions. Each has a page with its syntax, its parameters and an example.
 
 - [Controls](#controls)
 - [Properties](reference/properties.md)
@@ -13,6 +13,7 @@ VisualC 0.2.0 has 22 controls and 142 built-in functions. Each has a page with i
 - [Files and folders](#files-and-folders)  Read, write, copy and find files.
 - [Programs and settings](#programs-and-settings)  Start programs, remember settings and ask Windows.
 - [Working with controls](#working-with-controls)  Read and change the controls on a form.
+- [Drawing and games](#drawing-and-games)  Draw on a PictureBox and ask for the mouse and the keys.
 - [Lists](#lists)  Fill list boxes and read the choice.
 - [Forms](#forms)  Open, close and control windows.
 - [Database](#database)  Work with the records of a Data control.
@@ -23,6 +24,8 @@ VisualC 0.2.0 has 22 controls and 142 built-in functions. Each has a page with i
 ## Controls
 
 ![Every visible control in a running program](images/gallery.png)
+
+![The newer controls](images/gallery2.png)
 
 | Control | Description | Main event |
 |---|---|---|
@@ -48,6 +51,17 @@ VisualC 0.2.0 has 22 controls and 142 built-in functions. Each has a page with i
 | [Data](reference/controls/data.md) | Connects the form to a database table. Bind other controls to its columns and click it to see the next record. | Change |
 | [OLE](reference/controls/ole.md) | A rich text area. Paste formatted text, pictures or objects into it while the program runs. | Change |
 | [ActiveX](reference/controls/activex.md) | Shows a component made by another program. Talk to it with the ui_ax functions. | Event |
+| [TabControl](reference/controls/tabcontrol.md) | Several pages in the space of one. Click a tab in the designer and drop controls on its page. Nothing needs to be written to change pages. | Change |
+| [ProgressBar](reference/controls/progressbar.md) | Shows how much of a long job is done. Move it with ui_position. | Click |
+| [Slider](reference/controls/slider.md) | A knob on a line for choosing a number quickly. It stands upright when it is taller than wide. Read it with ui_value. | Change |
+| [NumberBox](reference/controls/numberbox.md) | A box for a whole number with two arrows. It accepts only digits and keeps the number between Minimum and Maximum. Read it with ui_value. | Change |
+| [DatePicker](reference/controls/datepicker.md) | One date that opens a calendar. Dates appear in the style of the computer. Read it with ui_date. | Change |
+| [Calendar](reference/controls/calendar.md) | A whole month to choose a date from. Read it with ui_date. | Change |
+| [ListView](reference/controls/listview.md) | A table with headings. Add rows with ui_add and read a cell with CellOf. | Change |
+| [TreeView](reference/controls/treeview.md) | Items below other items that can be opened and closed, like folders. | Change |
+| [RichTextBox](reference/controls/richtextbox.md) | A text box with bold words, colors and different sizes. Change the selected text with ui_rich_format and open RTF files with ui_rich_load. | Change |
+| [LinkLabel](reference/controls/linklabel.md) | Underlined text that opens a web page or runs your code. | Click |
+| [StatusBar](reference/controls/statusbar.md) | A line at the bottom of the window for short messages. Change a part with ui_set_cell. | Click |
 
 ## Messages
 
@@ -211,11 +225,34 @@ Read and change the controls on a form.
 | [ui_tag](reference/functions/ui_tag.md) | Reads the Tag property. |
 | [ui_checked](reference/functions/ui_checked.md) | Reads a check box or radio button. |
 | [ui_check](reference/functions/ui_check.md) | Changes a check box or radio button. |
-| [ui_value](reference/functions/ui_value.md) | Reads a scroll bar. |
-| [ui_position](reference/functions/ui_position.md) | Moves the thumb of a scroll bar. |
-| [ui_range](reference/functions/ui_range.md) | Changes the limits of a scroll bar. |
+| [ui_value](reference/functions/ui_value.md) | Reads a control that holds a number. |
+| [ui_position](reference/functions/ui_position.md) | Changes a control that holds a number. |
+| [ui_range](reference/functions/ui_range.md) | Changes the smallest and the largest value. |
 | [ui_picture](reference/functions/ui_picture.md) | Shows another picture. |
 | [ui_directory](reference/functions/ui_directory.md) | Lists the contents of a folder. |
+| [ui_date](reference/functions/ui_date.md) | Reads the chosen date. |
+| [ui_set_date](reference/functions/ui_set_date.md) | Shows another date. |
+| [ui_rich_format](reference/functions/ui_rich_format.md) | Changes the look of the selected text, or of the text typed next. |
+| [ui_rich_load](reference/functions/ui_rich_load.md) | Opens a file in a RichTextBox. |
+| [ui_rich_save](reference/functions/ui_rich_save.md) | Writes the text of a RichTextBox to a file. |
+
+## Drawing and games
+
+Draw on a PictureBox and ask for the mouse and the keys.
+
+| Function | Description |
+|---|---|
+| [ui_draw_clear](reference/functions/ui_draw_clear.md) | Fills the whole picture with one color. |
+| [ui_draw_line](reference/functions/ui_draw_line.md) | Draws a smooth line with round ends. |
+| [ui_draw_circle](reference/functions/ui_draw_circle.md) | Draws a filled circle. |
+| [ui_draw_box](reference/functions/ui_draw_box.md) | Draws a filled rectangle. |
+| [ui_draw_text](reference/functions/ui_draw_text.md) | Writes words into the picture. |
+| [ui_width](reference/functions/ui_width.md) | Tells how wide a control is right now. |
+| [ui_height](reference/functions/ui_height.md) | Tells how high a control is right now. |
+| [ui_mouse_x](reference/functions/ui_mouse_x.md) | Tells where the mouse is. |
+| [ui_mouse_y](reference/functions/ui_mouse_y.md) | Tells where the mouse is. |
+| [ui_mouse_down](reference/functions/ui_mouse_down.md) | Tells whether the mouse button is held right now. |
+| [ui_key_down](reference/functions/ui_key_down.md) | Tells whether a key is held right now. |
 
 ## Lists
 
@@ -232,6 +269,11 @@ Fill list boxes and read the choice.
 | [ui_select](reference/functions/ui_select.md) | Selects an item. |
 | [ui_selected](reference/functions/ui_selected.md) | Tests one item of a list that allows several selected items. |
 | [ui_item](reference/functions/ui_item.md) | Copies one item into an array. |
+| [CellOf](reference/functions/cellof.md) | Reads one cell of a table. |
+| [ui_set_cell](reference/functions/ui_set_cell.md) | Changes one cell of a table, one item of a list or one part of a status bar. |
+| [ui_cell](reference/functions/ui_cell.md) | Copies one cell into an array. |
+| [ui_add_child](reference/functions/ui_add_child.md) | Adds an item below another item of a tree. |
+| [ui_expand](reference/functions/ui_expand.md) | Opens or closes a branch of a tree. |
 
 ## Forms
 

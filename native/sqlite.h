@@ -1,3 +1,4 @@
+/* GNU GPL version 3 with the VisualC Runtime Exception. See LICENSE-EXCEPTION. */
 /* Minimal C declarations for the Windows SQLite exports used in binding.c. */
 #pragma once
 typedef struct sqlite3 sqlite3;

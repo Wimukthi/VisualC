@@ -1,8 +1,5 @@
-/* Each project owns three UTF-8 sibling files. Compilation uses a snapshot. */
+/* Each form owns three UTF-8 files. Compilation uses a snapshot. */
 static const wchar_t *ext[]={L".form",L".c",L".state.h"};
-static void sibling(wchar_t *s,PCWSTR base,int i) {
-    wcscpy(s,base); wcscpy(wcsrchr(s,L'.'),ext[i]);
-}
 static int write_file(PCWSTR dest,PCWSTR text) {
     if(!text) return 0;
     int len=WideCharToMultiByte(CP_UTF8,WC_ERR_INVALID_CHARS,text,-1,NULL,0,NULL,NULL);
@@ -100,7 +97,7 @@ static void goto_page(int n,int tab) {
     if (n==active) { switch_view(tab); return; }
     if(store_page()) load_page(n,tab);
 }
-static PCWSTR starter(void) { return options.friendly?L"#include \"Main.ui.h\"\r\n#include \"vb.h\"\r\n":L"#include \"Main.ui.h\"\r\n"; }
+static PCWSTR starter(void) { return options.friendly?L"#include \"Main.ui.h\"\r\n#include \"vc.h\"\r\n":L"#include \"Main.ui.h\"\r\n"; }
 static void add_form(void) {
     if(forms>=INT_MAX/3) return; /* Three files per form. */
     if(!store_page()) return;
@@ -115,12 +112,6 @@ static void add_form(void) {
     forms++; dirty=1; load_page(forms-1,0);
     note(L"Use ui_show(form number) in a handler to open this form.");
 }
-static void file_for(wchar_t *dest,PCWSTR base,int n,int i) {
-    if (!n) { sibling(dest,base,i); return; }
-    wcscpy(dest,base);
-    swprintf_s(wcsrchr(dest,L'.'),MAX_PATH-(wcsrchr(dest,L'.')-dest),L".Form%d%s",n+1,ext[i]);
-}
-
 /* Renumbers the forms behind the removed one. Saving deletes the files
    of the last number, after the remaining forms have moved down. */
 typedef struct { int page,line; } StopPoint;
@@ -232,23 +223,28 @@ static int extraCount,extraActive=-1,extraRevision;
 static int closedTabs; /* One bit for each form file without a tab. */
 static void open_extra(int);
 static wchar_t parsedFiles[4096]; /* File rows of the last parsed form. */
-static wchar_t *serialize_page(const Design *page) {
+/* The build reads everything from one text. A saved form leaves out what the
+   project file holds. */
+static wchar_t *page_text(const Design *page,int full) {
     /* Reserve the actual string lengths plus numeric fields and separators. */
     size_t needed=2200+4*wcslen(page->menu)+80*(size_t)extraCount;
     for(int j=0;j<page->count;j++) {
         const Widget *a=page->controls+j;
-        needed+=900+3*(wcslen(a->tip)+wcslen(a->tag)+wcslen(a->cue)+wcslen(a->face))+wcslen(a->focus)+wcslen(a->leave)+wcslen(a->twice)+wcslen(a->name)+wcslen(a->kind)+wcslen(a->anchor)+wcslen(a->binding)+wcslen(a->event)+wcslen(a->text);
+        needed+=1100+3*(wcslen(a->holder)+wcslen(a->columns)+wcslen(a->link)+wcslen(a->tip)+wcslen(a->tag)+wcslen(a->cue)+wcslen(a->face))+wcslen(a->focus)+wcslen(a->leave)+wcslen(a->twice)+wcslen(a->name)+wcslen(a->kind)+wcslen(a->anchor)+wcslen(a->binding)+wcslen(a->event)+wcslen(a->text);
     }
     if(!layout_space(needed)) return NULL;
     wchar_t *out=layoutText;
-    size_t n=swprintf_s(out,needed,L"%s|1 %d %d %d %d %d %d %d %d %s %d %d %d %d %d %d%s\r\n",page->title,page->width,page->height,page->startX,page->startY,forms,first,settings.optimize,settings.strict,settings.name,settings.theme,settings.warn,settings.symbols,settings.major,settings.minor,settings.patch,page->descriptor);
+    /* Projects with forms keep the header that older versions wrote. */
+    wchar_t kindText[8]=L""; if(settings.kind && hostFile<0) swprintf_s(kindText,8,L" %d",settings.kind);
+    size_t n=swprintf_s(out,needed,L"%s|1 %d %d %d %d %d %d %d %d %s %d %d %d %d %d %d%s%s\r\n",page->title,page->width,page->height,page->startX,page->startY,forms,first,settings.optimize,settings.strict,settings.name,settings.theme,settings.warn,settings.symbols,settings.major,settings.minor,settings.patch,kindText,page->descriptor);
+    if(!full) n=swprintf_s(out,needed,L"%s|1 %d %d %d %d\r\n",page->title,page->width,page->height,page->startX,page->startY);
     n+=write_settings(out+n,needed-n,formSettings,_countof(formSettings),page);
     for(PCWSTR at=page->menu;*at;) {
         int len=(int)wcscspn(at,L"\r\n");
         if(len) n+=swprintf_s(out+n,needed-n,L"! %.*s\r\n",len,at);
         at+=len; at+=wcsspn(at,L"\r\n");
     }
-    if(hostFile<0 && page==&pages[0].layout) for(int i=0;i<extraCount;i++) n+=swprintf_s(out+n,needed-n,L"%% %s\r\n",extras[i].name);
+    if(full && hostFile<0 && page==&pages[0].layout) for(int i=0;i<extraCount;i++) n+=swprintf_s(out+n,needed-n,L"%% %s\r\n",extras[i].name);
     for (int j=0;j<page->count;j++) {
         const Widget *a=&page->controls[j];
         n+=swprintf_s(out+n,needed-n,L"%s %s %d %d %d %d %s%s%s %s %s\r\n",
@@ -257,6 +253,7 @@ static wchar_t *serialize_page(const Design *page) {
     }
     return out;
 }
+static wchar_t *serialize_page(const Design *page) { return page_text(page,1); }
 static int compare_names(const void *a,const void *b) {
     return wcscmp(*(PCWSTR const *)a,*(PCWSTR const *)b);
 }
@@ -314,7 +311,7 @@ static int parse(wchar_t *buf,Design *d) {
             a->anchor[wcsspn(a->anchor,L"xybr-")]) return 0;
         if (row[n]==' ') n++;
         if (wcslen(row+n)>=220) return 0;
-        wcscpy(a->text,row+n);
+        wcscpy(a->text,row+n); a->lastX=a->x; a->lastY=a->y;
     }
     /* Compare sorted references so validation preserves designer z-order. */
     if(d->count>1) {
@@ -330,7 +327,9 @@ static int parse(wchar_t *buf,Design *d) {
 static int host_document(PCWSTR absolute);
 static void host_load(int file);
 static void load_project(PCWSTR base);
+#include "projectfile.inc"
 #include "files.inc"
+static int imported; /* Opened from version 0.2.0 and not saved since. */
 static int save_project(int saveas) {
     if(hostFile>=0) return host_save();
     if(!store_page()) return 0;
@@ -339,17 +338,18 @@ static int save_project(int saveas) {
     int chosen=!*base;
     if (chosen) {
         OPENFILENAMEW of={sizeof of};
-        of.hwndOwner=frame; of.lpstrFilter=L"VisualC form\0*.form\0"; of.lpstrFile=base;
-        of.nMaxFile=MAX_PATH-36; of.lpstrDefExt=L"form"; of.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
+        of.hwndOwner=frame; of.lpstrFilter=L"VisualC project\0*.visualc\0"; of.lpstrFile=base;
+        of.nMaxFile=MAX_PATH-36; of.lpstrDefExt=L"visualc"; of.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
         if (!GetSaveFileNameW(&of)) return 0;
-        if (!wcsrchr(base,L'.') || _wcsicmp(wcsrchr(base,L'.'),L".form")) { note(L"Use a .form extension"); return 0; }
+        if (!wcsrchr(base,L'.') || _wcsicmp(wcsrchr(base,L'.'),L".visualc")) { note(L"The name of a project ends in .visualc"); return 0; }
         if(host_document(base)>=0) {
             note(L"Choose a project name outside the IDE source files."); return 0;
         }
         if(_wcsicmp(base,path)) for (int j=0;j<project_files();j++) {
+            if(unused_file(j)) continue;
             if(!project_name(dest,base,j)) { note(L"The project path is too long."); return 0; }
             if (GetFileAttributesW(dest)==INVALID_FILE_ATTRIBUTES) continue;
-            if (vc_message(frame,L"Replace the existing form, C and state files for this project?",L"VisualC",MB_YESNO|MB_DEFBUTTON2)!=IDYES) return 0;
+            if (vc_message(frame,L"This folder already has files with the names of this project. Replace them?",L"VisualC",MB_YESNO|MB_DEFBUTTON2)!=IDYES) return 0;
             break;
         }
     }
@@ -359,15 +359,17 @@ static int save_project(int saveas) {
         swprintf_s(text,_countof(text),L"%s was changed by another program since you opened it. Overwrite it with your version?",wcsrchr(which,L'\\')?wcsrchr(which,L'\\')+1:which);
         if(vc_message(frame,text,L"File changed on disk",MB_YESNO|MB_DEFBUTTON2)!=IDYES) { note(L"Not saved. Save As keeps both versions."); return 0; }
     }
+    settle_names(base);
     if(!write_project(base)) {
         vc_message(frame,rollbackFailed?L"Could not save, and another program blocked restoring some files. Their previous versions end in .bak and a number beside the project. Your work is still open here.":
             L"Could not save. The files on disk are unchanged. Check permissions and available disk space.",L"VisualC",MB_ICONERROR);
         return 0;
     }
-    if(same) for(int n=forms;n<savedForms;n++) for(int i=0;i<3;i++) { file_for(dest,base,n,i); DeleteFileW(dest); }
-    wcscpy(path,base); savedForms=forms; remember_disk(base); forget_recovery();
-    if(chosen) recent_project(base);
-    dirty=0; title(); note(L"Saved layout, C source and state header"); return 1;
+    if(same) delete_removed(base);
+    wcscpy(path,base); remember_disk(base); forget_recovery();
+    if(chosen || imported) recent_project(base);
+    imported=0;
+    dirty=0; title(); note(L"Saved the project"); return 1;
 }
 void save_click(Main *m) { (void)m; save_project(0); }
 int can_close(Main *m) {
@@ -385,27 +387,12 @@ static void reset_view(void) {
     dirty=view=showlog=closedTabs=0; tool=-1; zoom=100;
     title(); sync_props(); switch_view(0);
 }
-void new_click(Main *m) {
-    if (!can_close(m)) return;
-    Document *one=calloc(1,sizeof *pages);
-    if (!one) return;
-    reference_reset();
-    hostFile=-1; release_pages(pages,forms); pages=one;
-    release_extras(extras,extraCount); extras=NULL; extraCount=0; extraActive=-1;
-    remember_disk(NULL); savedForms=0; forget_recovery();
-    active=0; forms=first=1; settings=(Settings){0,1,L"Application",0,0,0,1};
-    free(doc.controls);
-    doc=(Design){.width=480,.height=320,.sel=-1,.title=L"Main"};
-    *path=0;
-    wcscpy(source[0],starter());
-    wcscpy(source[1],L"typedef struct {\r\n    unsigned count;\r\n} MainState;\r\n");
-    reset_view();
-}
+#include "newproject.inc"
 void open_click(Main *m) {
     if (!can_close(m)) return;
     wchar_t base[MAX_PATH]={0};
     OPENFILENAMEW of={sizeof of};
-    of.hwndOwner=frame; of.lpstrFilter=L"VisualC form\0*.form\0"; of.lpstrFile=base;
+    of.hwndOwner=frame; of.lpstrFilter=L"VisualC project\0*.visualc\0Form\0*.form\0"; of.lpstrFile=base;
     of.nMaxFile=MAX_PATH-36; of.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
     if (!GetOpenFileNameW(&of)) return;
     int surface=host_document(base);
@@ -413,64 +400,65 @@ void open_click(Main *m) {
     load_project(base);
     if(!_wcsicmp(path,base)) recent_project(base);
 }
-static void load_project(PCWSTR base) {
-    wchar_t file[MAX_PATH];
-    wchar_t *buf=read_layout(base);
-    int count=1,start=1;
-    if (!buf) { note(L"Cannot read project"); return; }
-    wchar_t *tail=wcschr(buf,L'|');
-    Settings incomingSettings={0,1,L"Application",0,0,0,1};
-    if (tail) swscanf(tail,L"|1 %*d %*d %*d %*d %d %d %d %d %48ls %d %d %d %d %d %d",&count,&start,
-        &incomingSettings.optimize,&incomingSettings.strict,incomingSettings.name,
-        &incomingSettings.theme,&incomingSettings.warn,&incomingSettings.symbols,&incomingSettings.major,&incomingSettings.minor,&incomingSettings.patch);
-    if ((unsigned)incomingSettings.theme>2 || (unsigned)incomingSettings.warn>1 || (unsigned)incomingSettings.symbols>1 ||
-        (unsigned)incomingSettings.major>65535 || (unsigned)incomingSettings.minor>65535 || (unsigned)incomingSettings.patch>65535 ||
-        (unsigned)incomingSettings.optimize>2 || (unsigned)incomingSettings.strict>1 || !valid_export(incomingSettings.name)) {
-        note(L"Invalid project settings"); return;
+/* The command line names a project when one is opened in Explorer. */
+void open_named(PCWSTR name) {
+    load_project(name);
+    if(!_wcsicmp(path,name)) recent_project(name);
+}
+static void load_project(PCWSTR name) {
+    wchar_t file[MAX_PATH],base[MAX_PATH]; static wchar_t scratch[CAP]; static ProjectFile p;
+    PCWSTR dot=wcsrchr(name,L'.'); int old=dot && !_wcsicmp(dot,L".form");
+    if(wcslen(name)>MAX_PATH-30) { note(L"The project path is too long."); return; }
+    wcscpy(base,name);
+    if(old) { wcscpy(wcsrchr(base,L'.'),L".visualc"); old=GetFileAttributesW(base)==INVALID_FILE_ATTRIBUTES; }
+    free(p.forms); p.forms=NULL;
+    if(old?!read_old_project(name,&p):!read_file(base,scratch)) {
+        note(old?L"This form belongs to a project. Open the file that ends in .visualc.":L"Cannot read project"); return;
     }
-    if (!tail || count<1 || count>INT_MAX/3 || start<1 || start>count) { note(L"Invalid project"); return; }
-    /* A malformed header must not force allocation for missing siblings. */
-    Document *incoming=NULL;
+    if(!old && !read_project(scratch,&p)) {
+        wchar_t text[MAX_PATH+80];
+        if(p.line) swprintf_s(text,_countof(text),L"Line %d of %s is not understood. Current project unchanged.",p.line,leaf_of(base));
+        else swprintf_s(text,_countof(text),L"%s does not name the files it needs. Current project unchanged.",leaf_of(base));
+        note(text); return;
+    }
+    Document *incoming=calloc((size_t)p.count,sizeof *incoming);
     Extra *files=NULL;
-    int loaded=0,fileCount=0;
+    int fileCount=0,kind=p.settings.kind;
     PCWSTR problem=L"Missing or invalid project files. Current project unchanged.";
-    static wchar_t scratch[CAP];
-    for (int n=0;n<count;n++) {
-        file_for(file,base,n,0);
-        if (n && !(buf=read_layout(file))) goto invalid;
-        if(!n || !(n&(n-1))) {
-            size_t cap=n?min(count,n*2):1;
-            Document *more=realloc(incoming,cap*sizeof *more);
-            if(!more) goto invalid;
-            incoming=more;
+    for (int n=0;incoming && n<p.count;n++) {
+        Document *d=incoming+n; wchar_t usual[MAX_PATH]; usual_stem(usual,base,n);
+        if(_wcsicmp(usual,p.forms[n])) { if(wcslen(p.forms[n])>=_countof(d->file)) goto invalid; wcscpy(d->file,p.forms[n]); }
+        if(kind) { d->layout=(Design){.width=480,.height=320,.sel=-1}; wcscpy_s(d->layout.title,64,p.settings.name); }
+        else {
+            if(!part_path(file,base,p.forms[n],kind,0) || !parse(read_layout(file),&d->layout)) goto invalid;
+            if(old && !n) wcscpy(p.files,parsedFiles);
         }
-        incoming[n]=(Document){0};
-        loaded++;
-        if (!parse(buf,&incoming[n].layout)) goto invalid;
-        if(!n && !load_extras(base,&files,&fileCount)) { problem=L"A source file listed in the project is missing or invalid. Current project unchanged."; goto invalid; }
-        for (int k=0;k<2;k++) {
-            file_for(file,base,n,k+1);
-            if (!read_file(file,scratch) || !(incoming[n].code[k]=_wcsdup(scratch))) goto invalid;
-        }
+        for (int k=0;k<2;k++)
+            if (!part_path(file,base,p.forms[n],kind,k+1) || !read_file(file,scratch) || !(d->code[k]=_wcsdup(scratch))) goto invalid;
     }
-    if(!reserve_controls(&doc,incoming[start-1].layout.count)) goto invalid;
+    if(!incoming) goto invalid;
+    if(!load_extras(base,p.files,&files,&fileCount)) { problem=L"A source file listed in the project is missing or invalid. Current project unchanged."; goto invalid; }
+    if(!reserve_controls(&doc,incoming[p.start-1].layout.count)) goto invalid;
     reference_reset();
-    hostFile=-1; release_pages(pages,forms); pages=incoming; settings=incomingSettings;
+    hostFile=-1; release_pages(pages,forms); pages=incoming; settings=p.settings;
     release_extras(extras,extraCount); extras=files; extraCount=fileCount; extraActive=-1; extraRevision++;
-    wcscpy(path,base); forms=count; first=start; load_page(start-1,0); reset_view();
-    savedForms=forms; remember_disk(base); forget_recovery(); return;
+    wcscpy(path,base); forms=p.count; first=p.start; load_page(p.start-1,0); reset_view();
+    remember_disk(base); forget_recovery(); imported=old;
+    if(old) { dirty=1; title(); note(L"This project comes from an older version. Save it to create its project file."); }
+    return;
 invalid:
-    release_pages(incoming,loaded); release_extras(files,fileCount); note(problem);
+    release_pages(incoming,incoming?p.count:0); release_extras(files,fileCount); note(problem);
 }
 /* Reuse a successful, unchanged, self-contained build during this session only. */
 static int cached,cacheMode,identical;
-static FILETIME stamps[15];
+static FILETIME stamps[22];
 static int inputs_match(int rememberTimes) {
-    PCWSTR deps[]={L"runtime.c",L"controls.inc",L"visualc.manifest",L"compile.cmd",L"toolchain.cmd",L"build.c",L"binding.c",L"activex.c",L"theme.inc",L"compiler.cmd",L"vb.c",L"vb.h",L"box.inc",NULL,NULL};
+    enum { DEPS=20 };
+    PCWSTR deps[]={L"runtime.c",L"controls.inc",L"visualc.manifest",L"compile.cmd",L"toolchain.cmd",L"build.c",L"binding.c",L"activex.c",L"theme.inc",L"compiler.cmd",L"vc.c",L"vc.h",L"box.inc",L"headless.c",L"winservice.c",L"winservice.h",L"widgets.c",L"widgets.h",L"smooth.inc",L"draw.inc",NULL,NULL};
     wchar_t exe[180],pdb[180];
-    swprintf_s(exe,180,L"%s\\App.exe",jobdir); swprintf_s(pdb,180,L"%s\\App.pdb",jobdir);
-    deps[13]=exe; deps[14]=pdb;
-    for (int j=0;j<14+debugBuild;j++) {
+    built_file(exe,180,&buildSettings,projectKinds[buildSettings.kind].ext); swprintf_s(pdb,180,L"%s\\App.pdb",jobdir);
+    deps[DEPS]=exe; deps[DEPS+1]=pdb;
+    for (int j=0;j<DEPS+1+(debugBuild!=0);j++) {
         WIN32_FILE_ATTRIBUTE_DATA data;
         if (!GetFileAttributesExW(deps[j],GetFileExInfoStandard,&data)) return 0;
         if (rememberTimes) stamps[j]=data.ftLastWriteTime;
@@ -481,7 +469,7 @@ static int inputs_match(int rememberTimes) {
 /* Code with its own #include lines can depend on files that are not
    compared, so it is always compiled. The two lines of a new form are known. */
 static int known_includes(PCWSTR src) {
-    static const wchar_t own[]=L"#include \"Main.ui.h\"",functions[]=L"#include \"vb.h\"";
+    static const wchar_t own[]=L"#include \"Main.ui.h\"",functions[]=L"#include \"vc.h\"";
     if(wcsncmp(src,own,_countof(own)-1)) return 0;
     PCWSTR next=wcschr(src+1,L'#');
     if(next && !wcsncmp(next,functions,_countof(functions)-1)) next=wcschr(next+1,L'#');
@@ -494,6 +482,8 @@ static int snapshot(PCWSTR name,PCWSTR text) {
     identical=0; return write_file(name,text);
 }
 static void start_build(int);
+static int can_watch(void);
+static void watch_program(int on);
 #include "self.inc"
 /* The worker uses the snapshot captured by start_build. It posts completion
    rather than touching controls. The UI thread collects the exit status. */
@@ -567,8 +557,10 @@ static void start_build(int kind) {
         for (int n=0;n<forms;n++) {
             swprintf_s(dir,160,L"%s\\F%d",jobdir,n+1);
             CreateDirectoryW(dir,NULL);
+            if(!settings.kind) { swprintf_s(dest,200,L"%s\\Main.h",dir); DeleteFileW(dest); }
             for (int j=0;j<3;j++) {
-                if (j==1) swprintf_s(dest,200,L"%s\\Form%d.c",dir,n+1);
+                if(settings.kind && j) { wchar_t name[40]; page_file(name,40,settings.kind,n,j); swprintf_s(dest,200,L"%s\\%s",dir,name); }
+                else if (j==1) swprintf_s(dest,200,L"%s\\Form%d.c",dir,n+1);
                 else swprintf_s(dest,200,L"%s\\%s",dir,j?L"state.h":L"Main.form");
                 if (!snapshot(dest,j?pages[n].code[j-1]:serialize_page(&pages[n].layout))) {
                     note(L"Cannot write build snapshot"); return;
@@ -588,15 +580,85 @@ static void start_build(int kind) {
     canceling=0;
     buildKind=kind; showlog=0; arrange();
     job=CreateThread(NULL,0,worker,NULL,0,NULL);
-    if (job) { SetTimer(frame,42,500,NULL); note(kind?L"Rebuilding VisualC…":L"Compiling form and source…    •    Shift+F5 cancels"); }
+    if (job) { SetTimer(frame,42,500,NULL); note(kind?L"Rebuilding VisualC…":L"Compiling…    •    Shift+F5 cancels"); }
     else note(L"Cannot start build");
 }
-void run_click(Main *m) { (void)m; if(options.saveRun && *path && dirty && !save_project(0)) return; start_build(0); }
+void run_click(Main *m) { (void)m; if(options.saveRun && *path && dirty && !save_project(0)) return;
+    if(job) return;
+    /* 2 builds a program that watches its memory. */
+    debugBuild=can_watch()?2:0; start_build(0); if(!job) debugBuild=0;
+}
 void build_click(Main *m) {
     (void)m;
     wchar_t exe[MAX_PATH];
     GetModuleFileNameW(NULL,exe,MAX_PATH);
     start_build(wcsstr(exe,L"\\next\\")?2:1);
+}
+/* Saves the finished file. A library is only useful with its header, and a
+   DLL also brings the import library that C programs link with. */
+static void export_build(PCWSTR built) {
+    const struct ProjectKind *k=projectKinds+buildSettings.kind;
+    wchar_t target[MAX_PATH],from[200],to[MAX_PATH],text[MAX_PATH+120]; swprintf_s(target,MAX_PATH,L"%s%s",settings.name,k->ext);
+    OPENFILENAMEW of={sizeof of}; of.hwndOwner=frame;
+    of.lpstrFilter=k->filter; of.lpstrDefExt=k->ext+1;
+    of.lpstrFile=target; of.nMaxFile=MAX_PATH; of.Flags=OFN_NOCHANGEDIR|OFN_OVERWRITEPROMPT;
+    if(!GetSaveFileNameW(&of)) { note(L"Export canceled"); return; }
+    wchar_t *slash=wcsrchr(target,L'\\'),*dot=wcsrchr(target,L'.');
+    size_t stem=dot && (!slash || dot>slash)?(size_t)(dot-target):wcslen(target);
+    if(stem>MAX_PATH-6) { note(L"The path is too long."); return; }
+    PCWSTR leaf=slash?slash+1:target;
+    if(buildSettings.kind==KIND_DLL && (stem-(size_t)(leaf-target)!=wcslen(buildSettings.name) || _wcsnicmp(leaf,buildSettings.name,wcslen(buildSettings.name)))) {
+        vc_message(frame,L"A DLL keeps the name it was built with, because its import library refers to it. Change the name in Project Properties and export again.",L"Export",MB_ICONWARNING);
+        note(L"Not exported"); return;
+    }
+    if(!CopyFileW(built,target,FALSE)) { note(L"Export failed"); return; }
+    for(int i=0;i<2;i++) {
+        PCWSTR ext=i?L".lib":L".h";
+        if(runnable(buildSettings.kind) || (i && buildSettings.kind!=KIND_DLL)) continue;
+        swprintf_s(to,MAX_PATH,L"%.*s%s",(int)stem,target,ext);
+        if(i) built_file(from,200,&buildSettings,ext); else swprintf_s(from,200,L"%s\\F1\\Main.h",jobdir);
+        if(GetFileAttributesW(to)!=INVALID_FILE_ATTRIBUTES) {
+            swprintf_s(text,_countof(text),L"Replace %s too?",to);
+            if(vc_message(frame,text,L"Export",MB_YESNO|MB_ICONQUESTION)!=IDYES) continue;
+        }
+        if(!CopyFileW(from,to,FALSE)) { swprintf_s(text,_countof(text),L"Cannot write %s",to); note(text); return; }
+    }
+    if(buildSettings.symbols && buildSettings.kind!=KIND_LIBRARY) {
+        swprintf_s(from,200,L"%s\\App.pdb",jobdir); swprintf_s(to,MAX_PATH,L"%s.pdb",target);
+        if(wcslen(target)>MAX_PATH-6 || !CopyFileW(from,to,TRUE)) { note(L"Exported. The symbol file already exists or cannot be written."); return; }
+    }
+    note(buildSettings.kind==KIND_DLL?L"Exported the DLL, its header and its import library":buildSettings.kind==KIND_LIBRARY?L"Exported the library and its header":L"Application exported");
+}
+/* A program for the console gets its own window, which stays open until a
+   key is pressed. Windows Terminal would hide which window that is, so Stop
+   could not close it. A job holds everything that runs in it. Both paths
+   travel in variables, because conhost.exe drops quotes inside a command. */
+static HANDLE childJob;
+static void launch_build(PCWSTR program) {
+    STARTUPINFOW si={sizeof si}; PROCESS_INFORMATION pi;
+    int console=buildSettings.kind!=KIND_WINDOW,ok; wchar_t line[600],full[MAX_PATH],script[MAX_PATH],shell[MAX_PATH];
+    if(childJob) { CloseHandle(childJob); childJob=NULL; }
+    watch_program(1); lessonRan=1;
+    if(console) {
+        swprintf_s(line,600,L"%s\\run.cmd",jobdir); GetFullPathNameW(line,MAX_PATH,script,NULL); GetFullPathNameW(program,MAX_PATH,full,NULL);
+        if(!write_file(script,L"@echo off\r\nsetlocal DisableDelayedExpansion\r\n\"%VC_PROGRAM%\"\r\necho.\r\necho The program ended with exit code %errorlevel%. Press any key to close this window.\r\npause >nul\r\n")) { watch_program(0); note(L"Launch failed"); return; }
+        SetEnvironmentVariableW(L"VC_PROGRAM",full); SetEnvironmentVariableW(L"VC_SCRIPT",script);
+        GetSystemDirectoryW(shell,MAX_PATH-14);
+        swprintf_s(line,600,L"conhost.exe \"%s\\cmd.exe\" /d /v:on /c !VC_SCRIPT!",shell); wcscat(shell,L"\\conhost.exe");
+        childJob=CreateJobObjectW(NULL,NULL); si.lpTitle=buildSettings.name;
+        ok=CreateProcessW(shell,line,NULL,NULL,FALSE,CREATE_NEW_CONSOLE|CREATE_SUSPENDED,NULL,*runFolder?runFolder:NULL,&si,&pi);
+        SetEnvironmentVariableW(L"VC_SCRIPT",NULL);
+        SetEnvironmentVariableW(L"VC_PROGRAM",NULL);
+        watch_program(0);
+        if(!ok) { note(L"Launch failed"); return; }
+        if(childJob) AssignProcessToJobObject(childJob,pi.hProcess);
+        ResumeThread(pi.hThread);
+    } else {
+        ok=CreateProcessW(program,NULL,NULL,NULL,FALSE,0,NULL,*runFolder?runFolder:NULL,&si,&pi); watch_program(0);
+        if(!ok) { note(L"Launch failed"); return; }
+    }
+    CloseHandle(pi.hThread); child=pi.hProcess; SetTimer(frame,43,300,NULL);
+    note(console?L"Running in its own window    •    Close that window to run again":L"Running    •    Close the application window to run again");
 }
 static void poll_build(void) {
     if (!job || WaitForSingleObject(job,5)!=WAIT_OBJECT_0) return;
@@ -625,29 +687,14 @@ static void poll_build(void) {
         swprintf_s(dest,200,L"%s\\output.txt",jobdir);
         SetWindowTextW(output,read_file(dest,buildLog)?buildLog:L"Build succeeded.");
     } else SetWindowTextW(output,identical?L"Unchanged project. Reused this session’s build.":L"Build succeeded.");
-    swprintf_s(dest,200,L"%s\\App.exe",jobdir);
-    if (debugBuild) { debugBuild=0; launch_debug(); return; }
+    built_file(dest,200,&buildSettings,projectKinds[buildSettings.kind].ext);
+    int mode=debugBuild; debugBuild=0;
+    if (mode==1) { launch_debug(); return; }
     if (buildOnly) {
         buildOnly=0;
-        wchar_t target[MAX_PATH]; swprintf_s(target,MAX_PATH,L"%s.exe",settings.name);
-        OPENFILENAMEW of={sizeof of}; of.hwndOwner=frame;
-        of.lpstrFilter=L"Windows application\0*.exe\0"; of.lpstrDefExt=L"exe";
-        of.lpstrFile=target; of.nMaxFile=MAX_PATH; of.Flags=OFN_NOCHANGEDIR|OFN_OVERWRITEPROMPT;
-        if (GetSaveFileNameW(&of)) {
-            if(!CopyFileW(dest,target,FALSE)) { note(L"Export failed"); return; }
-            if(buildSettings.symbols) {
-                wchar_t symbols[MAX_PATH];
-                swprintf_s(dest,200,L"%s\\App.pdb",jobdir);
-                if(wcslen(target)>MAX_PATH-6) { note(L"Exported app. Symbol path too long."); return; }
-                wcscpy(symbols,target); wcscat(symbols,L".pdb");
-                if(!CopyFileW(dest,symbols,TRUE)) { note(L"App exported. Symbol file already exists or cannot be written."); return; }
-            }
-            note(L"Application exported");
-        }
-        else note(L"Export canceled");
+        export_build(dest);
         return;
     }
-    STARTUPINFOW si={sizeof si}; PROCESS_INFORMATION pi;
-    if (!CreateProcessW(dest,NULL,NULL,NULL,FALSE,0,NULL,*runFolder?runFolder:NULL,&si,&pi)) { note(L"Launch failed"); return; }
-    CloseHandle(pi.hThread); child=pi.hProcess; SetTimer(frame,43,300,NULL); note(L"Running    •    Close the application window to run again");
+    if(!runnable(buildSettings.kind)) { note(buildSettings.kind==KIND_DLL?L"Built    •    Other programs use a DLL. File → Export saves it with its header and import library":L"Built    •    Other programs use a library. File → Export saves it with its header"); return; }
+    launch_build(dest);
 }

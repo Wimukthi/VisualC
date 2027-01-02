@@ -14,8 +14,8 @@ int ui_add(UiControl control, const wchar_t *text)
 
 | Name | Meaning |
 |---|---|
-| `control` | A ListBox or ComboBox. |
-| `text` | The text of the new item. |
+| `control` | A control with items: ListBox, ComboBox, ListView, TreeView, TabControl or StatusBar. |
+| `text` | The text of the new item. In a ListView a tab, \t, separates the cells. In a TreeView each > in front moves the item one level down. |
 
 ## Return value
 
@@ -33,7 +33,7 @@ Available in every form. Other source files need `#include "ui.h"`.
 
 ## See also
 
-[ui_remove](ui_remove.md) · [ui_clear](ui_clear.md)
+[ui_remove](ui_remove.md) · [ui_clear](ui_clear.md) · [ui_add_child](ui_add_child.md)
 
 ---
 

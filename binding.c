@@ -1,3 +1,4 @@
+/* GNU GPL version 3 with the VisualC Runtime Exception. See LICENSE-EXCEPTION. */
 #define _CRT_SECURE_NO_WARNINGS
 #define UNICODE
 #include <windows.h>

@@ -1,5 +1,5 @@
 #include "Main.ui.h"
-#include "vb.h"
+#include "vc.h"
 
 /* Bookings are stored beside the program, one line for each. */
 static String list_file(void)
@@ -24,7 +24,7 @@ void form_load(Main *form)
 
 void name_leave(Main *form)
 {
-    ui_text(form->name, StrConv(Trim(TextOf(form->name)), vbProperCase));
+    ui_text(form->name, StrConv(Trim(TextOf(form->name)), vcProperCase));
 }
 
 void date_change(Main *form)
@@ -58,28 +58,28 @@ void book_click(Main *form)
 {
     String name = Trim(TextOf(form->name)), seat = ItemOf(form->seating, ui_index(form->seating)), date, line;
     if (!Len(name) || !IsDate(TextOf(form->date)) || !Len(seat)) {
-        MsgBox(L"Please enter your name, a date and where you would like to sit.", vbExclamation);
+        MsgBox(L"Please enter your name, a date and where you would like to sit.", vcExclamation);
         return;
     }
     date = Format(DateValue(TextOf(form->date)), L"Long Date");
-    if (MsgBox(Text(L"Book a table for %d on %ls?", ui_value(form->guests), date), vbYesNo + vbQuestion, L"Booking") != vbYes)
+    if (MsgBox(Text(L"Book a table for %d on %ls?", ui_value(form->guests), date), vcYesNo + vcQuestion, L"Booking") != vcYes)
         return;
-    line = Concat(date, vbTab, name, vbTab, CStr(ui_value(form->guests)), vbTab, seat,
-        ui_checked(form->birthday) ? L", birthday" : L"", vbCrLf);
+    line = Concat(date, vcTab, name, vcTab, CStr(ui_value(form->guests)), vcTab, seat,
+        ui_checked(form->birthday) ? L", birthday" : L"", vcCrLf);
     if (!AppendText(list_file(), line)) {
-        MsgBox(ErrorText(), vbCritical);
+        MsgBox(ErrorText(), vcCritical);
         return;
     }
     SaveSetting(L"Booking", L"Guest", L"Name", name);
     form->state.booked++;
-    MsgBox(Text(L"See you soon, %ls!", Split(name, L" ")[0]), vbInformation);
+    MsgBox(Text(L"See you soon, %ls!", Split(name, L" ")[0]), vcInformation);
 }
 
 void list_click(Main *form)
 {
     (void)form;
     if (FileExists(list_file())) Launch(list_file());
-    else MsgBox(L"There are no bookings yet.", vbInformation);
+    else MsgBox(L"There are no bookings yet.", vcInformation);
 }
 
 void cancel_click(Main *form)
@@ -91,5 +91,5 @@ void cancel_click(Main *form)
 void form_close(Main *form)
 {
     if (Len(TextOf(form->wishes)) && !form->state.booked &&
-        MsgBox(L"Leave without booking?", vbYesNo + vbQuestion) == vbNo) ui_cancel();
+        MsgBox(L"Leave without booking?", vcYesNo + vcQuestion) == vcNo) ui_cancel();
 }

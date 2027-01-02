@@ -1,0 +1,6 @@
+Paint|1 672 520 50 50
+.load=form_load nomax=1
+PictureBox picture1 16 16 640 440 - - 
+Button button1 16 468 120 36 - clear_click New sheet
+Button button2 148 468 120 36 - color_click Color...
+Timer timer1 560 468 28 28 - draw_tick 10

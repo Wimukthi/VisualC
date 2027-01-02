@@ -61,7 +61,8 @@ What VisualC checks while you type.
 | Setting | Starts as | Effect |
 |---|---|---|
 | **Check while typing** | On | Looks for mistakes shortly after you stop typing and underlines them. |
-| **Check when leaving a line** | On | Checks at once when the caret moves to another line, like Visual Basic. |
+| **Check when leaving a line** | On | Checks at once when the caret moves to another line. |
+| **Watch out for memory mistakes** | On | Follows every way through your code while you type and warns about writing past the end of an array, using freed memory, forgetting free, missing NULL checks and values that were never set. |
 | **Explain errors in plain words** | On | Adds a short explanation and the usual solution to the compiler message. |
 | **Help for the word under the pointer** | On | Describes functions and errors when the pointer rests on them. |
 | **Show Output when a build fails** | On | Opens the Output panel with the compiler messages. |
@@ -90,9 +91,10 @@ Saving and starting.
 | Setting | Starts as | Effect |
 |---|---|---|
 | **Save automatically** | Off | Saves projects that already have a file name. A new project still asks for one. Choices: Off, When I switch to another program, Every minute, Every 5 minutes, Every 10 minutes. |
+| **Stop at memory mistakes while running** | On | Start (F5) watches every use of memory. When your program writes past the end of an array or uses freed memory, it stops and the editor shows the line. Exported programs run at full speed without this. |
 | **Save before starting** | Off | Saves the project each time you press F5. |
 | **Open the last project at startup** | Off | Continues where you left off. |
-| **Add built-in functions to new forms** | On | New code starts with #include "vb.h", so MsgBox, Format and the others work at once. |
+| **Add built-in functions to new forms** | On | New code starts with #include "vc.h", so MsgBox, Format and the others work at once. |
 
 <!-- /settings -->
 

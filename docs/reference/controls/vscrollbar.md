@@ -27,10 +27,10 @@ ui_set_number(form->label1, ui_value(form->vscroll1));
 | [Visible](../properties.md#visible) | No hides the control when the form opens. Show it later with ui_visible. |
 | [Tooltip](../properties.md#tooltip) | A short help text that appears when the mouse rests on the control. |
 | [Cursor](../properties.md#cursor) | The mouse pointer shown over the control. Hand suits anything that can be clicked. Choices: Default, Arrow, Hand, Cross, Text, Wait, Help, Move, No. |
-| [Minimum](../properties.md#minimum) | The value at the left or top end. Empty means 0. |
-| [Maximum](../properties.md#maximum) | The value at the right or bottom end. Empty means 100. |
-| [Small step](../properties.md#small-step) | How far the arrows move the value. Empty means 1. |
-| [Large step](../properties.md#large-step) | How far a click beside the thumb moves the value. Empty means 10. |
+| [Minimum](../properties.md#minimum) | The smallest value. Empty means 0. |
+| [Maximum](../properties.md#maximum) | The largest value. Empty means 100. |
+| [Small step](../properties.md#small-step) | How far the arrows and the arrow keys move the value. Empty means 1. |
+| [Large step](../properties.md#large-step) | How far a click beside the thumb or the Page Up key moves the value. Empty means 10. |
 | [Tag](../properties.md#tag) | Any text you want to keep with the control. Read it with ui_tag. |
 
 ## Events
@@ -41,8 +41,8 @@ ui_set_number(form->label1, ui_value(form->vscroll1));
 
 ## Useful functions
 
-- [ui_value](../functions/ui_value.md)  Reads a scroll bar.
-- [ui_position](../functions/ui_position.md)  Moves the thumb of a scroll bar.
+- [ui_value](../functions/ui_value.md)  Reads a control that holds a number.
+- [ui_position](../functions/ui_position.md)  Changes a control that holds a number.
 
 ## Facts
 

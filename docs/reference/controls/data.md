@@ -9,7 +9,7 @@ Connects the form to a database table. Bind other controls to its columns and cl
 ## Example
 
 ```c
-if (!ui_db_save(form->data1)) MsgBox(ui_db_error(form->data1), vbExclamation);
+if (!ui_db_save(form->data1)) MsgBox(ui_db_error(form->data1), vcExclamation);
 ```
 
 ## Properties

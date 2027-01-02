@@ -14,7 +14,7 @@ int ui_remove(UiControl control, int index)
 
 | Name | Meaning |
 |---|---|
-| `control` | A ListBox or ComboBox. |
+| `control` | A control with items: ListBox, ComboBox, ListView, TreeView, TabControl or StatusBar. |
 | `index` | The number of the item. The first one is 0. |
 
 ## Return value

@@ -1,4 +1,4 @@
-Contacts|1 520 304 50 45 1 1
+Contacts|1 520 304 50 45
 Data people 32 24 456 40 x - sqlite:+Contacts.db|contacts
 Label namecaption 24 88 96 32 - - Name
 TextBox person 128 88 360 32 x:people.name -

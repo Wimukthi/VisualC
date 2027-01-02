@@ -17,7 +17,7 @@ int InStr([int start, ]String text, String find[, int compare])
 | `start` | Where to begin. Leave it out to begin at the first character. It is required with compare. |
 | `text` | The text to search. |
 | `find` | The text to look for. |
-| `compare` | vbTextCompare ignores the difference between capital and small letters. |
+| `compare` | vcTextCompare ignores the difference between capital and small letters. |
 
 ## Return value
 
@@ -31,7 +31,7 @@ if (InStr(TextOf(form->text1), L"@") == 0) MsgBox(L"That is not an e-mail addres
 
 ## Requirements
 
-Needs `#include "vb.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
+Needs `#include "vc.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
 
 ## See also
 

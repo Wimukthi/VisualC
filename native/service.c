@@ -142,7 +142,7 @@ static void candidates(Request *r,CXCodeCompleteResults *res) {
             }
         }
         /* The parts behind the built-in functions are not for people. */
-        if (!*name || !wcsncmp(name,L"vb_",3) || !wcsncmp(name,L"VB_",3)) continue;
+        if (!*name || !wcsncmp(name,L"vc_",3) || !wcsncmp(name,L"VC_",3)) continue;
         /* Names written exactly like the typed letters come first. */
         for(int k=0;k<prefix;k++) if(name[k]!=(wchar_t)(unsigned char)r->prefix[k]) { weight+=50; break; }
         if(*name=='_') weight+=60;

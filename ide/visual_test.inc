@@ -22,6 +22,21 @@ static void preview(HWND w,PCWSTR name) {
     }
     DeleteDC(mem); DeleteObject(bmp); ReleaseDC(w,dc);
 }
+/* Pixels on screen that change when the whole window is painted again. Those
+   were left behind by a switch. */
+static int stale_pixels(void) {
+    RECT r; GetClientRect(frame,&r); int n=r.right*r.bottom,wrong=0; DWORD *shot[2]={0};
+    HDC dc=GetDC(frame),mem=CreateCompatibleDC(dc); HBITMAP bmp[2]; BITMAPINFO bi={0};
+    bi.bmiHeader=(BITMAPINFOHEADER){sizeof(BITMAPINFOHEADER),r.right,-r.bottom,1,32,BI_RGB};
+    for(int i=0;i<2;i++) {
+        if(i) RedrawWindow(frame,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
+        DwmFlush(); bmp[i]=CreateDIBSection(dc,&bi,DIB_RGB_COLORS,(void **)&shot[i],NULL,0); if(!bmp[i]) return -1;
+        HGDIOBJ old=SelectObject(mem,bmp[i]); BitBlt(mem,0,0,r.right,r.bottom,dc,0,0,SRCCOPY); GdiFlush(); SelectObject(mem,old);
+    }
+    /* Rich Edit may be one step of a color off, which nobody can see. */
+    for(int i=0;i<n;i++) for(int c=0;c<24;c+=8) if(abs((int)(shot[0][i]>>c&255)-(int)(shot[1][i]>>c&255))>8) { wrong++; break; }
+    DeleteObject(bmp[0]); DeleteObject(bmp[1]); DeleteDC(mem); ReleaseDC(frame,dc); return wrong;
+}
 int visual_test(void) {
     set_theme(app,2);
     ShowWindow(frame,SW_SHOWNORMAL);

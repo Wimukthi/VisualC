@@ -1,0 +1,55 @@
+VisualC Runtime Exception
+Version 1.0, 2 January 2027
+
+Copyright (C) 2027 Wimukthi Bandara
+
+VisualC is licensed under the GNU General Public License, version 3 (see the
+file LICENSE). This exception is an additional permission under section 7 of
+that license.
+
+In short: the programs you make with VisualC are yours. You choose their
+license, and you may sell them or keep their source code to yourself.
+
+
+1. Runtime Material
+
+"Runtime Material" means the parts of VisualC that become part of the programs
+made with it:
+
+  - the files runtime.c, controls.inc, draw.inc, theme.inc, box.inc,
+    smooth.inc, widgets.c, widgets.h, vc.c, vc.h, headless.c, winservice.c,
+    winservice.h, binding.c, activex.c, native/sqlite.h and
+    visualc.manifest, and any other file with a notice that this exception
+    applies to it;
+  - the files that VisualC writes while it builds a project, and the code
+    that it puts into a project for you, such as the first lines of a new
+    project and the functions for events;
+  - the projects in the folders Examples, Lessons and Counter.
+
+
+2. Permission
+
+You may combine Runtime Material, changed or unchanged, with your own work
+into a program or library, and you may use, copy, share and sell the result
+under terms of your choice. The GNU General Public License does not apply to
+the result because of the Runtime Material in it, and you do not have to
+provide source code for it.
+
+
+3. Limits
+
+This exception does not cover the other parts of VisualC, such as its form
+designer, its code editor and its build system. A changed version of VisualC,
+or a program that contains those other parts, remains under the GNU General
+Public License, version 3.
+
+If you share the source code of Runtime Material by itself, and not as part of
+a program or library of your own, the GNU General Public License, version 3,
+applies to it together with this exception.
+
+
+4. Changed versions
+
+If you change Runtime Material, you may extend this exception to your version,
+but you do not have to. If you do not wish to do so, remove this exception
+from your version.

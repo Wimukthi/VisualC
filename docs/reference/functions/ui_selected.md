@@ -14,7 +14,7 @@ int ui_selected(UiControl control, int index)
 
 | Name | Meaning |
 |---|---|
-| `control` | A ListBox with Multi-select. |
+| `control` | A ListBox or ListView with Multi-select. |
 | `index` | The number of the item. The first one is 0. |
 
 ## Return value

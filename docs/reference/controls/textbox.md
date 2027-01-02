@@ -10,7 +10,7 @@ One line that people can type in. Read it with TextOf or ui_read.
 
 ```c
 if (!Len(Trim(TextOf(form->text1)))) {
-    MsgBox(L"Please enter a name.", vbExclamation);
+    MsgBox(L"Please enter a name.", vcExclamation);
     ui_focus(form->text1);
 }
 ```

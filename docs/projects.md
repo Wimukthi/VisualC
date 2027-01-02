@@ -2,6 +2,42 @@
 
 # Menus, pictures, events and files
 
+This page is about windowed programs. [Types of projects](project-types.md) describes console programs, DLLs, services and libraries.
+
+## The project file
+
+A project is a folder with a file that ends in `.visualc`. Open this file to open the project, or double-click it in Explorer. It is plain text:
+
+```text
+# A VisualC project. Open this file with VisualC.
+
+name = Clock
+version = 1.0.0
+type = window
+theme = windows
+optimize = speed
+warnings = high
+warnings are errors = yes
+debug symbols = no
+
+form = Clock.form
+form = Clock.Form2.form
+start = Clock.form
+source = helper.c
+```
+
+| File | Contents |
+| --- | --- |
+| `Clock.visualc` | The settings of the project and the names of its files |
+| `Clock.form` | The window: its size, its controls and their properties |
+| `Clock.c` | The code of this window |
+| `Clock.state.h` | The variables of this window |
+| `helper.c` | A source file you added |
+
+All files of a project stand in the same folder, so give each project its own. Share or back up the whole folder. Programs without windows have `code` and `header` lines in place of `form`.
+
+VisualC writes the project file when you save. **Project → Project Properties** changes the settings. You can also edit the file by hand while the project is closed, for example to give a form another name: change its line and rename its three files. If a line is wrong, VisualC tells you its number and opens nothing.
+
 ## Control options
 
 The Properties window has every property of a control. **Project → More Properties** (Ctrl+Enter) shows the most used ones in one window. With several controls selected, the changes apply to all of them.
@@ -47,6 +83,8 @@ An ampersand marks the Alt key letter. A single hyphen draws a separator. Shortc
 
 Set the Text of a PictureBox or Image to a PNG, JPEG, GIF, BMP or TIFF file. A relative path starts at the project folder. The build embeds the picture, so the exported program does not need the file. `ui_picture` loads another picture while the program runs. That file must accompany the program.
 
+You can also [draw your own pictures](learn-c.md#drawing-and-games) with lines, circles and text.
+
 ## Additional source files
 
 Open **Files ▾** beside the editor tabs and choose **Add source file**. Name it `helper.c` or `helper.h`. VisualC opens the file if it already exists in the project folder. Save writes it beside the form.
@@ -89,4 +127,4 @@ A saved project runs in its own folder. Relative database, picture and file name
 
 ## Older versions
 
-VisualC opens projects from older versions unchanged. Version 0.1.0 cannot open a project that uses the features on this page.
+Projects of version 0.2.0 and before have no project file. Choose **File → Open Project**, set the file type to Form and open the first form. Saving adds the project file. Older versions of VisualC cannot open the project after that.

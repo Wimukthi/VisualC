@@ -50,11 +50,11 @@ static void form_picker(HWND w) {
         choices[i]=(Action){OPEN,captions[i],NULL};
         AppendMenuW(list,MF_OWNERDRAW,i+1,(PCWSTR)&choices[i]);
     }
-    AppendMenuW(list,MF_SEPARATOR,0,NULL);
+    AppendMenuW(list,MF_SEPARATOR|MF_OWNERDRAW,0,NULL);
     choices[forms]=(Action){NEW,L"Add Form…",NULL};
     AppendMenuW(list,MF_OWNERDRAW,forms+1,(PCWSTR)&choices[forms]);
     POINT p={dip(30),dip(uiExplorer_files.y)}; ClientToScreen(w,&p);
-    int pick=TrackPopupMenu(list,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,header,NULL);
+    int pick=track_menu(list,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y);
     DestroyMenu(list); DeleteObject(menuBrush);
     free(choices); free(captions);
     if (pick==forms+1) command(ADDFORM); else if (pick) goto_page(pick-1,0);
@@ -74,13 +74,13 @@ static void surface_picker(HWND w) {
         items[i]=(Action){k==EXT_PANE?PANE0+2:k==EXT_MENU?DESIGN:k==EXT_BAR?TOOLBAR:RUN,host_caption(i),NULL};
         AppendMenuW(menu,MF_OWNERDRAW,i+1,(PCWSTR)&items[i]);
     }
-    if(designEnd>BASE_FILES) AppendMenuW(menu,MF_SEPARATOR,0,NULL);
+    if(designEnd>BASE_FILES) AppendMenuW(menu,MF_SEPARATOR|MF_OWNERDRAW,0,NULL);
     for(int i=0;i<formsEnd;i++) if(host_visual(i) && (i<BASE_FILES || i>=designEnd)) {
         items[i]=(Action){DESIGN,host_files[i]+4,NULL};
         AppendMenuW(menu,MF_OWNERDRAW,i+1,(PCWSTR)&items[i]);
     }
     POINT p={0,dip(uiExplorer_files.y)}; ClientToScreen(w,&p);
-    int pick=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,header,NULL);
+    int pick=track_menu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y);
     DestroyMenu(menu); DeleteObject(brush);
     free(items);
     if(pick>CREATE_BASE) command(pick-CREATE_BASE);
@@ -103,17 +103,19 @@ static void project_draw(HDC dc,int width,int height) {
     }
     label(dc,10,28,20,28,projectFold?L"▸":L"▾",ink,1);
     flat(dc,30,28,23,28,PANE0+1,1);
-    wchar_t caption[100]; swprintf_s(caption,100,L"%s%d  %s",first==active+1?L"★ ":L"",active+1,doc.title);
-    label(dc,54,28,width-145,28,caption,ink,2);
+    wchar_t caption[100]; if(plain()) swprintf_s(caption,100,L"%s",settings.name); else swprintf_s(caption,100,L"%s%d  %s",first==active+1?L"★ ":L"",active+1,doc.title);
+    label(dc,54,28,width-(plain()?60:145),28,caption,ink,2);
+    if(!plain()) {
     dock_label(dc,&uiExplorer_previous,width-uiExplorerWidth,blue,3);
     dock_label(dc,&uiExplorer_next,width-uiExplorerWidth,blue,3);
     dock_label(dc,&uiExplorer_create,width-uiExplorerWidth,blue,3);
+    }
     if (projectFold) return;
     wchar_t layoutName[32],codeName[32]; swprintf_s(layoutName,32,L"Form%d.form",active+1);
-    swprintf_s(codeName,32,L"Form%d.c",active+1);
-    PCWSTR files[]={layoutName,codeName,L"state.h"};
-    for (int i=0;i<3;i++) {
-        int y=uiExplorer_files.y+i*26;
+    page_file(codeName,32,settings.kind,active,1); wchar_t headerName[32]; page_file(headerName,32,settings.kind,active,2);
+    PCWSTR files[]={layoutName,codeName,headerName};
+    for (int i=plain();i<3;i++) {
+        int y=uiExplorer_files.y+(i-plain())*26;
         if (i==view) { box(dc,4,y,width-8,26,tile); box(dc,4,y,3,26,blue); }
         flat(dc,42,y,28,26,i?CODE:DESIGN,1);
         label(dc,74,y,width-80,26,files[i],ink,0);
@@ -254,8 +256,9 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             }
         } else if (id==PROJECT) {
             if(hostFile>=0) { if(y>=uiExplorer_files.y) host_open(hostTop+(y-uiExplorer_files.y)/26); else surface_picker(w); return 0; }
-            if (y<uiExplorer_files.y && x>=width-uiExplorerWidth+uiExplorer_previous.x) { command(x<width-uiExplorerWidth+uiExplorer_next.x?PREVFORM:x<width-uiExplorerWidth+uiExplorer_create.x?NEXTFORM:ADDFORM); }
-            else if (y<uiExplorer_files.y && x>28) form_picker(w);
+            if(plain() && y>=uiExplorer_files.y) { int row=1+(y-uiExplorer_files.y)/26; if(!projectFold && row<3) switch_view(row); return 0; }
+            if (!plain() && y<uiExplorer_files.y && x>=width-uiExplorerWidth+uiExplorer_previous.x) { command(x<width-uiExplorerWidth+uiExplorer_next.x?PREVFORM:x<width-uiExplorerWidth+uiExplorer_create.x?NEXTFORM:ADDFORM); }
+            else if (!plain() && y<uiExplorer_files.y && x>28) form_picker(w);
             else if (y<uiExplorer_files.y) { projectFold=!projectFold; InvalidateRect(w,NULL,FALSE); }
             else if (!projectFold && y<uiExplorer_files.y+78) switch_view((y-uiExplorer_files.y)/26);
         } else if (id==TOOLS) {

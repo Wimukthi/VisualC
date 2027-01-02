@@ -21,6 +21,10 @@ void add_click(Main *form)
 4. If the program crashes, VisualC stops at the failing handler. Output names the exception and the address. Runs without the debugger report the exit code in the status bar.
 5. Rebuild after editing. Breakpoints use line numbers, so check their positions after adding or removing lines.
 
+## Mistakes with memory
+
+**F5** without the debugger already stops at the line where a program uses memory in a wrong way, and explains why. See [Memory mistakes](memory.md).
+
 ## Problems the compiler finds
 
 VisualC marks mistakes while you type and repairs many of them. [Write code](code-editor.md#catch-mistakes-while-you-type) shows how, and [Errors explained](errors.md) lists the explanations.

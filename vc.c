@@ -1,4 +1,5 @@
-/* The functions behind vb.h. Added to a program only when its source
+/* GNU GPL version 3 with the VisualC Runtime Exception. See LICENSE-EXCEPTION. */
+/* The functions behind vc.h. Added to a program only when its source
    includes that header. */
 #define UNICODE
 #define _CRT_SECURE_NO_WARNINGS
@@ -14,7 +15,8 @@
 #include <math.h>
 #include <float.h>
 #include <limits.h>
-#include "vb.h"
+#include "widgets.h"
+#include "vc.h"
 
 /* Temporary text belongs to the running event handler. The message loop
    calls vc_idle between events. Nested loops, such as the one inside
@@ -56,21 +58,21 @@ static String caption(void) {
     wcscpy(name,slash?slash+1:path); return name;
 }
 int vc_box(HWND,const wchar_t *,const wchar_t *,UINT,const wchar_t *,wchar_t **);
-int vb_msgbox3(String text,int buttons,String title) {
+int vc_msgbox3(String text,int buttons,String title) {
     return vc_box(GetActiveWindow(),some(text),length(title)?title:caption(),(UINT)buttons,NULL,NULL);
 }
-int vb_msgbox2(String text,int buttons) { return vb_msgbox3(text,buttons,NULL); }
-int vb_msgbox1(String text) { return vb_msgbox3(text,vbOKOnly,NULL); }
+int vc_msgbox2(String text,int buttons) { return vc_msgbox3(text,buttons,NULL); }
+int vc_msgbox1(String text) { return vc_msgbox3(text,vcOKOnly,NULL); }
 static int cancelledInput;
 int InputCancelled(void) { return cancelledInput; }
-String vb_inputbox3(String prompt,String title,String start) {
+String vc_inputbox3(String prompt,String title,String start) {
     wchar_t *answer=NULL; String result=L"";
     cancelledInput=vc_box(GetActiveWindow(),some(prompt),length(title)?title:caption(),MB_OKCANCEL,some(start),&answer)!=IDOK;
     if(answer) { result=keep(answer,wcslen(answer)); free(answer); }
     return result;
 }
-String vb_inputbox2(String prompt,String title) { return vb_inputbox3(prompt,title,NULL); }
-String vb_inputbox1(String prompt) { return vb_inputbox3(prompt,NULL,NULL); }
+String vc_inputbox2(String prompt,String title) { return vc_inputbox3(prompt,title,NULL); }
+String vc_inputbox1(String prompt) { return vc_inputbox3(prompt,NULL,NULL); }
 
 /* Filters use bars, for example L"Text files|*.txt|All files|*.*". */
 static String pick(String filter,String name,int save) {
@@ -118,7 +120,7 @@ String Text(String format,...) {
     va_start(args,format); _vsnwprintf(s,(size_t)n+1,some(format),args); va_end(args);
     s[n]=0; return s;
 }
-String vb_concat(String first,...) {
+String vc_concat(String first,...) {
     va_list args; size_t n=0;
     va_start(args,first);
     for(String s=first;s;s=va_arg(args,String)) n+=wcslen(s);
@@ -135,12 +137,12 @@ String Right(String s,int n) {
     size_t all=length(s),k=n<0?0:min((size_t)n,all);
     return keep(some(s)+all-k,k);
 }
-String vb_mid3(String s,int start,int n) {
+String vc_mid3(String s,int start,int n) {
     size_t all=length(s),from=start<1?0:(size_t)start-1;
     if(from>=all || n<1) return L"";
     return keep(s+from,min((size_t)n,all-from));
 }
-String vb_mid2(String s,int start) { return vb_mid3(s,start,INT_MAX); }
+String vc_mid2(String s,int start) { return vc_mid3(s,start,INT_MAX); }
 static String strip(String s,int front,int back) {
     s=some(s); size_t n=wcslen(s);
     while(back && n && iswspace(s[n-1])) n--;
@@ -152,22 +154,22 @@ String LTrim(String s) { return strip(s,1,0); }
 String RTrim(String s) { return strip(s,0,1); }
 String StrConv(String s,int conversion) {
     size_t n=length(s); wchar_t *out=(wchar_t *)keep(some(s),n);
-    if(conversion==vbUpperCase) CharUpperBuffW(out,(DWORD)n);
+    if(conversion==vcUpperCase) CharUpperBuffW(out,(DWORD)n);
     else CharLowerBuffW(out,(DWORD)n);
-    if(conversion==vbProperCase) for(size_t i=0;i<n;i++)
+    if(conversion==vcProperCase) for(size_t i=0;i<n;i++)
         if(!i || !(iswalnum(out[i-1]) || out[i-1]=='\'')) CharUpperBuffW(out+i,1);
     return out;
 }
-String UCase(String s) { return StrConv(s,vbUpperCase); }
-String LCase(String s) { return StrConv(s,vbLowerCase); }
-int vb_instr4(int start,String s,String find,int compare) {
+String UCase(String s) { return StrConv(s,vcUpperCase); }
+String LCase(String s) { return StrConv(s,vcLowerCase); }
+int vc_instr4(int start,String s,String find,int compare) {
     size_t n=length(s),k=length(find),from=start<1?0:(size_t)start-1;
     for(size_t i=from;i+k<=n;i++)
-        if(compare==vbTextCompare?CompareStringOrdinal(s+i,(int)k,some(find),(int)k,TRUE)==CSTR_EQUAL:!wmemcmp(s+i,some(find),k)) return (int)i+1;
+        if(compare==vcTextCompare?CompareStringOrdinal(s+i,(int)k,some(find),(int)k,TRUE)==CSTR_EQUAL:!wmemcmp(s+i,some(find),k)) return (int)i+1;
     return 0;
 }
-int vb_instr3(int start,String s,String find) { return vb_instr4(start,s,find,vbBinaryCompare); }
-int vb_instr2(String s,String find) { return vb_instr4(1,s,find,vbBinaryCompare); }
+int vc_instr3(int start,String s,String find) { return vc_instr4(start,s,find,vcBinaryCompare); }
+int vc_instr2(String s,String find) { return vc_instr4(1,s,find,vcBinaryCompare); }
 int InStrRev(String s,String find) {
     size_t n=length(s),k=length(find);
     if(k>n) return 0;
@@ -187,11 +189,11 @@ String Replace(String s,String find,String with) {
     }
     wcscpy(to,s); return out;
 }
-int vb_strcomp3(String a,String b,int compare) {
-    int r=CompareStringOrdinal(some(a),-1,some(b),-1,compare==vbTextCompare);
+int vc_strcomp3(String a,String b,int compare) {
+    int r=CompareStringOrdinal(some(a),-1,some(b),-1,compare==vcTextCompare);
     return r==CSTR_LESS_THAN?-1:r==CSTR_GREATER_THAN;
 }
-int vb_strcomp2(String a,String b) { return vb_strcomp3(a,b,vbBinaryCompare); }
+int vc_strcomp2(String a,String b) { return vc_strcomp3(a,b,vcBinaryCompare); }
 String StrReverse(String s) {
     size_t n=length(s); wchar_t *out=fresh(n);
     for(size_t i=0;i<n;i++) out[i]=s[n-1-i];
@@ -219,7 +221,7 @@ int Asc(String s) {
     if(!length(s)) return 0;
     return IS_HIGH_SURROGATE(s[0]) && IS_LOW_SURROGATE(s[1])?0x10000+((s[0]-0xd800)<<10)+(s[1]-0xdc00):s[0];
 }
-String *vb_split3(String s,String separator,int *count) {
+String *vc_split3(String s,String separator,int *count) {
     size_t k=length(separator),n=1,i=0;
     s=some(s);
     if(!*s) n=0;
@@ -234,7 +236,7 @@ String *vb_split3(String s,String separator,int *count) {
     if(count) *count=(int)n;
     return parts;
 }
-String *vb_split2(String s,String separator) { return vb_split3(s,separator,NULL); }
+String *vc_split2(String s,String separator) { return vc_split3(s,separator,NULL); }
 String Join(String *parts,int count,String separator) {
     size_t n=0,k=length(separator);
     for(int i=0;i<count;i++) n+=length(parts[i])+(i?k:0);
@@ -247,7 +249,7 @@ String Join(String *parts,int count,String separator) {
     }
     return out;
 }
-int vb_copy(wchar_t *target,size_t room,String s) {
+int vc_copy(wchar_t *target,size_t room,String s) {
     size_t n=length(s),fit=min(n,room-1);
     if(!room) return 0;
     if(n) wmemmove(target,s,fit);
@@ -258,12 +260,19 @@ String TextOf(UiControl c) {
     GetWindowTextW(c,s,n+1); return s;
 }
 String ItemOf(UiControl c,int index) {
+    static const PCWSTR lists[]={L"ListBox",L"VisualC.Widget",L"SysListView32",L"SysTreeView32"};
     wchar_t cls[32]=L""; GetClassNameW(c,cls,32);
-    int combo=!_wcsicmp(cls,L"ComboBox");
-    LRESULT n=index<0 || (!combo && _wcsicmp(cls,L"ListBox"))?-1:SendMessageW(c,combo?CB_GETLBTEXTLEN:LB_GETTEXTLEN,(WPARAM)index,0);
+    int combo=!_wcsicmp(cls,L"ComboBox"),known=combo;
+    for(int i=0;i<4;i++) known|=!_wcsicmp(cls,lists[i]);
+    LRESULT n=index<0 || !known?-1:SendMessageW(c,combo?CB_GETLBTEXTLEN:LB_GETTEXTLEN,(WPARAM)index,0);
     if(n<0) return L"";
     wchar_t *s=fresh((size_t)n);
     SendMessageW(c,combo?CB_GETLBTEXT:LB_GETTEXT,(WPARAM)index,(LPARAM)s); return s;
+}
+String CellOf(UiControl c,int row,int column) {
+    wchar_t *s=fresh(1023); Cell cell={row,column,1024,s,NULL}; wchar_t cls[32]=L""; GetClassNameW(c,cls,32);
+    if(_wcsicmp(cls,L"SysListView32")) return column?L"":ItemOf(c,row);
+    SendMessageW(c,VCM_GETCELL,0,(LPARAM)&cell); return s;
 }
 
 /* Read one number. Returns its end, or NULL without digits. */
@@ -296,7 +305,7 @@ int IsNumeric(String s) {
 }
 String CStr(double v) { return v==0?L"0":Text(L"%.15g",v); }
 int CInt(double v) {
-    v=vb_round2(v,0);
+    v=vc_round2(v,0);
     return v!=v?0:v>=INT_MAX?INT_MAX:v<=INT_MIN?INT_MIN:(int)v;
 }
 String Hex(int v) { return Text(L"%X",(unsigned)v); }
@@ -308,13 +317,13 @@ double Int(double v) { return floor(v); }
 double Fix(double v) { return trunc(v); }
 /* Halves move away from zero. The tiny factor undoes binary noise, so
    1.005 becomes 1.01 as it would on paper. */
-double vb_round2(double v,int digits) {
+double vc_round2(double v,int digits) {
     double unit=pow(10,max(-300,min(digits,300))),s=fabs(v)*unit;
     if(!(s<1e15)) return v;
     s=floor(s*(1+4*DBL_EPSILON)+0.5)/unit;
     return v<0 && s!=0?-s:s;
 }
-double vb_round1(double v) { return vb_round2(v,0); }
+double vc_round1(double v) { return vc_round2(v,0); }
 static unsigned long long seed;
 void Randomize(int value) {
     LARGE_INTEGER t; QueryPerformanceCounter(&t);
@@ -489,7 +498,7 @@ static String format_number(double v,String from,String end) {
     }
     places=min(places,30);
     while(percent--) v*=100;
-    v=vb_round2(fabs(v),places);
+    v=vc_round2(fabs(v),places);
     /* Digits without a sign or a point, whole part first. */
     String digits=Text(L"%.*f",places,v);
     int all=(int)wcscspn(digits,L"."),shown=places;
@@ -537,8 +546,8 @@ static String windows_date(Date v,DWORD dateFlags,DWORD timeFlags,int date,int t
     if(time) GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT,timeFlags,&st,NULL,b,100);
     return Concat(a,*a && *b?L" ":L"",b);
 }
-String vb_format1(double v) { return CStr(v); }
-String vb_format2(double v,String pattern) {
+String vc_format1(double v) { return CStr(v); }
+String vc_format2(double v,String pattern) {
     static const wchar_t *const names[]={L"General Number",L"Currency",L"Fixed",L"Standard",L"Percent",L"Scientific",L"Yes/No",L"True/False",L"On/Off",
         L"General Date",L"Long Date",L"Medium Date",L"Short Date",L"Long Time",L"Medium Time",L"Short Time"};
     if(!length(pattern)) return CStr(v);
@@ -678,7 +687,7 @@ String AppPath(void) {
     return s;
 }
 
-int vb_shell(String command) {
+int vc_shell(String command) {
     size_t n=length(command); wchar_t *line=(wchar_t *)keep(some(command),n);
     STARTUPINFOW si={sizeof si}; PROCESS_INFORMATION pi;
     if(!outcome(CreateProcessW(NULL,line,NULL,NULL,FALSE,0,NULL,NULL,&si,&pi))) return 0;
@@ -722,14 +731,14 @@ int SaveSetting(String app,String section,String key,String value) {
     String at=setting_key(app,section);
     return at && length(key) && !RegSetKeyValueW(HKEY_CURRENT_USER,at,key,REG_SZ,some(value),(DWORD)((length(value)+1)*sizeof *value));
 }
-String vb_setting4(String app,String section,String key,String missing) {
+String vc_setting4(String app,String section,String key,String missing) {
     String at=setting_key(app,section); DWORD size=0;
     missing=some(missing);
     if(!at || RegGetValueW(HKEY_CURRENT_USER,at,key,RRF_RT_REG_SZ,NULL,NULL,&size)) return missing;
     wchar_t *s=fresh(size/sizeof *s);
     return RegGetValueW(HKEY_CURRENT_USER,at,key,RRF_RT_REG_SZ,NULL,s,&size)?missing:s;
 }
-String vb_setting3(String app,String section,String key) { return vb_setting4(app,section,key,L""); }
+String vc_setting3(String app,String section,String key) { return vc_setting4(app,section,key,L""); }
 int DeleteSetting(String app,String section,String key) {
     String at=setting_key(app,section);
     return at && length(key) && !RegDeleteKeyValueW(HKEY_CURRENT_USER,at,key);

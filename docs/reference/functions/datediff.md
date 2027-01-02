@@ -30,7 +30,7 @@ DateDiff(L"d", Today(), DateSerial(2027, 12, 31))
 
 ## Requirements
 
-Needs `#include "vb.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
+Needs `#include "vc.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
 
 ## See also
 

@@ -23,12 +23,12 @@ True when it worked.
 ## Example
 
 ```c
-if (MsgBox(L"Delete notes.txt?", vbYesNo) == vbYes) Kill(L"notes.txt");
+if (MsgBox(L"Delete notes.txt?", vcYesNo) == vcYes) Kill(L"notes.txt");
 ```
 
 ## Requirements
 
-Needs `#include "vb.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
+Needs `#include "vc.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
 
 ## See also
 

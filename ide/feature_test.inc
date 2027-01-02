@@ -102,7 +102,7 @@ static int function_test(void) {
     end_fixture(); return ok?0:265;
 }
 static int booking_test(void) {
-    wchar_t base[MAX_PATH],tag[100]; GetFullPathNameW(L"Examples\\Booking.form",MAX_PATH,base,NULL);
+    wchar_t base[MAX_PATH],tag[100]; GetFullPathNameW(L"Examples\\Booking.visualc",MAX_PATH,base,NULL);
     dirty=0; load_project(base);
     if(wcscmp(doc.title,L"Table booking")) return 271;
     SetWindowPos(frame,NULL,20,20,dip(1400),dip(940),SWP_NOZORDER);
@@ -182,7 +182,7 @@ static int problem_test(void) {
         fix_problem();
     }
     if(!settle() || problemCount) return 298;
-    editor_text(); return wcsstr(codeText,L"#include \"vb.h\"") && wcsstr(codeText,L"int a = 2;") && wcsstr(codeText,L"return valeu;")?0:299;
+    editor_text(); return wcsstr(codeText,L"#include \"vc.h\"") && wcsstr(codeText,L"int a = 2;") && wcsstr(codeText,L"return valeu;")?0:299;
 }
 static int options_test(void) {
     Options kept=options,bad=defaults; int result=0;
@@ -215,11 +215,11 @@ static int browser_test(void) {
     /* F1 opens a page that forwards to the topic in docs\\help.html. */
     wchar_t file[MAX_PATH]; static wchar_t page[2000];
     if(!help_link(L"controls/button",file) || !read_file(file,page) || !wcsstr(page,L"/docs/help.html#controls/button")) return 312;
-    /* Every function of vb.h can be inserted as a call. */
+    /* Every function of vc.h can be inserted as a call. */
     dirty=0; new_click(app); switch_view(1); type_code(L"#include \"Main.ui.h\"\r\nvoid f(void) {\r\n\r\n}\r\n");
     int at=(int)(wcschr(codeText,'{')-codeText)+2; SendMessageW(app->source,EM_SETSEL,at,at);
     insert_function(function_help(L"MsgBox")); editor_text();
-    return wcsstr(codeText,L"#include \"vb.h\"") && wcsstr(codeText,L"{\rMsgBox(text)")?0:311;
+    return wcsstr(codeText,L"#include \"vc.h\"") && wcsstr(codeText,L"{\rMsgBox(text)")?0:311;
 }
 /* query, text, replacement, result. A - stands for no case and W for words. */
 static int match_test(void) {
@@ -288,31 +288,42 @@ static void overlay(HWND w,HWND popup,PCWSTR name) {
     free(data[0]); free(data[1]); DeleteFileW(part);
 }
 /* One running window with every visible control, cut into single pictures. */
-static void gallery(void) {
-    static const struct { int kind,x,y,w,h; PCWSTR text; } items[]={{0,24,24,136,40,L"Press me"},{1,200,24,176,40,L"A short text"},{2,416,24,200,32,L"Type here"},{3,656,24,176,32,L"Send me news"},
+typedef struct { int kind,x,y,w,h; PCWSTR text; } Sample;
+static const Sample classics[]={{0,24,24,136,40,L"Press me"},{1,200,24,176,40,L"A short text"},{2,416,24,200,32,L"Type here"},{3,656,24,176,32,L"Send me news"},
         {4,24,96,136,28,L"Small"},{4,24,128,136,28,L"Large"},{5,200,96,176,32,L"Coffee|Tea|Water"},{6,416,96,200,112,L"Monday|Tuesday|Wednesday|Thursday|Friday"},{7,656,96,232,112,L"Several lines of text"},
         {8,24,240,176,112,L"Delivery"},{9,240,240,136,112,L"assets\\VisualC.png"},{10,416,240,112,112,L"assets\\VisualC.png"},{11,568,240,200,22,L"40"},{12,808,240,22,136,L"30"},
         {14,568,296,200,32,L""},{15,24,392,240,120,L"."},{16,304,392,240,120,L"*.c"},{17,584,392,136,96,L"Rounded"},{18,752,392,136,96,L""},{19,24,544,240,36,L"First|Second|Third"},{20,304,544,416,72,L""}};
-    dirty=0; new_click(app); doc.width=912; doc.height=640; wcscpy(doc.title,L"Every control");
-    for(size_t i=0;i<_countof(items);i++) {
+static const Sample modern[]={{KT_TABS,24,24,280,136,L"General|Details|History"},{KT_PROGRESS,336,24,240,22,L"64"},{KT_SLIDER,336,72,240,32,L"40"},{KT_NUMBER,336,128,120,32,L"12"},{KT_DATE,608,24,168,32,L"2027-03-15"},{KT_LINK,608,80,176,28,L"Read the manual"},
+        {KT_CALENDAR,24,184,264,232,L"2027-03-15"},{KT_LIST,312,184,296,160,L"Ann;31|Ben;28|Chloe;45|David;39"},{KT_TREE,632,184,256,160,L"Fruit|>Apple|>Pear|Vegetables|>Carrot"},{KT_RICH,312,360,576,56,L"Formatted text with bold words and colors"},{KT_STATUS,0,434,912,30,L"Ready|Line 1|UTF-8"}};
+static void show_gallery(const Sample *items,int count,int height,int theme,PCWSTR picture,PCWSTR mapMode) {
+    dirty=0; new_click(app); doc.width=912; doc.height=height; wcscpy(doc.title,L"Every control");
+    for(size_t i=0;i<(size_t)count;i++) {
         add(items[i].kind,items[i].x,items[i].y,NULL); Widget *a=doc.controls+doc.count-1;
-        a->w=items[i].w; a->h=items[i].h; wcscpy(a->text,items[i].text);
+        a->x=items[i].x; a->y=items[i].y; a->w=items[i].w; a->h=items[i].h; wcscpy(a->text,items[i].text);
         if(items[i].kind==5 || items[i].kind==6) a->pick=i==6?1:3;
         if(items[i].kind==9 || items[i].kind==10) a->fit=1;
+        if(items[i].kind==KT_PROGRESS || items[i].kind==KT_SLIDER || items[i].kind==KT_TREE) a->style|=262144;
+        if(items[i].kind==KT_LIST) a->pick=2;
     }
-    settings.theme=2;
+    settings.theme=theme;
+    if(*mapMode && height<500) preview(canvas,L"build\\gallery-design.bgra");
     if(!launch_fixture()) return;
-    Sleep(300); preview(testWindow,L"build\\gallery.bgra");
-    FILE *f=_wfopen(L"build\\gallery.map",L"w"); RECT r;
-    for(size_t i=0;f && i<_countof(items);i++) {
+    Sleep(300); preview(testWindow,picture);
+    FILE *f=*mapMode?_wfopen(L"build\\gallery.map",mapMode):NULL; RECT r;
+    for(size_t i=0;f && i<(size_t)count;i++) {
         GetWindowRect(GetDlgItem(testWindow,100+(int)i),&r); MapWindowPoints(NULL,testWindow,(POINT *)&r,2);
-        fprintf(f,"%ls %ld %ld %ld %ld\n",tools[items[i].kind].type,r.left,r.top,r.right,r.bottom);
+        fprintf(f,"%ls%s %ld %ld %ld %ld\n",tools[items[i].kind].type,height<500?"@2":"",r.left,r.top,r.right,r.bottom);
     }
     if(f) fclose(f);
     end_fixture();
 }
+static void gallery(void) {
+    show_gallery(classics,_countof(classics),640,2,L"build\\gallery.bgra",L"w");
+    show_gallery(modern,_countof(modern),464,1,L"build\\gallery-light.bgra",L"");
+    show_gallery(modern,_countof(modern),464,2,L"build\\gallery2.bgra",L"a");
+}
 static void editor_previews(void) {
-    wchar_t base[MAX_PATH]; GetFullPathNameW(L"Examples\\Booking.form",MAX_PATH,base,NULL);
+    wchar_t base[MAX_PATH]; GetFullPathNameW(L"Examples\\Booking.visualc",MAX_PATH,base,NULL);
     dirty=0; load_project(base); SetWindowPos(frame,NULL,20,20,dip(1240),dip(780),SWP_NOZORDER); switch_view(1); refresh_navigation();
     SendMessageW(navObject,CB_SETCURSEL,(WPARAM)row_named(navObject,L"name"),0); choose_navigation(0); refresh_navigation();
     COMBOBOXINFO c={sizeof c}; SendMessageW(navEvent,CB_SHOWDROPDOWN,TRUE,0); GetComboBoxInfo(navEvent,&c);
@@ -342,7 +353,7 @@ static void dialog_previews(void) {
 int feature_test(void) {
     set_theme(app,2); ShowWindow(frame,SW_SHOWNORMAL);
     if(_wgetenv(L"VISUALC_DOCS")) { dialog_previews(); gallery(); editor_previews(); }
-    int (*const all[])(void)={tab_test,sheet_test,navigation_test,problem_test,options_test,browser_test,match_test,search_test,function_test,booking_test};
+    int (*const all[])(void)={menu_test,tab_test,sheet_test,navigation_test,problem_test,safety_test,checked_test,lesson_test,options_test,browser_test,match_test,search_test,widget_test,kind_test,function_test,booking_test};
     for(size_t i=0;i<_countof(all);i++) { int r=all[i](); if(r) { wprintf(L"Feature test stopped at %d.\n",r); return r; } }
     return 0;
 }

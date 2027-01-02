@@ -1,0 +1,7 @@
+Clicker|1 420 240 50 50
+.nomax=1
+Label label1 24 24 372 72 - - 0
+.style=8 align=2 font=48
+Button button1 120 120 180 52 - count_click Click me!
+.font=20
+Button button2 160 188 100 32 - reset_click Reset

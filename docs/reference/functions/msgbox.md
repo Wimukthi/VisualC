@@ -14,24 +14,24 @@ int MsgBox(String text[, int buttons[, String title]])
 
 | Name | Meaning |
 |---|---|
-| `text` | The words to show. vbCrLf starts a new line. |
-| `buttons` | Which buttons and icon to show. Add one button set and one icon, for example vbYesNo + vbQuestion. Leave it out for a plain OK button. |
+| `text` | The words to show. vcCrLf starts a new line. |
+| `buttons` | Which buttons and icon to show. Add one button set and one icon, for example vcYesNo + vcQuestion. Leave it out for a plain OK button. |
 | `title` | The title of the box. Leave it out to use the title of your program. |
 
 ## Return value
 
-The button that was pressed: vbOK, vbCancel, vbAbort, vbRetry, vbIgnore, vbYes or vbNo.
+The button that was pressed: vcOK, vcCancel, vcAbort, vcRetry, vcIgnore, vcYes or vcNo.
 
 ## Example
 
 ```c
-if (MsgBox(L"Delete this entry?", vbYesNo + vbQuestion) == vbYes)
+if (MsgBox(L"Delete this entry?", vcYesNo + vcQuestion) == vcYes)
     ui_clear(form->list1);
 ```
 
 ## Requirements
 
-Needs `#include "vb.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
+Needs `#include "vc.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
 
 ## See also
 

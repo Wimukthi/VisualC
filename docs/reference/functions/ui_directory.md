@@ -38,4 +38,4 @@ Available in every form. Other source files need `#include "ui.h"`.
 
 ---
 
-← [ui_picture](ui_picture.md) · [ItemOf](itemof.md) →
+← [ui_picture](ui_picture.md) · [ui_date](ui_date.md) →

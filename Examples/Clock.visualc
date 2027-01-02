@@ -1,0 +1,14 @@
+# A VisualC project. Open this file with VisualC.
+
+name = Clock
+version = 1.0.0
+type = window
+theme = windows
+optimize = speed
+warnings = high
+warnings are errors = yes
+debug symbols = no
+
+form = Clock.form
+form = Clock.Form2.form
+start = Clock.form

@@ -2,7 +2,7 @@
 
 # ui_value
 
-Reads a scroll bar.
+Reads a control that holds a number.
 
 ## Syntax
 
@@ -14,11 +14,11 @@ int ui_value(UiControl control)
 
 | Name | Meaning |
 |---|---|
-| `control` | A scroll bar. |
+| `control` | A Slider, NumberBox, ProgressBar or scroll bar. |
 
 ## Return value
 
-The position of the thumb.
+The value.
 
 ## Example
 

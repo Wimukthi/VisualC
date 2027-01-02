@@ -1,0 +1,26 @@
+/* Mistakes with memory in plain words. The first line whose text occurs in
+   the message of the analyzer wins. {name} is the variable and {line} the
+   line of the earlier step, for example where the memory was freed.
+   tools/reference.mjs lists them in the guide.
+   SAFETY(message,earlier step,mark that step,words,explanation) */
+SAFETY("after it is released","Memory is released",0,"This memory was given back in line {line}","After free the memory can belong to something else. Use it before free, and set the pointer to NULL right after free.")
+SAFETY("already released memory","Memory is released",0,"This memory was already given back in line {line}","free works once for each malloc. Set the pointer to NULL after free, because free(NULL) does nothing.")
+SAFETY("leak of memory","Memory is allocated",1,"The memory for {name} is never given back","Each malloc, calloc and _wcsdup needs a free on every way out of the function. Otherwise the program uses more and more memory.")
+SAFETY("never closed","Stream opened here",1,"This file is never closed","Each fopen needs an fclose on every way out of the function. Until then other programs may not be able to use the file.")
+SAFETY("after the end of","",0,"This goes past the end of {name}","An array of 5 has the numbers 0 to 4. Count while i < 5, not i <= 5. Writing behind the end destroys other variables.")
+SAFETY("preceding","",0,"This goes in front of the beginning of {name}","The first element of an array has the number 0. Nothing in front of it belongs to the array.")
+SAFETY("Out of bound","",0,"This number lies outside of the array","An array of 5 has the numbers 0 to 4. Check the number before you use it.")
+SAFETY("overflows the destination","",0,"This writes more than the array can hold","The rest lands in other variables. Make the array larger, or copy less.")
+SAFETY("null pointer","",0,"{name} can be NULL here","malloc and fopen return NULL when they fail, and NULL cannot be read or written. Ask first, for example: if (!p) return;")
+SAFETY("Null pointer","",0,"{name} can be NULL here","This function needs a real address. Ask first, for example: if (!p) return;")
+SAFETY("address of stack memory","",0,"{name} disappears when this function ends","Local variables exist only while their function runs. Let the caller pass an array, or return memory from malloc.")
+SAFETY("Address of stack memory","",0,"{name} disappears when this function ends","Local variables exist only while their function runs. Let the caller pass an array, or return memory from malloc.")
+SAFETY("garbage","",0,"This value was never set","A new variable contains whatever was in memory before. Give it a value where you declare it, for example int count = 0;")
+SAFETY("uninitialized","",0,"{name} may have no value here","There is a way to this line on which the variable never received a value. Give it one where you declare it.")
+SAFETY("extremely insecure","",0,"gets cannot know how large the array is","One long line destroys other variables. Use fgets(text, sizeof text, stdin) instead.")
+SAFETY("[text too long]","",0,"This text is longer than the array","The letters that do not fit land in other variables. Remember that every text needs one more place for its end.")
+SAFETY("[text of any length]","",0,"This text may be longer than the array","Nobody checks how long the text is. CopyText cuts it so that it always fits.")
+SAFETY("[size too large]","",0,"This size is larger than the array","The size counts characters, not bytes. sizeof text / sizeof *text is always right.")
+SAFETY("incompatible with 'sizeof'","",0,"The size belongs to another type","Write malloc(count * sizeof *pointer), so the size always fits the pointer.")
+SAFETY("not allocated by","",0,"free only takes memory from malloc","Arrays and texts in quotation marks are given back by C itself.")
+#undef SAFETY

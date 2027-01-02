@@ -1,4 +1,4 @@
-Toolbox|1 193 730 0 0 1 1 @pane 0 toolbox
+Toolbox|1 193 1049 0 0 1 1 @pane 0 toolbox
 Label controls 12 30 119 26 - - Controls
 Button up 129 30 30 26 - - ▲
 Button down 159 30 30 26 - - ▼
@@ -24,4 +24,15 @@ Button tool18 5 582 183 28 x - Line
 Button tool19 5 611 183 28 x - Data
 Button tool20 5 640 183 28 x - OLE
 Button tool21 5 669 183 28 x - ActiveX
-Label outline 10 698 177 28 x - Document Outline
+Button tool22 5 698 183 28 x - TabControl
+Button tool23 5 727 183 28 x - ProgressBar
+Button tool24 5 756 183 28 x - Slider
+Button tool25 5 785 183 28 x - NumberBox
+Button tool26 5 814 183 28 x - DatePicker
+Button tool27 5 843 183 28 x - Calendar
+Button tool28 5 872 183 28 x - ListView
+Button tool29 5 901 183 28 x - TreeView
+Button tool30 5 930 183 28 x - RichTextBox
+Button tool31 5 959 183 28 x - LinkLabel
+Button tool32 5 988 183 28 x - StatusBar
+Label outline 10 1017 177 28 x - Document Outline

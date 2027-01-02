@@ -54,7 +54,7 @@ static int shown_view(void) { return hostFile>=0 && hostFile<3?hostFile:view; }
 static void name_tab(Tab *t) {
     if(t->view==3) { wcscpy(t->text,extras[t->extra].name); return; }
     if(hostFile<0) {
-        if(t->view==2) wcscpy(t->text,L"state.h"); else swprintf_s(t->text,64,L"Form%d.%s",active+1,t->view?L"c":L"form");
+        if(t->view) page_file(t->text,64,settings.kind,active,t->view); else swprintf_s(t->text,64,L"Form%d.form",active+1);
         return;
     }
     PCWSTR name=tabSlot[t->view]->text;
@@ -68,7 +68,7 @@ static void arrange_tabs(void) {
     if(now<3) closedTabs&=~(1<<now);
     else if(extraActive>=0) extras[extraActive].open=1;
     tabCount=0;
-    for(int i=0;i<3;i++) if(!(closedTabs>>i&1)) tabs[tabCount++]=(Tab){.view=i,.extra=-1,.w=tabSlot[i]->w};
+    for(int i=plain();i<3;i++) if(!(closedTabs>>i&1)) tabs[tabCount++]=(Tab){.view=i,.extra=-1,.w=tabSlot[i]->w};
     if(hostFile<0) for(int i=0;i<extraCount;i++) if(extras[i].open) tabs[tabCount++]=(Tab){.view=3,.extra=i,.w=tabSlot[1]->w};
     int width=0;
     for(int i=0;i<tabCount;i++) width+=tabs[i].w+1;
@@ -123,11 +123,12 @@ static void close_current_tab(void) {
 static int grid_label(void) { return cw-154>filesX+(hostFile<0?FILES_WIDTH:0); }
 static int bandX,bandY,collapse; /* Selection box corner. Pending single selection. */
 static void files_menu(void);
+#include "preview.inc"
 static void render(HDC dc) {
     metrics();
     SetBkMode(dc,TRANSPARENT);
     box(dc,0,0,cw,ch,back);
-    box(dc,0,0,cw,35,panel);
+    box(dc,0,0,cw,35,blend(back,panel,70));
     arrange_tabs();
     for(int i=0;i<tabCount;i++) {
         const Tab *t=tabs+i;
@@ -160,8 +161,10 @@ static void render(HDC dc) {
         for (int y=(int)options.gridSize;y<doc.height;y+=(int)options.gridSize)
             for (int x=(int)options.gridSize;x<doc.width;x+=(int)options.gridSize)
                 SetPixelV(dc,dip(ox+z(x)),dip(oy+z(y)),line);
-    for (int j=0;j<doc.count;j++) {
-        Widget *a=&doc.controls[j];
+    order_items();
+    for (int n=0;n<doc.count;n++) {
+        int j=paintOrder[n]; Widget *a=&doc.controls[j];
+        if(hostFile<0 && *a->holder && !on_page(j)) continue;
         int x=ox+z(a->x),y=oy+z(a->y),w=z(a->w),h=z(a->h),k=type_of(a->kind);
         /* Use the real atlas and command bindings in toolbar previews.
            A separator occupies a selectable rectangle even at low zoom. */
@@ -183,20 +186,17 @@ static void render(HDC dc) {
             HICON icon=(HICON)SendMessageW(frame,WM_GETICON,ICON_BIG,0);
             int size=min(w,h);
             if(icon) DrawIconEx(dc,dip(x+(w-size)/2),dip(y+(h-size)/2),icon,dip(size),dip(size),0,NULL,DI_NORMAL);
+        } else if (k>=KT_TABS) { draw_preview(dc,a,k,x,y,w,h);
         } else if (k==17 || k==18) {
-            HPEN pen=CreatePen(PS_INSIDEFRAME,a->pen?max(1,dip(z(a->pen))):1,a->color?rgb_of(a->color):doc.back && hostFile<0?contrast(surface_color()):ink);
-            HGDIOBJ old=SelectObject(dc,pen);
-            SelectObject(dc,GetStockObject(a->back?DC_BRUSH:NULL_BRUSH)); if(a->back) SetDCBrushColor(dc,rgb_of(a->back));
+            int thick=a->pen?max(1,dip(z(a->pen))):1; COLORREF tone=a->color?rgb_of(a->color):doc.back && hostFile<0?contrast(surface_color()):ink,inside=a->back?rgb_of(a->back):NO_FILL;
             int l=dip(x),t=dip(y),r=dip(x+w),b=dip(y+h);
             if(k==18) {
-                if(a->slope==2) t=b=(t+b)/2;
-                if(a->slope==3) l=r=(l+r)/2;
-                MoveToEx(dc,l,a->slope==1?b:t,NULL); LineTo(dc,r,a->slope==1?t:b);
+                if(a->slope<2) { float m=thick/2.f; Spot p[2]={{l+m,a->slope?b-m:t+m},{r-m,a->slope?t+m:b-m}}; smooth_line(dc,p,2,(float)thick,tone,0); }
+                else { RECT bar=a->slope==2?(RECT){l,(t+b)/2-thick/2,r,(t+b)/2-thick/2+thick}:(RECT){(l+r)/2-thick/2,t,(l+r)/2-thick/2+thick,b}; SetDCBrushColor(dc,tone); FillRect(dc,&bar,GetStockObject(DC_BRUSH)); }
             }
-            else if (!_wcsicmp(a->text,L"Ellipse")) Ellipse(dc,l,t,r,b);
-            else if (!_wcsicmp(a->text,L"Rounded")) RoundRect(dc,l,t,r,b,dip(z(20)),dip(z(20)));
-            else Rectangle(dc,l,t,r,b);
-            SelectObject(dc,old); DeleteObject(pen);
+            else if (!_wcsicmp(a->text,L"Ellipse")) smooth_oval(dc,l,t,r-l,b-t,inside,tone,thick);
+            else if (!_wcsicmp(a->text,L"Rounded")) smooth_round(dc,l,t,r-l,b-t,dip(z(20)),inside,tone,thick);
+            else smooth_round(dc,l,t,r-l,b-t,0,inside,tone,thick);
         } else if (k==11 || k==12) {
             box(dc,x,y,w,h,tile); int top=a->high?a->high:100,v=clamp(MulDiv(_wtoi(a->text)-a->low,100,max(1,top-a->low)),0,100);
             if(k==11) box(dc,x+(w-12)*v/100,y,12,h,blue); else box(dc,x,y+(h-12)*v/100,w,12,blue);
@@ -225,9 +225,9 @@ static void render(HDC dc) {
             else if (k==5 || k==6) {
                 wchar_t list[220],*ctx;
                 wcscpy(list,a->text);
-                int yy=0,n=0;
+                int yy=0,row=0;
                 for (wchar_t *t=wcstok_s(list,L"|",&ctx);t && yy<h;t=wcstok_s(NULL,L"|",&ctx)) {
-                    if(k==5 && ++n<a->pick) continue;
+                    if(k==5 && ++row<a->pick) continue;
                     caption(dc,a,x+6,y+yy,w-24,min(h-yy,26),t,text,1,0);
                     if (k==5) break;
                     yy+=26;
@@ -235,7 +235,7 @@ static void render(HDC dc) {
                 if (k==5) label(dc,x+w-24,y,24,h,L"▾",ink,1);
             } else {
                 wchar_t dots[220]; PCWSTR shown=*a->text?a->text:k==2?a->cue:L"";
-                if(k==2 && (a->style&256) && *a->text) { size_t n=wcslen(a->text); wmemset(dots,L'●',n); dots[n]=0; shown=dots; }
+                if(k==2 && (a->style&256) && *a->text) { size_t length=wcslen(a->text); wmemset(dots,L'●',length); dots[length]=0; shown=dots; }
                 caption(dc,a,x+6,y+(k==7?4:0),w-12,k==7?h-8:h,shown,*a->text?text:muted,a->align,k==7);
             }
         }
@@ -260,11 +260,13 @@ static void render(HDC dc) {
     label(dc,0,ch-32,cw,32,buf,muted,1);
     if (tool>=0 && mx>=ox && my>=oy) outline(dc,mx,my,z(tools[tool].w),z(tools[tool].h),blue);
 }
-/* Paint order is back to front. Hit testing walks the same array in
+/* Paint order is back to front. Hit testing walks the same order in
    reverse so an overlapping click selects the visible control. */
 static int hit(int x,int y) {
-    for (int j=doc.count-1;j>=0;j--) {
-        Widget *a=&doc.controls[j];
+    order_items();
+    for (int n=doc.count-1;n>=0;n--) {
+        int j=paintOrder[n]; Widget *a=&doc.controls[j];
+        if(hostFile<0 && *a->holder && !on_page(j)) continue;
         if (x>=a->x && x<a->x+a->w && y>=a->y && y<a->y+a->h) return j;
     }
     return -1;
@@ -301,7 +303,8 @@ static void move_item(int x,int y) {
         for(int i=0;i<doc.count;i++) if(picked(i)) {
             doc.controls[i].x=before.controls[i].x+dx; doc.controls[i].y=before.controls[i].y+dy;
         }
-        if(group>1) { if(previous.x!=a->x || previous.y!=a->y) InvalidateRect(canvas,NULL,FALSE); return; }
+        if(type_of(a->kind)==KT_TABS) { follow_tabs(); InvalidateRect(canvas,NULL,FALSE); return; }
+        if(group>1) { follow_tabs(); if(previous.x!=a->x || previous.y!=a->y) InvalidateRect(canvas,NULL,FALSE); return; }
     } else {
         int right=b->x+b->w,bottom=b->y+b->h;
         if ((drag-2)&1) right=clamp(snap(right+x-sx),b->x+16,doc.width);
@@ -309,6 +312,7 @@ static void move_item(int x,int y) {
         if ((drag-2)&2) bottom=clamp(snap(bottom+y-sy),b->y+16,doc.height);
         else a->y=clamp(snap(b->y+y-sy),0,bottom-16);
         a->w=right-a->x; a->h=bottom-a->y;
+        a->lastX=a->x; a->lastY=a->y; /* The page keeps its controls in place. */
     }
     if (previous.x==a->x && previous.y==a->y && previous.w==a->w && previous.h==a->h) return;
     /* Invalidate only the previous and next selection rectangles plus the
@@ -389,6 +393,7 @@ static LRESULT CALLBACK surface_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             if(at>=0 && extend) { toggle_item(at); return 0; }
             if(at>=0) {
                 if(picked(at) && picks()>1) { lead_item(at); collapse=1; } else select_item(at);
+                if(hostFile<0 && header_at(at,fx,fy)) { doc.controls[at].turned=header_at(at,fx,fy); note(L"Controls you drop now belong to this page."); }
                 drag=1;
             } else if(y>38) {
                 if(!extend) select_item(-1);
@@ -435,7 +440,7 @@ static LRESULT CALLBACK surface_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             int l=min(sx,fx),t=min(sy,fy),r=max(sx,fx),b=max(sy,fy),last=-1;
             if(r-l>2 || b-t>2) for(int i=0;i<doc.count;i++) {
                 Widget *a=doc.controls+i;
-                if(a->x<r && a->x+a->w>l && a->y<b && a->y+a->h>t) { a->picked=1; last=i; }
+                if(on_page(i) && a->x<r && a->x+a->w>l && a->y<b && a->y+a->h>t) { a->picked=1; last=i; }
             }
             drag=0;
             if(last>=0) { if(doc.sel<0) doc.sel=last; sync_props(); }

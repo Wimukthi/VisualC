@@ -1,4 +1,4 @@
-/* Two lists above the code, as in Visual Basic. The left one names the
+/* Two lists above the code. The left one names the
    form, its controls and its menu. The right one holds the events of that
    object. Bold events already have code. Choosing an event goes to its
    function and writes an empty one when it is missing. */
@@ -86,7 +86,7 @@ static void events_of(int object) {
     }
 }
 static int object_of(PCWSTR fn) {
-    if(!*fn || view!=1 || hostFile>=0) return NAV_GENERAL;
+    if(!*fn || view!=1 || hostFile>=0 || plain()) return NAV_GENERAL;
     for(int pass=-1;pass<doc.count+1;pass++) {
         int object=pass==doc.count?NAV_MENU:pass;
         events_of(object);
@@ -102,7 +102,7 @@ static void refresh_navigation(void) {
     int row=source_row(at,(int)SendMessageW(app->source,EM_EXLINEFROMCHAR,0,at));
     if(row!=navLine) { navLine=row; damage_gutter(); }
     if(!options.lists || SendMessageW(navObject,CB_GETDROPPEDSTATE,0,0) || SendMessageW(navEvent,CB_GETDROPPEDSTATE,0,0)) return;
-    int inside=function_at(at),forms_here=view==1 && hostFile<0; wchar_t fn[64]=L"";
+    int inside=function_at(at),forms_here=view==1 && hostFile<0 && !plain(); wchar_t fn[64]=L"";
     if(inside>=0) swprintf_s(fn,64,L"%.*s",min(63,functions[inside].length),codeText+functions[inside].name);
     if(navPinned && (wcscmp(fn,navPin) || navChosen>=doc.count || !forms_here)) navPinned=0;
     if(!navPinned) navChosen=object_of(fn);
@@ -189,10 +189,11 @@ static void arrange_navigation(void) {
     int seen=nav_height()>0,room=cw-(cw>620?BADGE_WIDTH:0)-18,w=max(60,room/2);
     for(int i=0;i<2;i++) {
         HWND c=i?navEvent:navObject;
+        if(!seen) { ShowWindow(c,SW_HIDE); continue; }
         SendMessageW(c,CB_SETITEMHEIGHT,(WPARAM)-1,dip(20)); SendMessageW(c,CB_SETITEMHEIGHT,0,dip(24));
         SetWindowPos(c,NULL,dip(6+i*(w+6)),dip(TAB_HEIGHT+5),dip(w),dip(430),SWP_NOZORDER|SWP_NOACTIVATE);
         SendMessageW(c,CB_SETDROPPEDWIDTH,(WPARAM)dip(max(w,340)),0);
-        ShowWindow(c,seen?SW_SHOWNA:SW_HIDE);
+        ShowWindow(c,SW_SHOWNA);
     }
 }
 static int in_badge(int x,int y) { return nav_height() && cw>620 && x>cw-BADGE_WIDTH && y>TAB_HEIGHT && y<TAB_HEIGHT+2+nav_height(); }

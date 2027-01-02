@@ -1,0 +1,13 @@
+# A VisualC project. Open this file with VisualC.
+
+name = Booking
+version = 1.0.0
+type = window
+theme = windows
+optimize = speed
+warnings = standard
+warnings are errors = yes
+debug symbols = no
+
+form = Booking.form
+start = Booking.form

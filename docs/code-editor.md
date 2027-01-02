@@ -2,7 +2,7 @@
 
 # Write code
 
-The editor helps in the way Visual Basic did: it knows the controls on your form, checks each line and explains mistakes in plain words.
+The editor helps while you write: it knows the controls on your form, checks each line and explains mistakes in plain words.
 
 ![The code editor with the two lists above the code](images/editor.png)
 
@@ -39,6 +39,8 @@ Rest the pointer on a marked place to read the explanation. Then:
 ![The list of problems](images/problems.png)
 
 [Errors explained](errors.md) has the plain-word explanations in one place.
+
+VisualC also looks for [mistakes with memory](memory.md), such as writing past the end of an array or forgetting `free`.
 
 ## Get suggestions
 

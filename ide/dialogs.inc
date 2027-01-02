@@ -93,13 +93,13 @@ static INT_PTR CALLBACK control_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(!number_field(w,606,6,200,&next.font) || !color_field(w,607,&next.color) || !number_field(w,609,1,9999,&next.tab) ||
            !handler_field(w,610,next.focus) || !handler_field(w,611,next.leave) || !handler_field(w,612,next.twice)) return TRUE;
         next.style=(IsDlgButtonChecked(w,601)?0:S_DISABLED)|(IsDlgButtonChecked(w,602)?0:S_HIDDEN)|
-            (IsDlgButtonChecked(w,603)?S_READONLY:0)|(IsDlgButtonChecked(w,604)?S_BOLD:0);
+            (IsDlgButtonChecked(w,603)?S_READONLY:0)|(IsDlgButtonChecked(w,604)?S_BOLD:0)|(a->style&~15);
         next.align=clamp((int)SendDlgItemMessageW(w,605,CB_GETCURSEL,0,0),0,3);
         if(memcmp(&next,a,sizeof next)) {
             remember();
             for(int i=0;i<doc.count;i++) if(picked(i)) {
                 Widget *b=doc.controls+i;
-                b->style=next.style; b->align=next.align; b->font=next.font; b->color=next.color;
+                b->style=(b->style&~15)|(next.style&15); b->align=next.align; b->font=next.font; b->color=next.color;
             }
             a->tab=next.tab; wcscpy(a->focus,next.focus); wcscpy(a->leave,next.leave); wcscpy(a->twice,next.twice);
             PCWSTR names[]={a->focus,a->leave,a->twice};
@@ -211,6 +211,43 @@ static INT_PTR show_dialog(int id,DLGPROC proc) {
     if(view) { sync_editor(view-1); needScan=1; highlight(); }
     return result;
 }
+/* File → New Project. */
+static INT_PTR CALLBACK new_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
+    static int shown; static HFONT large;
+    if(msg==WM_COMMAND && dialog_notify(113,wp,lp)) return TRUE;
+    if(msg==WM_INITDIALOG) {
+        shown=-1;
+        for(int i=0;i<KINDS;i++) SendDlgItemMessageW(w,701,LB_ADDSTRING,0,(LPARAM)projectKinds[i].caption);
+        SendDlgItemMessageW(w,701,LB_SETITEMHEIGHT,0,dress_dip(w,34)); SendDlgItemMessageW(w,701,LB_SETCURSEL,0,0);
+        SendDlgItemMessageW(w,704,EM_SETLIMITTEXT,48,0);
+        dress(w,L"New Project",L"Choose what you want to make. Each type starts with a small example that runs.");
+        large=dress_font(w,18,600); SendDlgItemMessageW(w,702,WM_SETFONT,(WPARAM)large,TRUE); RemovePropW(GetDlgItem(w,702),L"VCQuiet"); RemovePropW(GetDlgItem(w,703),L"VCQuiet");
+        SendMessageW(w,WM_COMMAND,MAKEWPARAM(701,LBN_SELCHANGE),0);
+        SetFocus(GetDlgItem(w,701)); return FALSE;
+    }
+    if(msg==WM_DESTROY) { DeleteObject(large); return FALSE; }
+    if(msg==WM_COMMAND) {
+        int id=LOWORD(wp),code=HIWORD(wp),kind=(int)SendDlgItemMessageW(w,701,LB_GETCURSEL,0,0); wchar_t name[49];
+        if(id==701 && code==LBN_SELCHANGE && kind>=0) {
+            /* A name that was typed stays. A suggested one follows the type. */
+            GetDlgItemTextW(w,704,name,49);
+            if(shown<0 || !wcscmp(name,projectKinds[shown].start)) SetDlgItemTextW(w,704,projectKinds[kind].start);
+            shown=kind; SetDlgItemTextW(w,702,projectKinds[kind].caption); SetDlgItemTextW(w,703,projectKinds[kind].about); return TRUE;
+        }
+        if((id==IDOK || (id==701 && code==LBN_DBLCLK)) && kind>=0) {
+            GetDlgItemTextW(w,704,name,49);
+            if(!valid_export(name)) {
+                vc_message(w,L"Use letters from A to Z, digits, underscores and hyphens for the name. Windows reserves a few names such as CON.",L"Project name",MB_ICONWARNING);
+                SetFocus(GetDlgItem(w,704)); return TRUE;
+            }
+            EndDialog(w,IDOK);
+            if(new_project(kind,name)) { wchar_t text[200]; swprintf_s(text,200,L"%s    •    F5 %s    •    Ctrl+S saves the project",projectKinds[kind].caption,runnable(kind)?L"builds and starts it":L"builds it"); note(text); }
+            return TRUE;
+        }
+        if(id==IDCANCEL) { EndDialog(w,IDCANCEL); return TRUE; }
+    }
+    return dialog_colors(msg,wp);
+}
 /* A themed menu built at run time. NULL names are separators. */
 static int choose(PCWSTR *names,int count,int icon,HWND w,int x,int y) {
     HMENU menu=CreatePopupMenu();
@@ -221,10 +258,10 @@ static int choose(PCWSTR *names,int count,int icon,HWND w,int x,int y) {
     for(int i=0;i<count;i++) {
         items[i]=(Action){icon,names[i],NULL,420,0};
         if(names[i]) AppendMenuW(menu,MF_OWNERDRAW,i+1,(PCWSTR)&items[i]);
-        else AppendMenuW(menu,MF_SEPARATOR,0,NULL);
+        else AppendMenuW(menu,MF_SEPARATOR|MF_OWNERDRAW,0,NULL);
     }
     POINT p={dip(x),dip(y)}; ClientToScreen(w,&p);
-    int pick=TrackPopupMenu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,header,NULL);
+    int pick=track_menu(menu,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y);
     DestroyMenu(menu); DeleteObject(brush); free(items);
     return pick;
 }
@@ -321,24 +358,28 @@ static void restack_items(int front) {
 }
 /* The clipboard holds copies, so it outlives forms and projects. */
 static void copy_items(void) {
-    Widget *list=malloc(picks()*sizeof *list);
+    Widget *list=malloc(doc.count*sizeof *list);
     if(!list) { note(L"Out of memory copying controls"); return; }
     int n=0;
-    for(int i=0;i<doc.count;i++) if(picked(i)) list[n++]=doc.controls[i];
+    for(int i=0;i<doc.count;i++) if(picked(i) || goes_along(i)) list[n++]=doc.controls[i];
     free(copied); copied=list; copiedCount=n;
 }
 static void paste_items(const Widget *list,int count) {
     int from=doc.count;
     remember(); batch++;
     for(int i=0;i<count;i++) add(type_of(list[i].kind),list[i].x+16,list[i].y+16,list+i);
+    /* Copies of controls on a tab control move onto its copy. */
+    if(doc.count==from+count) for(int i=0;i<count;i++) for(int j=0;j<count;j++) if(j!=i && *list[i].holder && !wcscmp(list[i].holder,list[j].name)) {
+        wcscpy(doc.controls[from+i].holder,doc.controls[from+j].name); doc.controls[from+i].page=list[i].page;
+    }
     batch--;
     if(doc.count==from) { if(nu) discard(undo[--nu]); return; }
     for(int i=0;i<doc.count;i++) doc.controls[i].picked=i>=from;
     changed();
 }
 static void duplicate_items(void) {
-    Widget *list=malloc(picks()*sizeof *list); int n=0;
+    Widget *list=malloc(doc.count*sizeof *list); int n=0;
     if(!list) return;
-    for(int i=0;i<doc.count;i++) if(picked(i)) list[n++]=doc.controls[i];
+    for(int i=0;i<doc.count;i++) if(picked(i) || goes_along(i)) list[n++]=doc.controls[i];
     paste_items(list,n); free(list);
 }

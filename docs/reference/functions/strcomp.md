@@ -16,7 +16,7 @@ int StrComp(String a, String b[, int compare])
 |---|---|
 | `a` | The first text. |
 | `b` | The second text. |
-| `compare` | vbTextCompare ignores the difference between capital and small letters. |
+| `compare` | vcTextCompare ignores the difference between capital and small letters. |
 
 ## Return value
 
@@ -25,12 +25,12 @@ int StrComp(String a, String b[, int compare])
 ## Example
 
 ```c
-if (StrComp(TextOf(form->text1), L"yes", vbTextCompare) == 0) MsgBox(L"Great!");
+if (StrComp(TextOf(form->text1), L"yes", vcTextCompare) == 0) MsgBox(L"Great!");
 ```
 
 ## Requirements
 
-Needs `#include "vb.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
+Needs `#include "vc.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
 
 ## See also
 

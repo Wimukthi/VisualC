@@ -14,7 +14,7 @@ int ui_count(UiControl control)
 
 | Name | Meaning |
 |---|---|
-| `control` | A ListBox or ComboBox. |
+| `control` | A control with items: ListBox, ComboBox, ListView, TreeView, TabControl or StatusBar. |
 
 ## Return value
 
@@ -24,7 +24,7 @@ The number of items.
 
 ```c
 for (int i = 0; i < ui_count(form->list1); i++)
-    AppendText(L"list.txt", Concat(ItemOf(form->list1, i), vbCrLf));
+    AppendText(L"list.txt", Concat(ItemOf(form->list1, i), vcCrLf));
 ```
 
 ## Requirements

@@ -22,7 +22,7 @@ static void browser_show(HWND w) {
         if(*f->returns) { wcscat_s(text,4000,L"\r\nRETURNS\r\n    "); wcscat_s(text,4000,f->returns); wcscat_s(text,4000,L"\r\n"); }
         wcscat_s(text,4000,L"\r\nEXAMPLE\r\n"); with_returns(text,4000,f->example);
         if(*f->see) { wcscat_s(text,4000,L"\r\n\r\nSEE ALSO\r\n    "); wcscat_s(text,4000,f->see); }
-        if(wcsncmp(f->name,L"ui_",3)) wcscat_s(text,4000,L"\r\n\r\nNeeds #include \"vb.h\". VisualC adds the line for you.");
+        if(wcsncmp(f->name,L"ui_",3)) wcscat_s(text,4000,L"\r\n\r\nNeeds #include \"vc.h\". VisualC adds the line for you.");
     }
     SetDlgItemTextW(w,663,text); EnableWindow(GetDlgItem(w,IDOK),f && view && view!=2); EnableWindow(GetDlgItem(w,664),f!=NULL);
 }
@@ -34,7 +34,7 @@ static void browser_fill(HWND w) {
     for(int pass=0;pass<(*find?2:1);pass++) {
         PCWSTR group=L"";
         for(size_t i=0;i<_countof(functionHelp);i++) {
-            const struct FunctionHelp *f=functionHelp+i; int named=!*find || contains(f->name,find);
+            const struct FunctionHelp *f=functionHelp+i; int named=!*find || contains(f->name,find); if(!fits_project(f->name)) continue;
             if(pass?named || !(contains(f->help,find) || contains(f->group,find)):!named) continue;
             if(!*find && wcscmp(group,f->group)) { wchar_t head[80]; group=f->group; swprintf_s(head,80,L"—  %s",group); SendMessageW(list,LB_SETITEMDATA,(WPARAM)SendMessageW(list,LB_ADDSTRING,0,(LPARAM)head),-1); }
             SendMessageW(list,LB_SETITEMDATA,(WPARAM)SendMessageW(list,LB_ADDSTRING,0,(LPARAM)f->name),(LPARAM)i);
@@ -55,7 +55,7 @@ static void insert_function(const struct FunctionHelp *f) {
     wchar_t call[200]; PCWSTR open=wcschr(f->syntax,'('); int n=0;
     if(!view || view==2) return;
     reveal_code(); editor_text();
-    if(wcsncmp(f->name,L"ui_",3) && hostFile<0 && !vb_included()) { int at=caret(),moved=add_include(); SendMessageW(app->source,EM_SETSEL,at+moved,at+moved); }
+    if(wcsncmp(f->name,L"ui_",3) && hostFile<0 && !functions_included()) { int at=caret(),moved=add_include(); SendMessageW(app->source,EM_SETSEL,at+moved,at+moved); }
     swprintf_s(call,200,L"%s(",f->name); int from=(int)wcslen(call);
     /* Only the names of the required parameters. */
     wchar_t list[200]; wcscpy_s(list,200,open+1); int depth=0;

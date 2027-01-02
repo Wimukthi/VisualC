@@ -2,13 +2,13 @@
 
 # Tutorial: a booking form
 
-This program books a table in a restaurant. It checks what people type, remembers their name and stores each booking in a file. It is included as `Examples\Booking.form`, so you can open it and read along.
+This program books a table in a restaurant. It checks what people type, remembers their name and stores each booking in a file. It is included as `Examples\Booking.visualc`, so you can open it and read along.
 
 ![The finished booking form](images/booking.png)
 
 ## 1. Draw the form
 
-Choose **File → Open Project** and open `Examples\Booking.form`. Click the controls one after another and look at their properties. None of these needed any code:
+Choose **File → Open Project** and open `Examples\Booking.visualc`. Click the controls one after another and look at their properties. None of these needed any code:
 
 | Control | Property | Effect |
 |---|---|---|
@@ -48,7 +48,7 @@ The **Leave** event runs when the keyboard focus moves on. It is the right momen
 ```c
 void name_leave(Main *form)
 {
-    ui_text(form->name, StrConv(Trim(TextOf(form->name)), vbProperCase));
+    ui_text(form->name, StrConv(Trim(TextOf(form->name)), vcProperCase));
 }
 ```
 
@@ -56,7 +56,7 @@ void name_leave(Main *form)
 
 ```c
 if (!Len(name) || !IsDate(TextOf(form->date)) || !Len(seat)) {
-    MsgBox(L"Please enter your name, a date and where you would like to sit.", vbExclamation);
+    MsgBox(L"Please enter your name, a date and where you would like to sit.", vcExclamation);
     return;
 }
 ```
@@ -66,7 +66,7 @@ if (!Len(name) || !IsDate(TextOf(form->date)) || !Len(seat)) {
 `return` leaves the function, so nothing is booked until everything is there. A second [MsgBox](reference/functions/msgbox.md) asks before the booking is stored:
 
 ```c
-if (MsgBox(Text(L"Book a table for %d on %ls?", ui_value(form->guests), date), vbYesNo + vbQuestion, L"Booking") != vbYes)
+if (MsgBox(Text(L"Book a table for %d on %ls?", ui_value(form->guests), date), vcYesNo + vcQuestion, L"Booking") != vcYes)
     return;
 ```
 
@@ -76,7 +76,7 @@ if (MsgBox(Text(L"Book a table for %d on %ls?", ui_value(form->guests), date), v
 
 ```c
 if (!AppendText(list_file(), line)) {
-    MsgBox(ErrorText(), vbCritical);
+    MsgBox(ErrorText(), vcCritical);
     return;
 }
 ```

@@ -172,7 +172,7 @@ static void dialog(const Surface *s) {
     for(int i=0;i<s->count;i++) {
         const Control *c=s->items+i;
         const char *k=c->kind,*type=NULL,*style="";
-        int owner=s->number==104 && (c->id==401 || c->id==402 || c->id==403 || c->id==407 || (c->id>=430 && c->id<438));
+        int owner=s->number==104 && (c->id==401 || c->id==402 || c->id==403 || c->id==407 || (c->id>=430 && c->id<439));
         if(owner) type="CONTROL";
         else if(same(k,"Label")) { type="LTEXT"; style=",SS_NOPREFIX"; }
         else if(same(k,"Button")) type=c->id==1 || c->id==6?"DEFPUSHBUTTON":"PUSHBUTTON";

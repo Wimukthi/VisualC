@@ -14,7 +14,7 @@ String ItemOf(UiControl control, int index)
 
 | Name | Meaning |
 |---|---|
-| `control` | A ListBox or ComboBox. |
+| `control` | A control with items: ListBox, ComboBox, ListView, TreeView, TabControl or StatusBar. |
 | `index` | The number of the item. The first one is 0. |
 
 ## Return value
@@ -29,7 +29,7 @@ String size = ItemOf(form->combo1, ui_index(form->combo1));
 
 ## Requirements
 
-Needs `#include "vb.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
+Needs `#include "vc.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
 
 ## See also
 
@@ -37,4 +37,4 @@ Needs `#include "vb.h"` at the top of the file. New forms have this line, and Vi
 
 ---
 
-← [ui_directory](ui_directory.md) · [ui_add](ui_add.md) →
+← [ui_key_down](ui_key_down.md) · [ui_add](ui_add.md) →

@@ -1,0 +1,8 @@
+Guess my number|1 440 240 50 50
+.load=form_load nomax=1
+Label label1 24 24 392 40 - - I think of a number from 1 to 100.
+.align=2 font=20
+TextBox text1 120 88 200 36 - - 
+.font=20 align=2 style=512
+Button button1 140 144 160 44 - guess_click Guess
+.style=65536

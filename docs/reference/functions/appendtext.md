@@ -15,7 +15,7 @@ int AppendText(String path, String text)
 | Name | Meaning |
 |---|---|
 | `path` | The file to extend. A missing file is created. |
-| `text` | The text to add. End it with vbCrLf to complete the line. |
+| `text` | The text to add. End it with vcCrLf to complete the line. |
 
 ## Return value
 
@@ -24,12 +24,12 @@ True when it worked.
 ## Example
 
 ```c
-AppendText(L"log.txt", Concat(Format(Now(), L"General Date"), L" started", vbCrLf));
+AppendText(L"log.txt", Concat(Format(Now(), L"General Date"), L" started", vcCrLf));
 ```
 
 ## Requirements
 
-Needs `#include "vb.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
+Needs `#include "vc.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
 
 ## See also
 

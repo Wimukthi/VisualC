@@ -14,7 +14,7 @@ int ui_item(UiControl control, int index, wchar_t *text, int size)
 
 | Name | Meaning |
 |---|---|
-| `control` | A ListBox or ComboBox. |
+| `control` | A control with items: ListBox, ComboBox, ListView, TreeView, TabControl or StatusBar. |
 | `index` | The number of the item. The first one is 0. |
 | `text` | An array that receives the text. |
 | `size` | The room in the array, in characters. |
@@ -40,4 +40,4 @@ Available in every form. Other source files need `#include "ui.h"`.
 
 ---
 
-← [ui_selected](ui_selected.md) · [ui_show](ui_show.md) →
+← [ui_selected](ui_selected.md) · [CellOf](cellof.md) →

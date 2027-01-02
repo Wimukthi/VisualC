@@ -1,0 +1,8 @@
+Bars|1 672 520 50 50
+.nomax=1
+PictureBox picture1 16 16 640 440 - - 
+Label label1 16 472 200 28 - - How many bars?
+TextBox text1 224 468 96 36 - - 20
+.style=512
+Button button1 336 468 120 36 - draw_click Draw
+.style=65536

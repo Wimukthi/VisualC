@@ -46,8 +46,8 @@ static void toggle_breakpoint(void) {
     int remove=i<nbreak;
     if (remove) breaks[i]=breaks[--nbreak];
     else if (nbreak<64) breaks[nbreak++]=(StopPoint){active,n};
-    wchar_t msg[128];
-    swprintf_s(msg,128,L"Form%d.c    •    Line %d    •    Breakpoint %s",active+1,n,remove?L"removed":L"set");
+    wchar_t msg[128],file[40]; page_file(file,40,settings.kind,active,1);
+    swprintf_s(msg,128,L"%s    •    Line %d    •    Breakpoint %s",file,n,remove?L"removed":L"set");
     note(msg); highlight();
 }
 static void debug_report(IDebugControl *ctrl,IDebugSymbols3 *sym) {
@@ -79,7 +79,7 @@ static void debug_report(IDebugControl *ctrl,IDebugSymbols3 *sym) {
         PCWSTR base=wcsrchr(file,L'\\'); base=base?base+1:file;
         int n=0;
         /* A fault often happens inside a system call. Show the handler. */
-        if ((!j || (crashed && session.page<0)) && swscanf(base,L"Form%d.c",&n)==1 && n>0 && n<=buildCount) {
+        if ((!j || (crashed && session.page<0)) && (buildSettings.kind?(n=!_wcsicmp(base,L"Main.c"))!=0:swscanf(base,L"Form%d.c",&n)==1) && n>0 && n<=buildCount) {
             session.page=n-1; session.line=(int)ln; frameIndex=j;
         }
         _snwprintf_s(row,256,_TRUNCATE,L"   %s     %.80s  %lu\r\n",name,base,ln);
@@ -100,6 +100,7 @@ static void debug_report(IDebugControl *ctrl,IDebugSymbols3 *sym) {
         locals->lpVtbl->Release(locals);
     }
 }
+static ULONG create_flags(void) { return DEBUG_ONLY_THIS_PROCESS|(buildSettings.kind?CREATE_NEW_CONSOLE:0); }
 /* Keep debugger engine calls on the worker thread. A paused program can
    wait for a step or resume request without blocking the IDE message pump. */
 static DWORD WINAPI debug_worker(void *unused) {
@@ -126,10 +127,10 @@ static DWORD WINAPI debug_worker(void *unused) {
     IDebugClient5 *modern=NULL;
     if(*session.cwd && SUCCEEDED(client->lpVtbl->QueryInterface(client,&IID_IDebugClient5,(void **)&modern))) {
         /* DEBUG_CREATE_PROCESS_OPTIONS. Some dbgeng.h versions omit it. */
-        struct { ULONG create,engine,verifier,reserved; } how={DEBUG_ONLY_THIS_PROCESS,0,0,0};
+        struct { ULONG create,engine,verifier,reserved; } how={create_flags(),0,0,0};
         hr=modern->lpVtbl->CreateProcess2Wide(modern,0,exe,&how,sizeof how,session.cwd,NULL);
         modern->lpVtbl->Release(modern);
-    } else hr=client->lpVtbl->CreateProcessWide(client,0,exe,DEBUG_ONLY_THIS_PROCESS);
+    } else hr=client->lpVtbl->CreateProcessWide(client,0,exe,create_flags());
     if (FAILED(hr)) goto done;
     hr=ctrl->lpVtbl->WaitForEvent(ctrl,0,15000);
     if (hr!=S_OK) { if (hr==S_FALSE) hr=HRESULT_FROM_WIN32(ERROR_TIMEOUT); goto done; }
@@ -143,10 +144,11 @@ static DWORD WINAPI debug_worker(void *unused) {
         int n=session.points[j].page+1,wanted=session.points[j].line;
         hr=E_FAIL;
         for(int ln=wanted;FAILED(hr) && ln<wanted+40;ln++) {
-            swprintf_s(file,_countof(file),L"%s\\F%d\\Form%d.c",session.folder,n,n);
+            wchar_t leaf[40]; page_file(leaf,40,buildSettings.kind,n-1,1);
+            swprintf_s(file,_countof(file),L"%s\\F%d\\%s",session.folder,n,leaf);
             hr=sym->lpVtbl->GetOffsetByLineWide(sym,ln,file,&offset);
             if (FAILED(hr)) {
-                swprintf_s(file,_countof(file),L"Form%d.c",n);
+                wcscpy(file,leaf);
                 hr=sym->lpVtbl->GetOffsetByLineWide(sym,ln,file,&offset);
             }
             /* The engine may already have picked a neighboring line. */

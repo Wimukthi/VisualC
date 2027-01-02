@@ -1,4 +1,4 @@
-Insert menu|1 340 720 0 0 1 1 @menu 4 insert I
+Insert menu|1 340 1072 0 0 1 1 @menu 4 insert I
 Button item1 8 8 324 29 x:insert60 - Button
 Button item2 8 40 324 29 x:insert61 - Label
 Button item3 8 72 324 29 x:insert62 - TextBox
@@ -21,3 +21,14 @@ Button item19 8 584 324 29 x:insert78 - Line
 Button item20 8 616 324 29 x:insert79 - Data
 Button item21 8 648 324 29 x:insert80 - OLE
 Button item22 8 680 324 29 x:insert81 - ActiveX
+Button item23 8 712 324 29 x:insert82 - TabControl
+Button item24 8 744 324 29 x:insert83 - ProgressBar
+Button item25 8 776 324 29 x:insert84 - Slider
+Button item26 8 808 324 29 x:insert85 - NumberBox
+Button item27 8 840 324 29 x:insert86 - DatePicker
+Button item28 8 872 324 29 x:insert87 - Calendar
+Button item29 8 904 324 29 x:insert88 - ListView
+Button item30 8 936 324 29 x:insert89 - TreeView
+Button item31 8 968 324 29 x:insert90 - RichTextBox
+Button item32 8 1000 324 29 x:insert91 - LinkLabel
+Button item33 8 1032 324 29 x:insert92 - StatusBar

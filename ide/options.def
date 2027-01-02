@@ -38,7 +38,8 @@ SWITCH(syntax,1,"Color the code","Shows keywords, text, numbers and comments in 
 
 PAGE("Errors and help","What VisualC checks while you type")
 SWITCH(diagnostics,1,"Check while typing","Looks for mistakes shortly after you stop typing and underlines them.")
-SWITCH(leaveCheck,1,"Check when leaving a line","Checks at once when the caret moves to another line, like Visual Basic.")
+SWITCH(leaveCheck,1,"Check when leaving a line","Checks at once when the caret moves to another line.")
+SWITCH(safety,1,"Watch out for memory mistakes","Follows every way through your code while you type and warns about writing past the end of an array, using freed memory, forgetting free, missing NULL checks and values that were never set.")
 SWITCH(explain,1,"Explain errors in plain words","Adds a short explanation and the usual solution to the compiler message.")
 SWITCH(hover,1,"Help for the word under the pointer","Describes functions and errors when the pointer rests on them.")
 SWITCH(autoOutput,1,"Show Output when a build fails","Opens the Output panel with the compiler messages.")
@@ -51,9 +52,10 @@ SWITCH(confirmRemove,0,"Ask before deleting controls","Shows a question when you
 
 PAGE("Projects","Saving and starting")
 PICK(autosave,0,"Off|When I switch to another program|Every minute|Every 5 minutes|Every 10 minutes","Save automatically","Saves projects that already have a file name. A new project still asks for one.")
+SWITCH(watch,1,"Stop at memory mistakes while running","Start (F5) watches every use of memory. When your program writes past the end of an array or uses freed memory, it stops and the editor shows the line. Exported programs run at full speed without this.")
 SWITCH(saveRun,0,"Save before starting","Saves the project each time you press F5.")
 SWITCH(reopen,0,"Open the last project at startup","Continues where you left off.")
-SWITCH(friendly,1,"Add built-in functions to new forms","New code starts with #include \"vb.h\", so MsgBox, Format and the others work at once.")
+SWITCH(friendly,1,"Add built-in functions to new forms","New code starts with #include \"vc.h\", so MsgBox, Format and the others work at once.")
 
 #undef PAGE
 #undef SWITCH

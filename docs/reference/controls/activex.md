@@ -48,4 +48,4 @@ A new ActiveX is 192 × 80 units large and is named `activex1`, `activex2` and s
 
 ---
 
-← [OLE](ole.md)
+← [OLE](ole.md) · [TabControl](tabcontrol.md) →

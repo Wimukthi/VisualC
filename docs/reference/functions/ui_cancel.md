@@ -17,7 +17,7 @@ None.
 ## Example
 
 ```c
-if (MsgBox(L"Close without saving?", vbYesNo) == vbNo) ui_cancel();
+if (MsgBox(L"Close without saving?", vcYesNo) == vcNo) ui_cancel();
 ```
 
 ## Requirements

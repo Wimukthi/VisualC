@@ -1,3 +1,4 @@
+/* GNU GPL version 3 with the VisualC Runtime Exception. See LICENSE-EXCEPTION. */
 /* Native OLE hosting through the Windows ATL host API. No design-time activation. */
 #define UNICODE
 #define COBJMACROS

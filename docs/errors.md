@@ -23,7 +23,7 @@ The first problem is the one to repair. Those after it are often its consequence
 | `missing terminating '"'` | The text has no closing quotation mark. Text looks like L"Hello" and stays on one line. |
 | `missing terminating '''` | A single character stands between two apostrophes, for example 'A'. Use L"..." for text. |
 | `unterminated /* comment` | A comment was opened with /* and never closed with */. |
-| `call to undeclared function` | C does not know a function with this name. Check the spelling and the capital letters. The built-in functions need #include "vb.h" at the top of the file. |
+| `call to undeclared function` | C does not know a function with this name. Check the spelling and the capital letters. The built-in functions need #include "vc.h" at the top of the file. |
 | `call to undeclared library function` | This function needs an #include line for its header at the top of the file. |
 | `use of undeclared identifier 'form'` | Only event handlers know the form. Add Main *form to the parameters of this function and pass it on when you call it. |
 | `use of undeclared identifier` | C does not know this name. Declare the variable first, as in "int count;", or check the spelling and the capital letters. |

@@ -68,63 +68,63 @@ A short help text that appears when the mouse rests on the control.
 The typeface, for example Georgia. Leave it empty for Segoe UI. The ... button opens the font list.
 
 - **Value**: A font name
-- **Found on**: [Button](controls/button.md), [Label](controls/label.md), [TextBox](controls/textbox.md), [CheckBox](controls/checkbox.md), [Radio](controls/radio.md), [ComboBox](controls/combobox.md), [ListBox](controls/listbox.md), [Multiline](controls/edit.md), [DriveListBox](controls/drivelistbox.md), [DirListBox](controls/dirlistbox.md), [FileListBox](controls/filelistbox.md), [Data](controls/data.md)
+- **Found on**: every control except Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, Shape, Line, OLE, ActiveX
 
 ## Font size
 
 Text height from 6 to 200. Leave it empty for the normal size, 16.
 
 - **Value**: A number
-- **Found on**: [Button](controls/button.md), [Label](controls/label.md), [TextBox](controls/textbox.md), [CheckBox](controls/checkbox.md), [Radio](controls/radio.md), [ComboBox](controls/combobox.md), [ListBox](controls/listbox.md), [Multiline](controls/edit.md), [DriveListBox](controls/drivelistbox.md), [DirListBox](controls/dirlistbox.md), [FileListBox](controls/filelistbox.md), [Data](controls/data.md)
+- **Found on**: every control except Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, Shape, Line, OLE, ActiveX
 
 ## Bold
 
 Yes draws thicker letters.
 
 - **Value**: Yes or No
-- **Found on**: [Button](controls/button.md), [Label](controls/label.md), [TextBox](controls/textbox.md), [CheckBox](controls/checkbox.md), [Radio](controls/radio.md), [ComboBox](controls/combobox.md), [ListBox](controls/listbox.md), [Multiline](controls/edit.md), [DriveListBox](controls/drivelistbox.md), [DirListBox](controls/dirlistbox.md), [FileListBox](controls/filelistbox.md), [Data](controls/data.md)
+- **Found on**: every control except Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, Shape, Line, OLE, ActiveX
 
 ## Italic
 
 Yes draws slanted letters.
 
 - **Value**: Yes or No
-- **Found on**: [Button](controls/button.md), [Label](controls/label.md), [TextBox](controls/textbox.md), [CheckBox](controls/checkbox.md), [Radio](controls/radio.md), [ComboBox](controls/combobox.md), [ListBox](controls/listbox.md), [Multiline](controls/edit.md), [DriveListBox](controls/drivelistbox.md), [DirListBox](controls/dirlistbox.md), [FileListBox](controls/filelistbox.md), [Data](controls/data.md)
+- **Found on**: every control except Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, Shape, Line, OLE, ActiveX
 
 ## Underline
 
 Yes draws a line below the text.
 
 - **Value**: Yes or No
-- **Found on**: [Button](controls/button.md), [Label](controls/label.md), [TextBox](controls/textbox.md), [CheckBox](controls/checkbox.md), [Radio](controls/radio.md), [ComboBox](controls/combobox.md), [ListBox](controls/listbox.md), [Multiline](controls/edit.md), [DriveListBox](controls/drivelistbox.md), [DirListBox](controls/dirlistbox.md), [FileListBox](controls/filelistbox.md), [Data](controls/data.md)
+- **Found on**: every control except Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, Shape, Line, OLE, ActiveX
 
 ## Strikeout
 
 Yes draws a line through the text.
 
 - **Value**: Yes or No
-- **Found on**: [Button](controls/button.md), [Label](controls/label.md), [TextBox](controls/textbox.md), [CheckBox](controls/checkbox.md), [Radio](controls/radio.md), [ComboBox](controls/combobox.md), [ListBox](controls/listbox.md), [Multiline](controls/edit.md), [DriveListBox](controls/drivelistbox.md), [DirListBox](controls/dirlistbox.md), [FileListBox](controls/filelistbox.md), [Data](controls/data.md)
+- **Found on**: every control except Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, Shape, Line, OLE, ActiveX
 
 ## Color
 
 The color of the text or the line, for example #C02030. Leave it empty to follow the light or dark theme. Change it while running with ui_color.
 
 - **Value**: A color such as `#1A68D5`
-- **Found on**: every control except Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, OLE, ActiveX
+- **Found on**: every control except Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, OLE, ActiveX, RichTextBox
 
 ## Back color
 
 The color behind the text, or the fill of a Shape. Leave it empty to follow the theme. Change it while running with ui_back.
 
 - **Value**: A color such as `#1A68D5`
-- **Found on**: every control except Frame, HScrollBar, VScrollBar, Timer, Line, OLE, ActiveX
+- **Found on**: every control except Frame, HScrollBar, VScrollBar, Timer, Line, OLE, ActiveX, RichTextBox
 
 ## Align
 
 Where the text sits. Labels and buttons start centered, text boxes start at the left.
 
 - **Value**: Default, Left, Center, Right
-- **Found on**: [Button](controls/button.md), [Label](controls/label.md), [TextBox](controls/textbox.md)
+- **Found on**: [Button](controls/button.md), [Label](controls/label.md), [TextBox](controls/textbox.md), [NumberBox](controls/numberbox.md), [LinkLabel](controls/linklabel.md)
 
 ## Border
 
@@ -166,14 +166,14 @@ Yes starts with the mark set. Read it with ui_checked and change it with ui_chec
 Yes shows text that can be selected and copied but not changed.
 
 - **Value**: Yes or No
-- **Found on**: [TextBox](controls/textbox.md), [Multiline](controls/edit.md), [OLE](controls/ole.md)
+- **Found on**: [TextBox](controls/textbox.md), [Multiline](controls/edit.md), [OLE](controls/ole.md), [RichTextBox](controls/richtextbox.md)
 
 ## Placeholder
 
 Gray help text shown while the box is empty, for example Your name.
 
 - **Value**: Text
-- **Found on**: [TextBox](controls/textbox.md), [ComboBox](controls/combobox.md)
+- **Found on**: [TextBox](controls/textbox.md), [ComboBox](controls/combobox.md), [DatePicker](controls/datepicker.md)
 
 ## Max length
 
@@ -236,14 +236,42 @@ Yes keeps the items in alphabetical order, including those added with ui_add.
 The number of the item selected at the start. The first item is 1.
 
 - **Value**: A number
-- **Found on**: [ComboBox](controls/combobox.md), [ListBox](controls/listbox.md)
+- **Found on**: [ComboBox](controls/combobox.md), [ListBox](controls/listbox.md), [TabControl](controls/tabcontrol.md), [ListView](controls/listview.md), [TreeView](controls/treeview.md)
 
 ## Multi-select
 
 Yes allows several selected items with Ctrl or Shift. Test each one with ui_selected.
 
 - **Value**: Yes or No
-- **Found on**: [ListBox](controls/listbox.md), [FileListBox](controls/filelistbox.md)
+- **Found on**: [ListBox](controls/listbox.md), [FileListBox](controls/filelistbox.md), [ListView](controls/listview.md)
+
+## Columns
+
+The headings with their widths, for example Name:180|Size:80. Columns without a width share the rest. Leave it empty for a plain list.
+
+- **Value**: Text
+- **Found on**: [ListView](controls/listview.md)
+
+## Sortable
+
+Yes sorts the rows when a heading is clicked. A second click turns the order around.
+
+- **Value**: Yes or No
+- **Found on**: [ListView](controls/listview.md)
+
+## Expanded
+
+Yes opens all branches at the start.
+
+- **Value**: Yes or No
+- **Found on**: [TreeView](controls/treeview.md)
+
+## Icons
+
+Yes shows the picture Windows uses for each drive, folder or kind of file.
+
+- **Value**: Yes or No
+- **Found on**: [DriveListBox](controls/drivelistbox.md), [DirListBox](controls/dirlistbox.md), [FileListBox](controls/filelistbox.md)
 
 ## Editable
 
@@ -261,31 +289,52 @@ How many items the open list shows before it scrolls.
 
 ## Minimum
 
-The value at the left or top end. Empty means 0.
+The smallest value. Empty means 0.
 
 - **Value**: A number
-- **Found on**: [HScrollBar](controls/hscrollbar.md), [VScrollBar](controls/vscrollbar.md)
+- **Found on**: [HScrollBar](controls/hscrollbar.md), [VScrollBar](controls/vscrollbar.md), [ProgressBar](controls/progressbar.md), [Slider](controls/slider.md), [NumberBox](controls/numberbox.md)
 
 ## Maximum
 
-The value at the right or bottom end. Empty means 100.
+The largest value. Empty means 100.
 
 - **Value**: A number
-- **Found on**: [HScrollBar](controls/hscrollbar.md), [VScrollBar](controls/vscrollbar.md)
+- **Found on**: [HScrollBar](controls/hscrollbar.md), [VScrollBar](controls/vscrollbar.md), [ProgressBar](controls/progressbar.md), [Slider](controls/slider.md), [NumberBox](controls/numberbox.md)
 
 ## Small step
 
-How far the arrows move the value. Empty means 1.
+How far the arrows and the arrow keys move the value. Empty means 1.
 
 - **Value**: A number
-- **Found on**: [HScrollBar](controls/hscrollbar.md), [VScrollBar](controls/vscrollbar.md)
+- **Found on**: [HScrollBar](controls/hscrollbar.md), [VScrollBar](controls/vscrollbar.md), [Slider](controls/slider.md), [NumberBox](controls/numberbox.md)
 
 ## Large step
 
-How far a click beside the thumb moves the value. Empty means 10.
+How far a click beside the thumb or the Page Up key moves the value. Empty means 10.
 
 - **Value**: A number
-- **Found on**: [HScrollBar](controls/hscrollbar.md), [VScrollBar](controls/vscrollbar.md)
+- **Found on**: [HScrollBar](controls/hscrollbar.md), [VScrollBar](controls/vscrollbar.md), [Slider](controls/slider.md), [NumberBox](controls/numberbox.md)
+
+## Show value
+
+Yes writes the value beside the slider, or the percentage on the progress bar.
+
+- **Value**: Yes or No
+- **Found on**: [ProgressBar](controls/progressbar.md), [Slider](controls/slider.md)
+
+## Busy
+
+Yes moves the bar all the time. Use it while nobody knows how long the work takes.
+
+- **Value**: Yes or No
+- **Found on**: [ProgressBar](controls/progressbar.md)
+
+## Address
+
+The web page, mail address or file to open, for example https://example.com. Leave it empty when only your event should run.
+
+- **Value**: Text
+- **Found on**: [LinkLabel](controls/linklabel.md)
 
 ## Size mode
 
@@ -313,14 +362,14 @@ Down runs from the top left corner to the bottom right one. Up runs from the bot
 No makes the Tab key skip this control.
 
 - **Value**: Yes or No
-- **Found on**: every control except Label, Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, Shape, Line
+- **Found on**: every control except Label, Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, Shape, Line, ProgressBar, StatusBar
 
 ## Tab index
 
 The position in the Tab key order. 1 comes first. Controls without a number follow in design order.
 
 - **Value**: A number
-- **Found on**: every control except Label, Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, Shape, Line
+- **Found on**: every control except Label, Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, Shape, Line, TabControl, ProgressBar, StatusBar
 
 ## Tag
 
@@ -334,21 +383,21 @@ Any text you want to keep with the control. Read it with ui_tag.
 The function that runs when the control gets the keyboard focus. The arrow writes it for you.
 
 - **Value**: The name of a C function
-- **Found on**: [Button](controls/button.md), [TextBox](controls/textbox.md), [CheckBox](controls/checkbox.md), [Radio](controls/radio.md), [ComboBox](controls/combobox.md), [ListBox](controls/listbox.md), [Multiline](controls/edit.md), [DriveListBox](controls/drivelistbox.md), [DirListBox](controls/dirlistbox.md), [FileListBox](controls/filelistbox.md), [Data](controls/data.md), [OLE](controls/ole.md)
+- **Found on**: every control except Label, Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, Shape, Line, ActiveX, ProgressBar, StatusBar
 
 ## On leave
 
 The function that runs when the focus moves away. A good place to check what was typed.
 
 - **Value**: The name of a C function
-- **Found on**: [Button](controls/button.md), [TextBox](controls/textbox.md), [CheckBox](controls/checkbox.md), [Radio](controls/radio.md), [ComboBox](controls/combobox.md), [ListBox](controls/listbox.md), [Multiline](controls/edit.md), [DriveListBox](controls/drivelistbox.md), [DirListBox](controls/dirlistbox.md), [FileListBox](controls/filelistbox.md), [Data](controls/data.md), [OLE](controls/ole.md)
+- **Found on**: every control except Label, Frame, PictureBox, Image, HScrollBar, VScrollBar, Timer, Shape, Line, ActiveX, ProgressBar, StatusBar
 
 ## On double
 
 The function that runs on a double-click.
 
 - **Value**: The name of a C function
-- **Found on**: [Button](controls/button.md), [Label](controls/label.md), [CheckBox](controls/checkbox.md), [Radio](controls/radio.md), [ListBox](controls/listbox.md), [PictureBox](controls/picturebox.md), [Image](controls/image.md), [DirListBox](controls/dirlistbox.md), [FileListBox](controls/filelistbox.md), [Shape](controls/shape.md), [Line](controls/line.md), [Data](controls/data.md)
+- **Found on**: every control except TextBox, ComboBox, Multiline, Frame, HScrollBar, VScrollBar, Timer, DriveListBox, OLE, ActiveX, TabControl, ProgressBar, Slider, NumberBox, DatePicker, Calendar, RichTextBox, LinkLabel, StatusBar
 
 ## Properties of the form
 

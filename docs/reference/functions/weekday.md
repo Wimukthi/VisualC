@@ -18,17 +18,17 @@ int Weekday(Date date)
 
 ## Return value
 
-1 for Sunday to 7 for Saturday. Names such as vbMonday are easier to read.
+1 for Sunday to 7 for Saturday. Names such as vcMonday are easier to read.
 
 ## Example
 
 ```c
-if (Weekday(Today()) == vbFriday) MsgBox(L"Almost weekend!");
+if (Weekday(Today()) == vcFriday) MsgBox(L"Almost weekend!");
 ```
 
 ## Requirements
 
-Needs `#include "vb.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
+Needs `#include "vc.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.
 
 ## See also
 

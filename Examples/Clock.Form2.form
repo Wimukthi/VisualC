@@ -1,4 +1,4 @@
-Details|1 368 224 68 50 2 1
+Details|1 368 224 68 50
 Label heading 24 16 320 32 x - Move the scrollbar
 HScrollBar level 24 64 320 24 x level_change 50
 Label value 24 104 320 32 x - 50

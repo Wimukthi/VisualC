@@ -4,7 +4,7 @@
 
 ## Show a database table
 
-`Examples\Contacts.form` is a small address book. Open it and press F5. Enter a name and a city, click **Save**, and start the program again: the entry is still there.
+`Examples\Contacts.visualc` is a small address book. Open it and press F5. Enter a name and a city, click **Save**, and start the program again: the entry is still there.
 
 1. Put a **Data** control on the form and name it `people`. Set **Source** to `sqlite:+Contacts.db|contacts`. That is the file, a bar, and the table. The plus sign creates the file and the table when they are missing. Without it, the file must exist.
 2. Select a text box and set its **Binding** to `people.name`. It now shows the column `name`. Labels show a column without letting people change it. Check boxes store 0 and 1.
@@ -13,7 +13,7 @@
 ```c
 void save_click(Main *form)
 {
-    if (!ui_db_save(form->people)) MsgBox(ui_db_error(form->people), vbExclamation);
+    if (!ui_db_save(form->people)) MsgBox(ui_db_error(form->people), vcExclamation);
 }
 ```
 

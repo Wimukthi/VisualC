@@ -1,0 +1,5 @@
+Say hello|1 420 200 50 50
+.nomax=1
+Label label1 24 32 372 48 - - ...
+.style=8 align=2 font=28
+Button button1 140 120 140 44 - hello_click Say hello

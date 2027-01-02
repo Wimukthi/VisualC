@@ -35,6 +35,7 @@ ui_directory(form->directory1, ItemOf(form->drive1, ui_index(form->drive1)), 1);
 | [Color](../properties.md#color) | The color of the text or the line, for example #C02030. Leave it empty to follow the light or dark theme. Change it while running with ui_color. |
 | [Back color](../properties.md#back-color) | The color behind the text, or the fill of a Shape. Leave it empty to follow the theme. Change it while running with ui_back. |
 | [Cursor](../properties.md#cursor) | The mouse pointer shown over the control. Hand suits anything that can be clicked. Choices: Default, Arrow, Hand, Cross, Text, Wait, Help, Move, No. |
+| [Icons](../properties.md#icons) | Yes shows the picture Windows uses for each drive, folder or kind of file. |
 | [Drop rows](../properties.md#drop-rows) | How many items the open list shows before it scrolls. |
 | [Tab stop](../properties.md#tab-stop) | No makes the Tab key skip this control. |
 | [Tab index](../properties.md#tab-index) | The position in the Tab key order. 1 comes first. Controls without a number follow in design order. |

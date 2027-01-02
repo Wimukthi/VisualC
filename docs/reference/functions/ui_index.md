@@ -14,7 +14,7 @@ int ui_index(UiControl control)
 
 | Name | Meaning |
 |---|---|
-| `control` | A ListBox or ComboBox. |
+| `control` | A control with items: ListBox, ComboBox, ListView, TreeView, TabControl or StatusBar. |
 
 ## Return value
 

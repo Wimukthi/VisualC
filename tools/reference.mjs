@@ -38,7 +38,7 @@ const groups=[...new Set(functions.map(f=>f.group))];
 const groupHelp={
     'Messages':'Show a message, ask a question or let people choose a file.','Text':'Join, cut, search and change texts.','Numbers':'Calculate, round and turn text into numbers.',
     'Dates and times':'Read the clock and calculate with dates.','Files and folders':'Read, write, copy and find files.','Programs and settings':'Start programs, remember settings and ask Windows.',
-    'Working with controls':'Read and change the controls on a form.','Lists':'Fill list boxes and read the choice.','Forms':'Open, close and control windows.','Database':'Work with the records of a Data control.','ActiveX':'Talk to components made by others.'};
+    'Working with controls':'Read and change the controls on a form.','Drawing and games':'Draw on a PictureBox and ask for the mouse and the keys.','Lists':'Fill list boxes and read the choice.','Forms':'Open, close and control windows.','Database':'Work with the records of a Data control.','ActiveX':'Talk to components made by others.'};
 for(const g of groups) if(!groupHelp[g]) throw Error('Describe the group '+g);
 const fn=name=>{ if(!byName.has(name)) throw Error('Unknown function '+name); return 'functions/'+name.toLowerCase()+'.md'; };
 const first=s=>s.match(/^.*?[.?!](?= |$)/s)?.[0]||s;
@@ -47,7 +47,7 @@ functions.forEach((f,i)=>{
     let t=`[Documentation](../../README.md) › [Reference](../../reference.md) › [${f.group}](../../reference.md#${slug(f.group)}) › **${f.name}**\n\n# ${f.name}\n\n${f.help}\n\n## Syntax\n\n${code(f.syntax)}\n`;
     if(f.params) t+='## Parameters\n\n'+table(['Name','Meaning'],f.params.split('|').map(p=>{ const k=p.indexOf(':'); return ['`'+p.slice(0,k).trim()+'`',cell(p.slice(k+1).trim())]; }))+'\n';
     t+='## Return value\n\n'+(f.returns||'None.')+'\n\n## Example\n\n'+code(f.example)+'\n## Requirements\n\n';
-    t+=own?'Available in every form. Other source files need `#include "ui.h"`.\n':'Needs `#include "vb.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.\n';
+    t+=own?'Available in every form. Other source files need `#include "ui.h"`.\n':'Needs `#include "vc.h"` at the top of the file. New forms have this line, and VisualC adds it when you choose the function from a list.\n';
     if(f.see.length) t+='\n## See also\n\n'+f.see.map(s=>`[${s}](${path.posix.basename(fn(s))})`).join(' · ')+'\n';
     t+='\n---\n\n'+[before&&`← [${before.name}](${before.name.toLowerCase()}.md)`,after&&`[${after.name}](${after.name.toLowerCase()}.md) →`].filter(Boolean).join(' · ')+'\n';
     pages.set('reference/'+fn(f.name),t);
@@ -63,22 +63,33 @@ const text='ui_text ui_read TextOf',list='ui_add ui_clear ui_index ui_select ui_
 const extra={
     Button:['ui_text ui_enable ui_focus','ui_text(form->button1, L"Please wait");\nui_enable(form->button1, 0);'],
     Label:['ui_text ui_set_number ui_color ui_back','ui_text(form->label1, L"Saved");\nui_color(form->label1, 0x197737);'],
-    TextBox:[text+' ui_focus','if (!Len(Trim(TextOf(form->text1)))) {\n    MsgBox(L"Please enter a name.", vbExclamation);\n    ui_focus(form->text1);\n}'],
+    TextBox:[text+' ui_focus','if (!Len(Trim(TextOf(form->text1)))) {\n    MsgBox(L"Please enter a name.", vcExclamation);\n    ui_focus(form->text1);\n}'],
     CheckBox:['ui_checked ui_check','if (ui_checked(form->check1)) ui_text(form->label1, L"With breakfast");'],
     Radio:['ui_checked ui_check','String size = ui_checked(form->radio1) ? L"Small" : L"Large";\nui_text(form->label1, size);'],
     ComboBox:[list,'ui_add(form->combo1, L"Orange");\nui_select(form->combo1, 0);'],
     ListBox:[list+' ui_selected','int choice = ui_index(form->list1);\nif (choice >= 0) ui_text(form->label1, ItemOf(form->list1, choice));'],
     Edit:[text,'ui_text(form->memo1, ReadText(L"notes.txt"));'],
     Frame:['ui_text ui_visible','ui_text(form->frame1, L"Delivery address");'],
-    PictureBox:['ui_picture','ui_picture(form->picture1, L"photo.jpg");'], Image:['ui_picture','ui_picture(form->image1, L"logo.png");'],
+    PictureBox:['ui_picture ui_draw_clear ui_draw_line ui_draw_circle ui_draw_box ui_draw_text','ui_picture(form->picture1, L"photo.jpg");\nui_draw_circle(form->picture1, 60, 60, 24, 0xFFD040);'], Image:['ui_picture','ui_picture(form->image1, L"logo.png");'],
     HScrollBar:['ui_value ui_position','ui_set_number(form->label1, ui_value(form->hscroll1));'], VScrollBar:['ui_value ui_position','ui_set_number(form->label1, ui_value(form->vscroll1));'],
     Timer:['ui_enable Now Format','void timer1_tick(Main *form)\n{\n    ui_text(form->label1, Format(Now(), L"hh:nn:ss"));\n}'],
     DriveListBox:['ui_index ItemOf ui_directory','ui_directory(form->directory1, ItemOf(form->drive1, ui_index(form->drive1)), 1);'],
     DirListBox:['ui_directory ui_index ItemOf','ui_directory(form->directory1, L"C:\\\\Users", 1);'],
     FileListBox:['ui_directory ui_index ItemOf','ui_directory(form->files1, L"*.txt", 0);'],
     Shape:['ui_back ui_color ui_visible','ui_back(form->shape1, 0x197737);'], Line:['ui_color ui_visible','ui_color(form->line1, 0xC02030);'],
-    Data:['ui_db_new ui_db_save ui_db_delete ui_db_move ui_db_error','if (!ui_db_save(form->data1)) MsgBox(ui_db_error(form->data1), vbExclamation);'],
+    Data:['ui_db_new ui_db_save ui_db_delete ui_db_move ui_db_error','if (!ui_db_save(form->data1)) MsgBox(ui_db_error(form->data1), vcExclamation);'],
     OLE:['ui_text ui_read','ui_text(form->ole1, L"Paste a picture here");'],
+    TabControl:['ui_index ui_select ui_count ui_add','ui_select(form->tabs1, 1);'],
+    ProgressBar:['ui_position ui_value ui_range','for (int i = 0; i <= 100; i++) {\n    ui_position(form->progress1, i);\n    Pause(0.02);\n}'],
+    Slider:['ui_value ui_position ui_range','ui_set_int(form->label1, ui_value(form->slider1));'],
+    NumberBox:['ui_value ui_position ui_range','int total = ui_value(form->number1) * 12;\nui_set_int(form->label1, total);'],
+    DatePicker:['ui_date ui_set_date Format DateAdd','ui_text(form->label1, Format(ui_date(form->date1), L"dddd"));'],
+    Calendar:['ui_date ui_set_date Format DateDiff','ui_text(form->label1, Format(ui_date(form->calendar1), L"d mmmm yyyy"));'],
+    ListView:['ui_add ui_set_cell CellOf ui_index ui_remove ui_clear ui_count','int row = ui_add(form->listview1, L"Ann;31");\nui_set_cell(form->listview1, row, 1, L"32");'],
+    TreeView:['ui_add ui_add_child ui_expand ui_index ItemOf ui_remove ui_clear','int fruit = ui_add(form->tree1, L"Fruit");\nui_add_child(form->tree1, fruit, L"Apple");\nui_expand(form->tree1, fruit, 1);'],
+    RichTextBox:['ui_rich_format ui_rich_load ui_rich_save ui_text TextOf','ui_rich_format(form->rich1, L"bold");'],
+    LinkLabel:['ui_text ui_color Launch','Launch(L"https://www.wikipedia.org");'],
+    StatusBar:['ui_set_cell ui_text ui_index','ui_set_cell(form->statusbar1, 0, 0, L"Saved");'],
     ActiveX:['ui_ax_set ui_ax_get ui_ax_call ui_ax_event','ui_ax_set(form->activex1, L"Silent", L"1");']
 };
 const choices=s=>s?' Choices: '+s.split('|').join(', ')+'.':'';
@@ -131,7 +142,7 @@ for(const file of fs.readdirSync('ide').filter(f=>f.endsWith('.form')&&!f.starts
     const role=read('ide/'+file).split('\n')[0].match(/ @menu \d+ (\w+)/);
     if(role) builtins.set(role[1],file.slice(0,-5));
 }
-if(tools.length<22 || menu.length<11 || functions.length<140) throw Error('Review changed reference declarations');
+if(tools.length<33 || menu.length<11 || functions.length<140) throw Error('Review changed reference declarations');
 {
     let s='[Documentation](../README.md) › [Reference](../reference.md) › **Menus and shortcuts**\n\n# Menus and shortcuts\n\nEvery command of VisualC. Rest the pointer on a toolbar button to read the same description in the program.\n\n';
     for(const heading of menu) {
@@ -146,16 +157,16 @@ if(tools.length<22 || menu.length<11 || functions.length<140) throw Error('Revie
     pages.set('reference/commands.md',s);
 }
 
-// ---- constants of vb.h
+// ---- constants of vc.h
 {
-    const all=matches('vb.h',/\b(vb[A-Z]\w+)\b/g).map(m=>m[1]),known=[...new Set(all)];
-    pages.set('reference/constants.md','[Documentation](../README.md) › [Reference](../reference.md) › **Constants**\n\n# Constants\n\nNames with a fixed meaning. They need `#include "vb.h"`.\n\n'+[
-        ['Buttons of a message box','Add one of these to [MsgBox](functions/msgbox.md).',[['vbOKOnly','OK'],['vbOKCancel','OK and Cancel'],['vbYesNo','Yes and No'],['vbYesNoCancel','Yes, No and Cancel'],['vbRetryCancel','Retry and Cancel'],['vbAbortRetryIgnore','Abort, Retry and Ignore'],['vbDefaultButton2','Enter presses the second button'],['vbDefaultButton3','Enter presses the third button']]],
-        ['Icons of a message box','Add one of these with a plus sign.',[['vbInformation','Something worth knowing'],['vbQuestion','A question'],['vbExclamation','A warning'],['vbCritical','An error']]],
-        ['Answers of a message box','What MsgBox returns.',[['vbOK','OK'],['vbCancel','Cancel or Esc'],['vbYes','Yes'],['vbNo','No'],['vbRetry','Retry'],['vbAbort','Abort'],['vbIgnore','Ignore']]],
-        ['Text','Characters that are hard to type.',[['vbCrLf','Starts a new line'],['vbTab','A tab'],['vbNullString','An empty text']]],
-        ['Letters','For [StrConv](functions/strconv.md) and comparisons.',[['vbUpperCase','ALL CAPITALS'],['vbLowerCase','small letters'],['vbProperCase','Every Word Starts With A Capital'],['vbTextCompare','Ignores the difference between A and a'],['vbBinaryCompare','A and a are different']]],
-        ['Days of the week','What [Weekday](functions/weekday.md) returns.',['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map(d=>['vb'+d,d])]
+    const all=matches('vc.h',/\b(vc[A-Z]\w+)\b/g).map(m=>m[1]),known=[...new Set(all)];
+    pages.set('reference/constants.md','[Documentation](../README.md) › [Reference](../reference.md) › **Constants**\n\n# Constants\n\nNames with a fixed meaning. They need `#include "vc.h"`.\n\n'+[
+        ['Buttons of a message box','Add one of these to [MsgBox](functions/msgbox.md).',[['vcOKOnly','OK'],['vcOKCancel','OK and Cancel'],['vcYesNo','Yes and No'],['vcYesNoCancel','Yes, No and Cancel'],['vcRetryCancel','Retry and Cancel'],['vcAbortRetryIgnore','Abort, Retry and Ignore'],['vcDefaultButton2','Enter presses the second button'],['vcDefaultButton3','Enter presses the third button']]],
+        ['Icons of a message box','Add one of these with a plus sign.',[['vcInformation','Something worth knowing'],['vcQuestion','A question'],['vcExclamation','A warning'],['vcCritical','An error']]],
+        ['Answers of a message box','What MsgBox returns.',[['vcOK','OK'],['vcCancel','Cancel or Esc'],['vcYes','Yes'],['vcNo','No'],['vcRetry','Retry'],['vcAbort','Abort'],['vcIgnore','Ignore']]],
+        ['Text','Characters that are hard to type.',[['vcCrLf','Starts a new line'],['vcTab','A tab'],['vcNullString','An empty text']]],
+        ['Letters','For [StrConv](functions/strconv.md) and comparisons.',[['vcUpperCase','ALL CAPITALS'],['vcLowerCase','small letters'],['vcProperCase','Every Word Starts With A Capital'],['vcTextCompare','Ignores the difference between A and a'],['vcBinaryCompare','A and a are different']]],
+        ['Days of the week','What [Weekday](functions/weekday.md) returns.',['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'].map(d=>['vc'+d,d])]
     ].map(([h,p,l])=>[h,p,l.filter(([n])=>known.includes(n))]).filter(x=>x[2].length).map(([h,p,l])=>`## ${h}\n\n${p}\n\n`+table(['Name','Meaning'],l.map(([n,m])=>['`'+n+'`',m]))).join('\n'));
 }
 
@@ -166,7 +177,7 @@ if(tools.length<22 || menu.length<11 || functions.length<140) throw Error('Revie
     if(missing.length) throw Error('Describe '+missing.join(', ')+' in functions.def');
     let s=`[Documentation](README.md) › **Reference**\n\n# Reference\n\nVisualC ${version} has ${tools.length} controls and ${functions.length} built-in functions. Each has a page with its syntax, its parameters and an example.\n\n`;
     s+='- [Controls](#controls)\n- [Properties](reference/properties.md)\n'+groups.map(g=>`- [${g}](#${slug(g)})  ${groupHelp[g]}`).join('\n')+'\n- [Constants](reference/constants.md)\n- [Menus and shortcuts](reference/commands.md)\n\n';
-    s+='## Controls\n\n![Every visible control in a running program](images/gallery.png)\n\n'+table(['Control','Description','Main event'],tools.map(t=>[`[${shown(t.type)}](reference/controls/${t.type.toLowerCase()}.md)`,cell(kinds.get(t.type).help),t.type==='Frame'?'':t.event[0].toUpperCase()+t.event.slice(1)]))+'\n';
+    s+='## Controls\n\n![Every visible control in a running program](images/gallery.png)\n\n![The newer controls](images/gallery2.png)\n\n'+table(['Control','Description','Main event'],tools.map(t=>[`[${shown(t.type)}](reference/controls/${t.type.toLowerCase()}.md)`,cell(kinds.get(t.type).help),t.type==='Frame'?'':t.event[0].toUpperCase()+t.event.slice(1)]))+'\n';
     for(const g of groups) s+=`## ${g}\n\n${groupHelp[g]}\n\n`+table(['Function','Description'],functions.filter(f=>f.group===g).map(f=>[`[${f.name}](reference/${fn(f.name)})`,cell(first(f.help))]))+'\n';
     pages.set('reference.md',s.trimEnd()+'\n');
 }
@@ -199,12 +210,13 @@ function between(file,mark,content) {
     }
     flush(); between('settings.md','settings',s);
 }
+between('memory.md','safety','\n'+table(['VisualC says','Why, and what to do'],[...new Map(calls('ide/safety.def','SAFETY').map(a=>[a[3].replace(' in line {line}',' earlier').replace(/^\{name\}/,'The variable').replace('{name}','the array'),cell(a[4])]))]) +'\n');
 function callsIn(line,name) { const t='build/.line.def'; fs.writeFileSync(t,line); const r=calls(t,name)[0]; fs.rmSync(t); return r; }
 
 // ---- contents tree. The same tree drives the guide and the offline help.
 const tree=[
-    ['Get started',[['getting-started.md','Your first program'],['tutorial-booking.md','Tutorial: a booking form'],['installation.md','Install VisualC']]],
-    ['Build programs',[['designer.md','Design a form'],['code-editor.md','Write code'],['debugging.md','Find bugs with the debugger'],['projects.md','Menus, pictures, events and files'],['data.md','Databases and ActiveX'],['settings.md','Settings and project properties']]],
+    ['Get started',[['learn-c.md','Learn C'],['getting-started.md','Your first program'],['tutorial-booking.md','Tutorial: a booking form'],['installation.md','Install VisualC']]],
+    ['Build programs',[['designer.md','Design a form'],['code-editor.md','Write code'],['memory.md','Memory mistakes'],['debugging.md','Find bugs with the debugger'],['project-types.md','Types of projects'],['projects.md','Menus, pictures, events and files'],['data.md','Databases and ActiveX'],['settings.md','Settings and project properties']]],
     ['Reference',[['reference.md','Overview'],
         ['','Controls',tools.map(t=>['reference/controls/'+t.type.toLowerCase()+'.md',shown(t.type)])],
         ...groups.map(g=>['',g,functions.filter(f=>f.group===g).map(f=>['reference/'+fn(f.name),f.name])]),

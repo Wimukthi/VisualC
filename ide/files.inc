@@ -1,5 +1,4 @@
 /* Files that belong to a project, and what happens to them on disk. */
-static int savedForms; /* Forms in the saved project, for cleanup after Remove Form. */
 static void release_extras(Extra *list,int count) {
     for(int i=0;i<count;i++) free(list[i].text);
     free(list);
@@ -20,10 +19,12 @@ static int valid_extra(PCWSTR name) {
     wchar_t stem[64]; wcscpy(stem,name); stem[dot-name]=0;
     /* Generated sources use these names in the same build folder. */
     if(!_wcsicmp(stem,L"forms") || ((!_wcsnicmp(stem,L"form",4) || !_wcsnicmp(stem,L"runtime",7)) && iswdigit(stem[wcslen(stem)-1]))) return 0;
-    return valid_export(stem) && _wcsicmp(name,L"ui.h") && _wcsicmp(name,L"vb.h") && _wcsicmp(name,L"vb.c") && _wcsicmp(name,L"state.h");
+    return valid_export(stem) && _wcsicmp(name,L"ui.h") && _wcsicmp(name,L"vc.h") && _wcsicmp(name,L"vc.c") && _wcsicmp(name,L"state.h");
 }
-/* Forms come first with three files each, then the additional sources. */
-static int project_files(void) { return 3*forms+extraCount; }
+/* Forms come first with three files each, then the additional sources and
+   last the project file. Programs without windows have no form to save. */
+static int project_files(void) { return 3*forms+extraCount+1; }
+static int unused_file(int j) { return settings.kind && !j; }
 static int extra_path(wchar_t *dest,PCWSTR base,PCWSTR name) {
     PCWSTR slash=wcsrchr(base,L'\\');
     size_t n=slash?(size_t)(slash+1-base):0;
@@ -31,17 +32,20 @@ static int extra_path(wchar_t *dest,PCWSTR base,PCWSTR name) {
     wmemcpy(dest,base,n); wcscpy(dest+n,name); return 1;
 }
 static int project_name(wchar_t *dest,PCWSTR base,int j) {
+    if(j==3*forms+extraCount) { if(wcslen(base)>=MAX_PATH) return 0; wcscpy(dest,base); return 1; }
     if(j>=3*forms) return extra_path(dest,base,extras[j-3*forms].name);
-    file_for(dest,base,j/3,j%3); return 1;
+    return file_for(dest,base,j/3,j%3);
 }
+static PCWSTR savingAs=L""; /* The project file being written. */
 static PCWSTR project_text(int j) {
+    if(j==3*forms+extraCount) return project_source(savingAs);
     if(j>=3*forms) return extras[j-3*forms].text;
-    return j%3?pages[j/3].code[j%3-1]:serialize_page(&pages[j/3].layout);
+    return j%3?pages[j/3].code[j%3-1]:page_text(&pages[j/3].layout,0);
 }
-static int load_extras(PCWSTR base,Extra **list,int *count) {
+static int load_extras(PCWSTR base,PCWSTR listed,Extra **list,int *count) {
     static wchar_t text[CAP];
     wchar_t names[_countof(parsedFiles)],file[MAX_PATH],*ctx;
-    wcscpy(names,parsedFiles);
+    wcscpy(names,listed);
     for(wchar_t *name=wcstok_s(names,L"|",&ctx);name;name=wcstok_s(NULL,L"|",&ctx)) {
         if(!valid_extra(name) || *count>=255 || !extra_path(file,base,name) || !read_file(file,text)) return 0;
         Extra *more=realloc(*list,((size_t)*count+1)*sizeof *more);
@@ -93,10 +97,11 @@ static int write_project(PCWSTR base) {
     unsigned char *state=calloc(count,1);
     wchar_t dest[MAX_PATH],tmp[ROOM],bak[ROOM];
     unsigned id=GetCurrentProcessId();
-    rollbackFailed=0;
+    rollbackFailed=0; savingAs=base;
     if(!state) return 0;
 #define NAMES(j) (project_name(dest,base,j) && swprintf_s(tmp,ROOM,L"%s.tmp%u",dest,id)>0 && swprintf_s(bak,ROOM,L"%s.bak%u",dest,id)>0)
     for(int j=0;j<count;j++) {
+        if(unused_file(j)) continue;
         PCWSTR text=project_text(j);
         if(!text || !NAMES(j)) goto done;
         if(file_matches(dest,text)) continue;
@@ -124,7 +129,7 @@ done:
 }
 /* Remember what this window last read or wrote. Sync clients can touch the
    time of an unchanged file, so compare the contents as well. */
-typedef struct { wchar_t name[MAX_PATH]; FILETIME time; unsigned long long sum; } DiskFile;
+typedef struct { wchar_t name[MAX_PATH]; FILETIME time; unsigned long long sum; int form; } DiskFile;
 static DiskFile *disk;
 static int diskCount;
 static unsigned long long file_sum(PCWSTR name) {
@@ -139,8 +144,17 @@ static void remember_disk(PCWSTR base) {
     for(int j=0;j<project_files();j++) {
         DiskFile *d=disk+diskCount;
         WIN32_FILE_ATTRIBUTE_DATA data;
-        if(!project_name(d->name,base,j) || !GetFileAttributesExW(d->name,GetFileExInfoStandard,&data)) continue;
-        d->time=data.ftLastWriteTime; d->sum=file_sum(d->name); diskCount++;
+        if(unused_file(j) || !project_name(d->name,base,j) || !GetFileAttributesExW(d->name,GetFileExInfoStandard,&data)) continue;
+        d->time=data.ftLastWriteTime; d->sum=file_sum(d->name); d->form=j<3*forms; diskCount++;
+    }
+}
+/* The files of removed forms go with the next save. */
+static void delete_removed(PCWSTR base) {
+    wchar_t name[MAX_PATH];
+    for(int i=0;i<diskCount;i++) {
+        int used=!disk[i].form;
+        for(int j=0;j<project_files() && !used;j++) used=!unused_file(j) && project_name(name,base,j) && !_wcsicmp(name,disk[i].name);
+        if(!used) DeleteFileW(disk[i].name);
     }
 }
 static int disk_changed(wchar_t *which) {
@@ -206,10 +220,11 @@ static void open_extra(int i) {
 static int add_extra(PCWSTR name) {
     static wchar_t text[CAP];
     wchar_t file[MAX_PATH],other[MAX_PATH];
+    if(plain() && (!_wcsicmp(name,L"Main.c") || !_wcsicmp(name,L"Main.h") || !_wcsicmp(name,L"winservice.h"))) { note(L"The project already has a file with this name."); return 0; }
     if(!valid_extra(name)) { note(L"Use a name such as helper.c or helper.h."); return 0; }
     for(int i=0;i<extraCount;i++) if(!_wcsicmp(extras[i].name,name)) { open_extra(i); return 1; }
     if(extraCount>=255) { note(L"Too many source files."); return 0; }
-    wcscpy(text,_wcsicmp(wcschr(name,'.'),L".h")?L"#include \"ui.h\"\r\n\r\n":L"#pragma once\r\n");
+    wcscpy(text,_wcsicmp(wcschr(name,'.'),L".h")?plain()?L"#include \"Main.h\"\r\n\r\n":L"#include \"ui.h\"\r\n\r\n":L"#pragma once\r\n");
     if(*path) {
         if(!extra_path(file,path,name)) { note(L"The project path is too long."); return 0; }
         for(int j=0;j<3*forms;j++) {
@@ -310,7 +325,7 @@ static int save_recovery(void) {
     if(hostFile>=0 || !dirty || drag || batch || !store_page()) return 0;
     swprintf_s(recoveryDir,64,L"build\\recovery\\%lu",GetCurrentProcessId());
     CreateDirectoryW(L"build\\recovery",NULL); CreateDirectoryW(recoveryDir,NULL);
-    swprintf_s(base,100,L"%s\\Project.form",recoveryDir);
+    swprintf_s(base,100,L"%s\\Project.visualc",recoveryDir);
     swprintf_s(origin,100,L"%s\\origin.txt",recoveryDir);
     return write_project(base) && write_file(origin,path);
 }
@@ -318,11 +333,11 @@ static int recover_from(PCWSTR dir) {
     static wchar_t origin[CAP]; wchar_t file[MAX_PATH];
     swprintf_s(file,MAX_PATH,L"%s\\origin.txt",dir);
     if(!read_file(file,origin) || wcslen(origin)>=MAX_PATH) return 0;
-    swprintf_s(file,MAX_PATH,L"%s\\Project.form",dir);
+    swprintf_s(file,MAX_PATH,L"%s\\Project.visualc",dir);
     load_project(file);
     if(_wcsicmp(path,file)) return 0;
     /* Point back at the real project. Saving there stays the user's choice. */
-    wcscpy(path,origin); savedForms=0; remember_disk(*path?path:NULL);
+    wcscpy(path,origin); remember_disk(*path?path:NULL);
     dirty=1; title(); return 1;
 }
 static void offer_recovery(void) {

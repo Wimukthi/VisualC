@@ -6,7 +6,7 @@
 
 1. Download [VisualC-Setup-x64.exe](https://github.com/Wimukthi/VisualC/releases/latest/download/VisualC-Setup-x64.exe) from the official release.
 2. Verify the download before running it. For example, run `certutil -hashfile VisualC-Setup-x64.exe SHA256` and compare the result with the 64-character digest in the release's `VisualC.update` file. The release is unsigned. Windows may show an unknown publisher warning.
-3. Run the installer and approve installation for all users. The default folder is `C:\Program Files\VisualC`. A Start menu entry is included. The desktop shortcut is optional.
+3. Run the installer and approve installation for all users. The default folder is `C:\Program Files\VisualC`. A Start menu entry is included. The desktop shortcut is optional. Project files, which end in `.visualc`, get their own icon and open with a double-click.
 4. Launch VisualC normally. Press F5 on the sample project. You can compile apps and rebuild the IDE using the included x64 LLVM-MinGW tools without installing Visual Studio.
 
 The installer targets Windows 10 version 1809 or later on x64. The IDE, its compiler, headers, linker and code analysis library use native Windows binaries. No .NET runtime, Node, Python or separate Windows SDK is required to run this distribution.
@@ -32,7 +32,7 @@ Press Windows+R and enter `winver` to see your version.
 | `build\work<process-id>` under that directory | App snapshots, compiler output, generated C and debug symbols |
 | Your chosen save directory | Your own form project, handlers and state headers |
 
-Keep projects in your documents or a source repository. Save meaningful edits to the IDE itself in version control. A new version starts with its own source tree. Uninstalling removes installed files and shortcuts. Per-user sources and project data remain.
+Keep projects in your documents or a source repository. Save meaningful edits to the IDE itself in version control. A new version starts with its own source tree. Uninstalling removes installed files, shortcuts and the link to project files. Per-user sources and project data remain.
 
 ## Updates
 

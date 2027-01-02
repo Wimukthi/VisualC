@@ -1,0 +1,13 @@
+# A VisualC project. Open this file with VisualC.
+
+name = Clicker
+version = 1.0.0
+type = window
+theme = windows
+optimize = speed
+warnings = high
+warnings are errors = no
+debug symbols = yes
+
+form = Clicker.form
+start = Clicker.form

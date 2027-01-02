@@ -1,4 +1,4 @@
-Table booking|1 560 452 50 50 1 1 0 1 Booking 0 1 0 1 0 0
+Table booking|1 560 452 50 50
 .load=form_load close=form_close nomax=1
 ! &Booking
 !   &Clear [Ctrl+N] > clear_click

@@ -14,7 +14,7 @@ int ui_select(UiControl control, int index)
 
 | Name | Meaning |
 |---|---|
-| `control` | A ListBox or ComboBox. |
+| `control` | A control with items: ListBox, ComboBox, ListView, TreeView, TabControl or StatusBar. |
 | `index` | The number of the item, or -1 for none. |
 
 ## Return value

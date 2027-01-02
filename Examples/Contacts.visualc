@@ -1,0 +1,13 @@
+# A VisualC project. Open this file with VisualC.
+
+name = Contacts
+version = 1.0.0
+type = window
+theme = windows
+optimize = speed
+warnings = high
+warnings are errors = yes
+debug symbols = no
+
+form = Contacts.form
+start = Contacts.form

@@ -1,6 +1,6 @@
-/* Checks for vb.h. The project test runs this inside a generated program. */
+/* Checks for vc.h. The project test runs this inside a generated program. */
 #include "Main.ui.h"
-#include "vb.h"
+#include "vc.h"
 #include <windows.h>
 #include <shlobj.h>
 
@@ -19,12 +19,12 @@ static void text_checks(void)
     IS(Left(L"Visual",3),L"Vis"); IS(Left(L"ab",9),L"ab"); IS(Left(NULL,2),L""); IS(Left(L"ab",-1),L"");
     IS(Right(L"Visual",3),L"ual"); IS(Mid(L"Visual",3,2),L"su"); IS(Mid(L"Visual",3),L"sual"); IS(Mid(L"ab",5,2),L""); IS(Mid(L"ab",1,0),L"");
     IS(Trim(L"  a b\r\n"),L"a b"); IS(LTrim(L"  a "),L"a "); IS(RTrim(L" a  "),L" a");
-    IS(UCase(L"caf\u00e9"),L"CAF\u00c9"); IS(StrConv(L"don't STOP me",vbProperCase),L"Don't Stop Me");
-    YES(InStr(L"banana",L"an")==2); YES(InStr(3,L"banana",L"an")==4); YES(InStr(1,L"Banana",L"b",vbTextCompare)==1);
+    IS(UCase(L"caf\u00e9"),L"CAF\u00c9"); IS(StrConv(L"don't STOP me",vcProperCase),L"Don't Stop Me");
+    YES(InStr(L"banana",L"an")==2); YES(InStr(3,L"banana",L"an")==4); YES(InStr(1,L"Banana",L"b",vcTextCompare)==1);
     YES(!InStr(L"abc",L"x")); YES(InStrRev(L"a\\b\\c",L"\\")==4); YES(!InStrRev(L"a",L"abc"));
     IS(Replace(L"a-b-c",L"-",L"+ "),L"a+ b+ c"); IS(Replace(L"abc",L"",L"x"),L"abc"); IS(Replace(L"aaa",L"a",NULL),L"");
-    YES(StrComp(L"a",L"A")==1); YES(!StrComp(L"a",L"A",vbTextCompare)); IS(StrReverse(L"abc"),L"cba");
-    IS(Concat(Space(2),Repeat(L"=-",2),Chr(65),vbTab),L"  =-=-A\t"); YES(Asc(L"A")==65); YES(Asc(Chr(0x1F600))==0x1F600);
+    YES(StrComp(L"a",L"A")==1); YES(!StrComp(L"a",L"A",vcTextCompare)); IS(StrReverse(L"abc"),L"cba");
+    IS(Concat(Space(2),Repeat(L"=-",2),Chr(65),vcTab),L"  =-=-A\t"); YES(Asc(L"A")==65); YES(Asc(Chr(0x1F600))==0x1F600);
     int n=0; String *parts=Split(L"red,green,,blue",L",",&n);
     YES(n==4); IS(parts[1],L"green"); IS(parts[2],L""); YES(!parts[4]); IS(Join(parts,n,L"|"),L"red|green||blue");
     Split(L"",L",",&n); YES(!n); IS(Split(L"one",L",")[0],L"one");
@@ -53,7 +53,7 @@ static void date_checks(void)
 {
     Date d=DateSerial(2024,2,29)+TimeSerial(15,4,5);
     YES(DateSerial(1899,12,30)==0); YES(DateSerial(2024,1,1)==45292); YES(DateSerial(2024,14,1)==DateSerial(2025,2,1));
-    YES(Year(d)==2024 && Month(d)==2 && Day(d)==29 && Hour(d)==15 && Minute(d)==4 && Second(d)==5); YES(Weekday(d)==vbThursday);
+    YES(Year(d)==2024 && Month(d)==2 && Day(d)==29 && Hour(d)==15 && Minute(d)==4 && Second(d)==5); YES(Weekday(d)==vcThursday);
     YES(Day(DateSerial(1850,3,1))==1 && Year(DateSerial(1850,3,1))==1850);
     IS(Format(d,L"yyyy-mm-dd hh:mm:ss"),L"2024-02-29 15:04:05"); IS(Format(d,L"d/m/yy h:nn AM/PM"),L"29/2/24 3:04 PM");
     IS(Format(d,L"Short Time"),L"15:04"); IS(Format(d,L"\"day\" d"),L"day 29");
@@ -62,7 +62,7 @@ static void date_checks(void)
     YES(DateDiff(L"d",DateSerial(2024,1,1),d)==59); YES(DateDiff(L"m",DateSerial(2023,12,31),d)==2); YES(DateDiff(L"n",d,d+TimeSerial(1,0,0))==60);
     YES(DateDiff(L"yyyy",d,DateSerial(2020,1,1))==-4); YES(DateDiff(L"ww",DateSerial(2024,3,2),DateSerial(2024,3,3))==1);
     YES(DateValue(L"2024-02-29")==DateSerial(2024,2,29)); YES(IsDate(L"2024-02-29")); YES(!IsDate(L"soon"));
-    YES(Len(MonthName(1)) && !Len(MonthName(13)) && Len(WeekdayName(vbSunday))); YES(Abs(Now()-Today()-TimeOfDay())<0.01);
+    YES(Len(MonthName(1)) && !Len(MonthName(13)) && Len(WeekdayName(vcSunday))); YES(Abs(Now()-Today()-TimeOfDay())<0.01);
     IS(WeekdayName(Weekday(d)),Format(d,L"dddd")); YES(Timer()>=0);
 }
 static void system_checks(void)
@@ -93,6 +93,6 @@ void ask(Main *form)
 {
     String answer=InputBox(L"Name?",L"Question",L"Ada");
     int cancelled=InputCancelled();
-    int reply=MsgBox(L"Sure?",vbYesNoCancel+vbQuestion,L"Confirm");
+    int reply=MsgBox(L"Sure?",vcYesNoCancel+vcQuestion,L"Confirm");
     ui_text(form->label1,Text(L"%s %d %d",answer,cancelled,reply));
 }

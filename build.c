@@ -41,12 +41,32 @@ static const char api[]=
     "int ui_value(UiControl);\n"
     "void ui_position(UiControl,int);\n"
     "int ui_picture(UiControl,const wchar_t *);\n"
+    "void ui_draw_clear(UiControl,int);\n"
+    "void ui_draw_line(UiControl,double,double,double,double,int,double);\n"
+    "void ui_draw_circle(UiControl,double,double,double,int);\n"
+    "void ui_draw_box(UiControl,double,double,double,double,int);\n"
+    "void ui_draw_text(UiControl,double,double,const wchar_t *,double,int);\n"
+    "int ui_width(UiControl);\n"
+    "int ui_height(UiControl);\n"
+    "int ui_mouse_x(UiControl);\n"
+    "int ui_mouse_y(UiControl);\n"
+    "int ui_mouse_down(void);\n"
+    "int ui_key_down(int);\n"
     "void ui_directory(UiControl,const wchar_t *,int);\n"
     "void ui_color(UiControl,int);\n"
     "void ui_back(UiControl,int);\n"
     "const wchar_t *ui_tag(UiControl);\n"
     "int ui_selected(UiControl,int);\n"
     "void ui_range(UiControl,int,int);\n"
+    "int ui_set_cell(UiControl,int,int,const wchar_t *);\n"
+    "int ui_cell(UiControl,int,int,wchar_t *,int);\n"
+    "int ui_add_child(UiControl,int,const wchar_t *);\n"
+    "void ui_expand(UiControl,int,int);\n"
+    "double ui_date(UiControl);\n"
+    "void ui_set_date(UiControl,double);\n"
+    "int ui_rich_load(UiControl,const wchar_t *);\n"
+    "int ui_rich_save(UiControl,const wchar_t *);\n"
+    "int ui_rich_format(UiControl,const wchar_t *);\n"
     "int ui_db_move(UiControl,int);\n"
     "int ui_db_new(UiControl);\n"
     "int ui_db_save(UiControl);\n"
@@ -101,12 +121,18 @@ static int complain(const char *what,const char *line) {
     problem[strcspn(problem,"\r\n")]=0;
     return 1;
 }
+/* These are drawn by widgets.c. */
+static int newer_kind(const char *kind) {
+    static const char *const kinds[]={"TabControl","ProgressBar","Slider","NumberBox","DatePicker","Calendar","ListView","TreeView","RichTextBox","LinkLabel","StatusBar"};
+    for(size_t i=0;i<sizeof kinds/sizeof *kinds;i++) if(!strcmp(kind,kinds[i])) return 1;
+    return 0;
+}
 static int known_kind(const char *kind) {
     static const char *const kinds[]={"Edit","Label","Button","TextBox","CheckBox","Radio","ListBox",
         "ComboBox","Frame","PictureBox","Image","HScrollBar","VScrollBar","Timer","DriveListBox",
         "DirListBox","FileListBox","Shape","Line","Data","OLE","ActiveX"};
     for(size_t i=0;i<sizeof kinds/sizeof *kinds;i++) if(!strcmp(kind,kinds[i])) return 1;
-    return 0;
+    return newer_kind(kind);
 }
 static void quote(FILE *out,const char *s) {
     fputs("L\"",out);
@@ -220,7 +246,7 @@ static void handler(FILE *out,const char *fn) {
 /* Emit one header containing the public form and a private binding table. */
 static int generate(FILE *in, FILE *out,int index,int *extras,int ide,const char *dir) {
     char title[256], line[2048];
-    int startX=0,startY=0,db=0,ax=0;
+    int startX=0,startY=0,db=0,ax=0,widgets=0,pages=0;
     int version, width, height, rc=1;
     Row *rows=NULL; int count=0,capacity=0,skipped=0;
     char (*menu)[300]=NULL; int menus=0,menuCapacity=0;
@@ -286,6 +312,7 @@ static int generate(FILE *in, FILE *out,int index,int *extras,int ide,const char
         count++;
     }
     if (ferror(in)) goto done;
+    for(int i=0;i<count;i++) { widgets|=newer_kind(rows[i].kind); pages|=*rows[i].holder!=0; }
     if (index) fprintf(out,"#define VC_FORM %d\n",index);
     fprintf(out,"#pragma once\n#include <stddef.h>\n#include \"state.h\"\n"
         "typedef struct HWND__ *UiControl;\n"
@@ -304,6 +331,8 @@ static int generate(FILE *in, FILE *out,int index,int *extras,int ide,const char
     }
     if (db) fputs("#define VC_DB 1\n",out);
     if (ax) fputs("#define VC_AX 1\n",out);
+    if (widgets) fputs("#define VC_WIDGETS 1\n",out);
+    if (pages) fputs("#define VC_PAGES 1\n",out);
     fputs("#ifdef VISUALC_RUNTIME\n",out);
     if(form.fixed) fputs("#define VC_FIXED 1\n",out);
     if(form.nomin) fputs("#define VC_NOMIN 1\n",out);
@@ -367,7 +396,7 @@ static int generate(FILE *in, FILE *out,int index,int *extras,int ide,const char
         fputs("};\n",out);
     }
     fputs("#endif\n",out);
-    if (extras) *extras|=db|(ax<<1);
+    if (extras) *extras|=db|(ax<<1)|(widgets<<2);
     rc=ferror(out);
 done:
     free(rows); free(menu);
@@ -402,7 +431,8 @@ static void begin_build(void) {
 static HANDLE spawn(const char *cmd,int tracked) {
     char line[700];
     if((tracked && cancelled) || strlen(cmd)>600) return NULL;
-    sprintf(line,"cmd.exe /d /s /c \"%s\"",cmd);
+    /* Without call, cmd.exe can report success for a script that failed. */
+    sprintf(line,"cmd.exe /d /s /c \"call %s\"",cmd);
     STARTUPINFOA si={0}; PROCESS_INFORMATION pi;
     si.cb=sizeof si;
     /* A console caller such as bootstrap.exe keeps its own output. */
@@ -489,20 +519,21 @@ static int self_contained(const char *path) {
         if(q==data || q[-1]!='#') continue;
         q=p+7; q+=strspn(q," \t");
         if(*q=='<') continue;
-        if(strncmp(q,"\"Main.ui.h\"",11) && strncmp(q,"\"state.h\"",9) && strncmp(q,"\"ui.h\"",6) && strncmp(q,"\"vb.h\"",6)) ok=0;
+        if(strncmp(q,"\"Main.ui.h\"",11) && strncmp(q,"\"state.h\"",9) && strncmp(q,"\"ui.h\"",6) && strncmp(q,"\"vc.h\"",6) &&
+           strncmp(q,"\"Main.h\"",8) && strncmp(q,"\"winservice.h\"",14)) ok=0;
     }
     free(data); return ok;
-}
-/* vb.c joins the program only when a source asks for its header. That
-   leaves its function names free for everyone else. */
-static int wants_vb(const char *path) {
-    size_t n=0; char *data=slurp(path,&n);
-    int found=data && strstr(data,"\"vb.h\"");
-    free(data); return found;
 }
 static void append_log(FILE *out,const char *path) {
     size_t n=0; char *data=slurp(path,&n);
     if(data) { fwrite(data,1,n,out); free(data); }
+}
+/* vc.c joins the program only when a source asks for its header. That
+   leaves its function names free for everyone else. */
+static int mentions(const char *path,const char *word) {
+    size_t n=0; char *data=slurp(path,&n);
+    int found=data && strstr(data,word);
+    free(data); return found;
 }
 static int compile_units(unsigned id,Unit *units,int count) {
     SYSTEM_INFO info; GetSystemInfo(&info);
@@ -545,10 +576,13 @@ static int report(unsigned id,const char *text) {
     if(f) { fputs(text,f); fclose(f); }
     return 3;
 }
+#define wants_functions(path) mentions(path,"\"vc.h\"")
+/* The words the two compiler scripts know the kinds by. */
+static const char *const kindNames[KINDS]={"window","console","dll","service","library"};
 int build_workspace(unsigned id,int count,int startup,int debug,const Settings *config) {
-    int extras=0,rc=3,unitCount=0,vb=0;
+    int extras=0,rc=3,unitCount=0,functions=0,kind=config->kind,unicode=0;
     char path[256], cmd[420];
-    if (count<1 || count>INT_MAX/3 || startup<1 || startup>count) return 1;
+    if (count<1 || count>INT_MAX/3 || startup<1 || startup>count || kind<0 || kind>=KINDS) return 1;
     begin_build(); *problem=0; imageId=0;
     /* Extra project sources are listed one per line by the IDE. */
     sprintf(path,"build/work%u/extra.lst",id);
@@ -556,19 +590,23 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
     char *list=slurp(path,&listSize);
     int extraCount=0;
     for(char *p=list;p && *p;p++) if(*p=='\n') extraCount++;
-    Unit *units=calloc((size_t)count*2+extraCount+4,sizeof *units);
+    Unit *units=calloc((size_t)count*2+extraCount+8,sizeof *units);
     if(!units) { free(list); return 1; }
     sprintf(path,"build/work%u/obj",id); _mkdir(path);
     sprintf(path,"build/work%u/units.rsp",id);
     FILE *rsp=fopen(path,"wb"),*res=NULL;
     if (!rsp) goto done;
     int llvm=!_access("build/compiler.path",0) || !_access("build/compiler/bin/clang.exe",0);
-    int symbols=debug || config->symbols;
+    /* A watched program stops at the first wrong use of memory. */
+    int watched=llvm && debug==2; debug=debug==1;
+    int symbols=debug || watched || config->symbols;
+    if(kind) fprintf(rsp,"-Ibuild/work%u/F1\n",id);
     if(llvm) {
         fprintf(rsp,"-DVC_START=%d -DVC_THEME=%d\n",startup,config->theme);
         fputs(config->warn?"-Wall -Wno-trigraphs\n":"-Wall -Wextra -Wno-trigraphs -Wno-unused-parameter -Wno-missing-field-initializers\n",rsp);
         if(config->strict) fputs("-Werror\n",rsp);
         if(debug) fputs("-O0 -DVC_DEBUG\n",rsp);
+        else if(watched) fputs("-O0 -fsanitize=address -fno-omit-frame-pointer\n",rsp);
         else fputs(config->optimize==1?"-Os\n":config->optimize==2?"-O0\n":"-O2\n",rsp);
         if(symbols) fputs("-g -gcodeview\n",rsp);
     } else {
@@ -586,7 +624,13 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
     sprintf(path,"build/work%u/app.rc",id);
     res=fopen(path,"wb");
     if(!res) goto done;
-    for (int n=1;n<=count;n++) {
+    if(kind) {
+        sprintf(path,"build/work%u/F1/Main.h",id); functions|=wants_functions(path);
+        Unit *u=units+unitCount++;
+        u->cacheable=self_contained(path);
+        sprintf(u->src,"build/work%u/F1/Main.c",id); strcpy(u->stem,"Main");
+        u->cacheable&=self_contained(u->src); functions|=wants_functions(u->src); unicode|=mentions(u->src,"wmain");
+    } else for (int n=1;n<=count;n++) {
         char dir[100]; sprintf(dir,"build/work%u/F%d",id,n);
         sprintf(path,"%s/Main.form",dir);
         FILE *in=fopen(path,"rb");
@@ -612,45 +656,61 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
         fprintf(unit,"#define VC_HEADER \"F%d/Main.ui.h\"\n#define VC_OPEN vc_open%d\n#define VC_CLASS L\"VisualCForm%d\"\n#include \"../../runtime.c\"\n",n,n,n);
         if(fclose(unit)) goto done;
         sprintf(path,"%s/state.h",dir);
-        u->cacheable=self_contained(path); vb|=wants_vb(path);
+        u->cacheable=self_contained(path); functions|=wants_functions(path);
         u=units+unitCount++;
         sprintf(u->src,"%s/Form%d.c",dir,n); sprintf(u->stem,"Form%d",n);
-        u->cacheable=u[-1].cacheable && self_contained(u->src); vb|=wants_vb(u->src);
+        u->cacheable=u[-1].cacheable && self_contained(u->src); functions|=wants_functions(u->src);
     }
+    FILE *f;
+    if(!kind) {
     Unit *dispatch=units+unitCount++;
     sprintf(dispatch->src,"build/work%u/forms.c",id); strcpy(dispatch->stem,"forms"); dispatch->cacheable=1;
-    FILE *f=fopen(dispatch->src,"w");
+    f=fopen(dispatch->src,"w");
     if (!f) goto done;
     for (int n=1;n<=count;n++) fprintf(f,"int vc_open%d(int);\n",n);
     fputs("static int dispatch(int n,int show) { switch(n) {\n",f);
     for (int n=1;n<=count;n++) fprintf(f,"case %d:return vc_open%d(show);\n",n,n);
     fputs("default:return 0;} }\nint ui_show(int n){return dispatch(n,1);}\nvoid ui_close(int n){dispatch(n,0);}\n",f);
     if(fclose(f)) goto done;
+    }
     if (extras&1) { strcpy(units[unitCount].src,"binding.c"); units[unitCount].cacheable=1; strcpy(units[unitCount++].stem,"binding"); }
     if (extras&2) { strcpy(units[unitCount].src,"activex.c"); units[unitCount].cacheable=1; strcpy(units[unitCount++].stem,"activex"); }
+    if (extras&4) { strcpy(units[unitCount].src,"widgets.c"); units[unitCount].cacheable=1; strcpy(units[unitCount++].stem,"widgets"); }
     for(char *p=list?strtok(list,"\r\n"):NULL;p;p=strtok(NULL,"\r\n")) {
         size_t n=strlen(p);
-        if(n<=60) { sprintf(path,"build/work%u/extra/%s",id,p); vb|=wants_vb(path); }
+        if(n<=60) { sprintf(path,"build/work%u/extra/%s",id,p); functions|=wants_functions(path); unicode|=kind && mentions(path,"wmain"); }
         if(n>60 || n<3 || _stricmp(p+n-2,".c")) continue; /* Headers are only included. */
         Unit *u=units+unitCount;
         sprintf(u->src,"build/work%u/extra/%s",id,p); sprintf(u->stem,"extra%d",unitCount);
         u->cacheable=self_contained(u->src); unitCount++;
     }
-    if(vb) { strcpy(units[unitCount].src,"vb.c"); units[unitCount].cacheable=1; strcpy(units[unitCount++].stem,"vb"); }
-    fprintf(res,"1 VERSIONINFO\nFILEVERSION %d,%d,%d,0\nPRODUCTVERSION %d,%d,%d,0\nFILETYPE 1\nBEGIN\n"
+    if(functions) { strcpy(units[unitCount].src,"vc.c"); units[unitCount].cacheable=1; strcpy(units[unitCount++].stem,"functions"); }
+    if(kind==KIND_SERVICE) {
+        sprintf(path,"build/work%u/service_name.h",id);
+        f=fopen(path,"wb");
+        if(!f) goto done;
+        fprintf(f,"#define VC_SERVICE L\"%ls\"\n",config->name);
+        if(fclose(f)) goto done;
+        strcpy(units[unitCount].src,"winservice.c"); units[unitCount].cacheable=1; strcpy(units[unitCount++].stem,"winservice");
+    }
+    if(kind && (functions || kind==KIND_SERVICE)) { strcpy(units[unitCount].src,"headless.c"); units[unitCount].cacheable=1; strcpy(units[unitCount++].stem,"headless"); }
+    fprintf(res,"1 VERSIONINFO\nFILEVERSION %d,%d,%d,0\nPRODUCTVERSION %d,%d,%d,0\nFILETYPE %d\nBEGIN\n"
         " BLOCK \"StringFileInfo\"\n BEGIN\n BLOCK \"040904B0\"\n BEGIN\n"
         " VALUE \"ProductName\", \"%ls\"\n VALUE \"FileDescription\", \"%ls\"\n"
         " VALUE \"FileVersion\", \"%d.%d.%d\"\n END\n END\n"
         " BLOCK \"VarFileInfo\"\n BEGIN\n VALUE \"Translation\", 0x409,1200\n END\nEND\n",
-        config->major,config->minor,config->patch,config->major,config->minor,config->patch,
+        config->major,config->minor,config->patch,config->major,config->minor,config->patch,kind==KIND_DLL?2:1,
         config->name,config->name,config->major,config->minor,config->patch);
     if(fclose(res)) { res=NULL; goto done; }
     res=NULL;
+    /* An import library names its DLL, so the DLL is built under its own name. */
+    char name[60]="App";
+    if(kind==KIND_DLL) sprintf(name,"%ls",config->name);
     if(!llvm) {
         for(int i=0;i<unitCount;i++) fprintf(rsp,"%s\n",units[i].src);
         if(fclose(rsp)) { rsp=NULL; goto done; }
         rsp=NULL;
-        sprintf(cmd,".\\compile.cmd work%u workspace App %s >build\\work%u\\output.txt 2>&1",id,symbols?"/DEBUG:FULL /INCREMENTAL:NO":"",id);
+        sprintf(cmd,".\\compile.cmd work%u workspace %s %s %s >build\\work%u\\output.txt 2>&1",id,name,kindNames[kind],symbols?"/DEBUG:FULL /INCREMENTAL:NO":"",id);
         rc=finish(spawn(cmd,1));
         goto done;
     }
@@ -658,11 +718,15 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
     rsp=NULL;
     sprintf(path,"build/work%u/units.rsp",id);
     unsigned long long base=hash_file(hash_file(hash_file(14695981039346656037ull,path),"compiler.cmd"),"build/compiler.path");
-    sprintf(path,"build/work%u/ui.h",id); base=hash_file(hash_file(base,path),"vb.h");
-    unsigned long long runtime=hash_file(hash_file(hash_file(hash_file(base,"runtime.c"),"controls.inc"),"theme.inc"),"box.inc");
+    sprintf(path,"build/work%u/ui.h",id); base=hash_file(hash_file(hash_file(hash_file(base,path),"vc.h"),"widgets.h"),"smooth.inc");
+    if(kind) {
+        sprintf(path,"build/work%u/F1/Main.h",id); base=hash_file(hash_file(hash_file(hash_file(base,path),"winservice.h"),"smooth.inc"),"box.inc");
+        sprintf(path,"build/work%u/service_name.h",id); base=hash_file(base,path);
+    }
+    unsigned long long runtime=hash_file(hash_file(hash_file(hash_file(hash_file(hash_file(base,"draw.inc"),"smooth.inc"),"runtime.c"),"controls.inc"),"theme.inc"),"box.inc");
     for(int i=0;i<unitCount;i++) {
         Unit *u=units+i;
-        int form=i<2*count?i/2+1:0;
+        int form=!kind && i<2*count?i/2+1:0;
         u->key=hash_file(form && !(i&1)?runtime:base,u->src);
         if(form) {
             sprintf(path,"build/work%u/F%d/Main.ui.h",id,form); u->key=hash_file(u->key,path);
@@ -674,11 +738,12 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
     if(!f) goto done;
     for(int i=0;i<unitCount;i++) fprintf(f,"build/work%u/obj/%s.o\n",id,units[i].stem);
     if(extras&1) fprintf(f,"build/work%u/sqlite.a\n",id);
-    if(symbols) fprintf(f,"-g -gcodeview -Wl,--pdb=build/work%u/App.pdb\n",id);
+    if(watched) fputs("-fsanitize=address\n",f);
+    if(symbols && kind!=KIND_LIBRARY) fprintf(f,"-g -gcodeview -Wl,--pdb=build/work%u/App.pdb\n",id);
     if(fclose(f)) goto done;
     rc=compile_units(id,units,unitCount);
     if(!rc) {
-        sprintf(cmd,".\\compiler.cmd work%u link App %s >build\\work%u\\link.log 2>&1",id,extras&1?"sqlite":"none",id);
+        sprintf(cmd,".\\compiler.cmd work%u link %s %s %s >build\\work%u\\link.log 2>&1",id,name,extras&1?"sqlite":"none",kind==KIND_CONSOLE && unicode?"wconsole":kindNames[kind],id);
         rc=finish(spawn(cmd,1));
         sprintf(path,"build/work%u/link.log",id);
     } else *path=0;
