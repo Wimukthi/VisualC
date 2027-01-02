@@ -82,7 +82,7 @@ Look at the new pictures before committing them, and keep the test windows uncov
 
 ## Package a release
 
-Update both version macros in [version.h](../version.h). Build and test first. Run `installer\package.cmd` with Inno Setup 6 installed. It creates `VisualC-Setup-x64.exe` and `VisualC.update` in `installer/output`. Publish every file from that folder together under the matching release tag, for example `v0.2.0`. Verify the published file digest and startup feed after publication.
+Update both version macros in [version.h](../version.h). Build and test first. Run `installer\package.cmd` with Inno Setup 6 installed. It creates `VisualC-Setup-x64.exe` and `VisualC.update` in `installer/output`. Publish every file from that folder together under the matching release tag, for example `v0.3.0`. Verify the published file digest and startup feed after publication.
 
 ### Sign updates
 

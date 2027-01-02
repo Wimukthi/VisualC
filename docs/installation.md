@@ -28,7 +28,7 @@ Press Windows+R and enter `winver` to see your version.
 | Location | Contents |
 | --- | --- |
 | Program Files under VisualC | Installed IDE, read-only source template, compiler and libraries |
-| `%LOCALAPPDATA%\VisualC\0.2.0` | Your editable IDE source, examples and build working directory for this release |
+| `%LOCALAPPDATA%\VisualC\0.3.0` | Your editable IDE source, examples and build working directory for this release |
 | `build\work<process-id>` under that directory | App snapshots, compiler output, generated C and debug symbols |
 | Your chosen save directory | Your own form project, handlers and state headers |
 

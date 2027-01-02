@@ -2,7 +2,7 @@
 
 # Reference
 
-VisualC 0.2.0 has 33 controls and 163 built-in functions. Each has a page with its syntax, its parameters and an example.
+VisualC 0.3.0 has 33 controls and 163 built-in functions. Each has a page with its syntax, its parameters and an example.
 
 - [Controls](#controls)
 - [Properties](reference/properties.md)

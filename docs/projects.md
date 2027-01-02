@@ -127,4 +127,4 @@ A saved project runs in its own folder. Relative database, picture and file name
 
 ## Older versions
 
-Projects of version 0.2.0 and before have no project file. Choose **File → Open Project**, set the file type to Form and open the first form. Saving adds the project file. Older versions of VisualC cannot open the project after that.
+Projects of version 0.2.0 and before have no project file. Choose **File → Open Project**, set the file type to Form and open the first form. Saving adds the project file. If the code has `#include "vb.h"`, change it to `vc.h`, and change names such as `vbInformation` to `vcInformation`. Older versions of VisualC cannot open the project after that.
