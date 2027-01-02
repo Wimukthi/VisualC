@@ -38,6 +38,9 @@ ui_draw_circle(form->picture1, 60, 60, 24, 0xFFD040);
 |---|---|---|
 | Click | `picture1_click` | Runs when the picture is clicked. |
 | Double-click | `picture1_double` | The function that runs on a double-click. |
+| Enter | `picture1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `picture1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `picture1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

@@ -1,10 +1,10 @@
-Learn C|1 460 560 50 50 1 1 @dialog 114
-ComboBox field801 24 20 412 34 - - 
-Label field802 24 70 412 32 - - Step
+Learn C|1 440 466 50 50 1 1 @dialog 114
+ComboBox field801 16 14 408 30 - - 
+Label field802 16 54 408 26 - - Step
 .align=1
-Edit field803 24 110 412 280 - - 
-Label field804 24 402 412 64 - - 
+Edit field803 16 84 408 270 - - 
+Label field804 16 362 408 46 - - 
 .align=1
-Button field805 24 492 130 42 - - Show me
-Button cancel 168 492 124 42 - - Close
-Button ok 306 492 130 42 - - Check
+Button field805 16 420 110 34 - - Show me
+Button cancel 134 420 90 34 - - Close
+Button ok 324 420 100 34 - - Check

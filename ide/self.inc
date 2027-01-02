@@ -5,10 +5,10 @@ static const wchar_t *baseFiles[]={
  L"ide\\extensions.h",L"ide\\custom.inc",L"ide\\generate.c",L"ide\\command_ids.h",
  L"ide\\commands.def",L"ide\\roles.def",
  L"ide\\self.inc",L"ide\\project.inc",L"ide\\newproject.inc",L"ide\\projectfile.inc",L"ide\\pages.inc",L"ide\\safety.inc",L"ide\\checked.inc",L"ide\\lessons.inc",L"ide\\menus.inc",L"ide\\safety.def",L"native\\safety.h",L"ide\\preview.inc",L"ide\\files.inc",L"ide\\dialogs.inc",
- L"ide\\workspace.inc",L"ide\\shell.inc",L"ide\\dock.inc",L"ide\\sheet.inc",L"ide\\dress.inc",L"ide\\tips.inc",L"ide\\preferences.inc",L"ide\\options.inc",L"ide\\options.def",L"ide\\schemes.def",L"ide\\browser.inc",L"ide\\match.inc",L"ide\\search.inc",L"ide\\problems.inc",L"ide\\errors.def",L"ide\\navigate.inc",L"ide\\canvas.inc",
+ L"ide\\workspace.inc",L"ide\\shell.inc",L"ide\\trace.inc",L"ide\\layout.inc",L"ide\\bars.inc",L"ide\\areas.inc",L"ide\\start.inc",L"ide\\dock.inc",L"ide\\sheet.inc",L"ide\\dress.inc",L"ide\\tips.inc",L"ide\\preferences.inc",L"ide\\options.inc",L"ide\\options.def",L"ide\\schemes.def",L"ide\\browser.inc",L"ide\\match.inc",L"ide\\search.inc",L"ide\\problems.inc",L"ide\\errors.def",L"ide\\navigate.inc",L"ide\\canvas.inc",
  L"ide\\paint.inc",L"ide\\icons.inc",L"ide\\settings.inc",L"ide\\editor.inc",
- L"ide\\folding.inc",L"ide\\find.inc",L"ide\\semantic.inc",L"ide\\debug.inc",
- L"ide\\update.inc",L"ide\\signature.inc",L"ide\\update_key.h",L"ide\\test.inc",L"ide\\visual_test.inc",L"ide\\project_test.inc",L"ide\\feature_test.inc",L"ide\\kind_test.inc",L"ide\\widget_test.inc",L"ide\\safety_test.inc",L"ide\\checked_test.inc",L"ide\\lesson_test.inc",L"ide\\menu_test.inc",L"runtime.c",L"controls.inc",L"vc.c",L"vc.h",
+ L"ide\\text.inc",L"ide\\pictures.inc",L"ide\\code.inc",L"ide\\find.inc",L"ide\\semantic.inc",L"ide\\debug.inc",
+ L"ide\\update.inc",L"ide\\signature.inc",L"ide\\update_key.h",L"ide\\test.inc",L"ide\\visual_test.inc",L"ide\\project_test.inc",L"ide\\feature_test.inc",L"ide\\kind_test.inc",L"ide\\widget_test.inc",L"ide\\safety_test.inc",L"ide\\checked_test.inc",L"ide\\lesson_test.inc",L"ide\\menu_test.inc",L"ide\\workspace_test.inc",L"ide\\code_test.inc",L"ide\\property_test.inc",L"runtime.c",L"controls.inc",L"vc.c",L"vc.h",
  L"theme.inc",L"box.inc",L"headless.c",L"winservice.c",L"winservice.h",L"properties.def",L"functions.def",L"installed.inc",L"build.c",L"build.h",L"bootstrap.c",L"binding.c",
  L"activex.c",L"widgets.c",L"smooth.inc",L"draw.inc",L"widgets.h",L"native\\service.c",L"native\\service.h",L"native\\clang.def",
  L"native\\sqlite.def",L"native\\sqlite.h",L"version.h",L"assets\\VisualC.rc",
@@ -209,19 +209,18 @@ static int host_save(void) {
     dirty=0; title(); note(L"VisualC source saved"); return 1;
 }
 static void host_load(int file) {
-    static wchar_t text[CAP];
+    wchar_t *text=NULL;
     static Design shell;
     wchar_t absolute[MAX_PATH];
     WIN32_FILE_ATTRIBUTE_DATA data;
     if(GetFullPathNameW(host_files[file],MAX_PATH,absolute,NULL)>=MAX_PATH ||
-       !GetFileAttributesExW(absolute,GetFileExInfoStandard,&data) || (!host_visual(file) && !read_file(absolute,text))) {
+       !GetFileAttributesExW(absolute,GetFileExInfoStandard,&data) || (!host_visual(file) && !(text=read_text(absolute)))) {
         note(L"Missing or oversized IDE source file"); return;
     }
     /* Form text can exceed the C editor buffer. Retain only the title here. */
     if(host_visual(file)) {
         wchar_t *layout=read_layout(absolute);
         if(!parse(layout,&shell)) { note(L"Could not parse the designer file"); return; }
-        wcscpy(text,shell.title);
         move_design(&doc,&shell);
     }
     clear_breakpoints(); clear_stack(undo,&nu); clear_stack(redo,&nr);
@@ -230,13 +229,13 @@ static void host_load(int file) {
         lastDesign=0;
     }
     if(host_visual(file)) lastDesign=file;
-    hostStamp=data.ftLastWriteTime; hostFile=file;
+    hostStamp=data.ftLastWriteTime; hostFile=file; closed=0;
     if(hostFile<hostTop || hostFile>=hostTop+3) hostTop=max(0,hostFile-2);
     hidden[PROJECT]=0;
     wcscpy(path,absolute); active=0; forms=first=1; dirty=0; tool=-1; view=0;
     settings=(Settings){0,1,L"VisualC",0,0,0,0,1};
-    wcscpy(source[0],text); *source[1]=0; reset_editors();
-    release_extras(extras,extraCount); extras=NULL; extraCount=0; extraActive=-1; *source[2]=0;
+    set_source_text(0,text?text:doc.title); free(text); set_source_text(1,L""); reset_editors();
+    release_extras(extras,extraCount); extras=NULL; extraCount=0; extraActive=-1; set_source_text(2,L"");
     remember_disk(NULL); forget_recovery();
     reference_reset(); sync_props(); set_view(!host_visual(file)); title();
     note(L"VisualC source    •    Ctrl+S save    •    F5 build and launch a new IDE    •    Ctrl+PgDn next file");
@@ -327,9 +326,8 @@ static void edit_handler(void) {
     for(int i=designEnd;i<hostCount;i++) if(!_wcsicmp(host_files[i],file)) {
         host_load(i);
         if(hostFile==i) {
-            FINDTEXTEXW find={{0,-1},L"/* Your C code here */",{0,0}};
-            if(SendMessageW(app->source,EM_FINDTEXTEXW,FR_DOWN,(LPARAM)&find)>=0)
-                SendMessageW(app->source,EM_EXSETSEL,0,(LPARAM)&find.chrgText);
+            static const wchar_t slot[]=L"/* Your C code here */"; PCWSTR at=wcsstr(codeText,slot); int from=at?(int)(at-codeText):0;
+            if(at) SendMessageW(app->source,EM_SETSEL,(WPARAM)from,from+(LPARAM)_countof(slot)-1);
         }
         return;
     }

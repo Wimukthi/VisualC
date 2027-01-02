@@ -10,7 +10,7 @@ static int editing_test(void) {
     dirty=0; new_click(app);
     if(usable_id(L"far") || usable_id(L"interface") || !usable_id(L"farm")) return 1;
     /* Undo history and the caret survive visits to the designer and header. */
-    wcscpy(source[0],L"int first;\r\nint second;\r\n");
+    set_source_text(0,L"int first;\r\nint second;\r\n");
     switch_view(1); SendMessageW(app->source,EM_SETSEL,4,9); type_text(L"third");
     switch_view(0); switch_view(2); switch_view(0); switch_view(1);
     if(caret()!=9 || !SendMessageW(app->source,EM_CANUNDO,0,0)) return 2;
@@ -70,7 +70,7 @@ static int storage_test(wchar_t *base) {
     wchar_t menu[]=L"&File\r\n\r\n  &Add [Ctrl+Shift+A] > add_click\r\n  -\r\n  &Crash > crash_click\r\n";
     if(check_menu(menu,doc.menu)) return 30;
     wchar_t bad[]=L"&File\r\n  Broken [Zap] > x\r\n"; if(check_menu(bad,text)!=2) return 31;
-    wcscpy(source[0],L"#include \"Main.ui.h\"\r\n#include \"helper.h\"\r\n#include <windows.h>\r\n"
+    set_source_text(0,L"#include \"Main.ui.h\"\r\n#include \"helper.h\"\r\n#include <windows.h>\r\n"
         L"void form_load(Main *f) { wchar_t d[300]; GetCurrentDirectoryW(300,d); ui_text(f->text1,d); ui_set_int(f->label1,twice(21)); }\r\n"
         L"void form_close(Main *f) { if(ui_count(f->list1)==2) { ui_clear(f->list1); ui_cancel(); } }\r\n"
         L"void form_resize(Main *f) { f->state.count++; }\r\nvoid name_leave(Main *f) { ui_visible(f->label2,1); }\r\n"
@@ -96,7 +96,7 @@ static int storage_test(wchar_t *base) {
     free(saved);
     /* One locked file must leave every other file as it was. */
     wchar_t code[MAX_PATH]; file_for(code,base,0,1);
-    int left=doc.controls[0].x; doc.controls[0].x+=8; wcscat(source[0],L"/* edit */\r\n"); changed();
+    int left=doc.controls[0].x; doc.controls[0].x+=8; add_source(0,L"/* edit */\r\n"); changed();
     HANDLE lock=CreateFileW(code,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
     if(!store_page() || write_project(base)) return 40;
     CloseHandle(lock);
@@ -109,7 +109,7 @@ static int storage_test(wchar_t *base) {
     if(!disk_changed(which) || _wcsicmp(which,code)) return 45;
     dirty=0; load_project(base);
     /* The recovery copy restores unsaved text and still names the project. */
-    wcscat(source[0],L"/* unsaved */\r\n"); editorStale[0]=1; dirty=1;
+    add_source(0,L"/* unsaved */\r\n"); editorStale[0]=1; dirty=1;
     if(!save_recovery()) return 46;
     wchar_t dir[64],kept[64]; wcscpy(dir,recoveryDir); swprintf_s(kept,64,L"%s-test",dir); *recoveryDir=0;
     remove_tree(kept); if(!MoveFileW(dir,kept)) return 47;
@@ -209,7 +209,7 @@ static int application_test(PCWSTR base) {
     end_fixture(); CHECK(72,WaitForSingleObject(child,0)==WAIT_OBJECT_0);
     if(ok!=1) return ok;
     /* Only the edited unit compiles again. */
-    wcscat(source[0],L"/* touch */\r\n"); editorStale[0]=1; dirty=1;
+    add_source(0,L"/* touch */\r\n"); editorStale[0]=1; dirty=1;
     start=GetTickCount64(); if(!build_fixture(0) || !child) return 73;
     swprintf_s(text,300,L"First build and launch: %llu ms\r\nOne edited form: %llu ms",cold,GetTickCount64()-start);
     swprintf_s(log,180,L"%s\\cache.txt",jobdir); write_file(log,text);
@@ -217,13 +217,13 @@ static int application_test(PCWSTR base) {
     if(!testWindow) return 73;
     end_fixture();
     /* A compiler error names the additional file. */
-    open_extra(0); wcscat(source[2],L"int broken(void) { return nothing; }\r\n"); editorStale[2]=1; sync_editor(2); capture_source();
+    open_extra(0); add_source(2,L"int broken(void) { return nothing; }\r\n"); editorStale[2]=1; sync_editor(2); capture_source();
     if(!build_fixture(0)) return 74;
     static wchar_t report[CAP]; GetWindowTextW(output,report,CAP);
     if(!wcsstr(report,L"helper.c") || !wcsstr(report,L"nothing")) return 75;
     dirty=0; load_project(base);
     /* Cancel leaves the IDE ready for another build. */
-    wcscat(source[0],L"/* cancel */\r\n"); editorStale[0]=1;
+    add_source(0,L"/* cancel */\r\n"); editorStale[0]=1;
     start_build(0); if(!job) return 76;
     command(STOP); if(WaitForSingleObject(job,20000)!=WAIT_OBJECT_0) return 77;
     poll_build(); if(job || canceling) return 78;
@@ -301,6 +301,7 @@ static int dialog_test(void) {
     if(!testWindow || GetWindowLongPtrW(testWindow,GWL_STYLE)&WS_MAXIMIZEBOX) return 98;
     end_fixture(); return 0;
 }
+#include "property_test.inc"
 int project_test(void) {
     wchar_t base[MAX_PATH];
     int result=editing_test();
@@ -308,6 +309,7 @@ int project_test(void) {
     if(!result) result=project_file_test(base);
     if(!result) result=application_test(base);
     if(!result) result=dialog_test();
+    if(!result) result=property_test();
     if(result) wprintf(L"Project test stopped at %d.\n",result);
     nbreak=0; dirty=0;
     return result;

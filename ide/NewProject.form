@@ -1,9 +1,9 @@
-New Project|1 760 404 50 50 1 1 @dialog 113
-Label label0 28 24 260 24 - - Project type
-ListBox field701 28 52 268 268 - -
-Label field702 324 24 408 30 - - Windowed program
-Label field703 324 60 408 172 - - Description
-Label label1 324 244 408 24 - - Name
-TextBox field704 324 272 408 34 - -
-Button ok 444 346 136 42 - - Create
-Button cancel 596 346 136 42 - - Cancel
+New Project|1 660 304 50 50 1 1 @dialog 113
+Label label0 20 12 210 22 - - Project type
+ListBox field701 20 38 210 204 - -
+Label field702 250 12 390 28 - - Windowed program
+Label field703 250 44 390 110 - - Description
+Label label1 250 178 390 22 - - Name
+TextBox field704 250 202 390 30 - -
+Button ok 432 258 100 34 - - Create
+Button cancel 540 258 100 34 - - Cancel

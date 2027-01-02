@@ -40,6 +40,7 @@ if (choice >= 0) ui_text(form->label1, ItemOf(form->list1, choice));
 | [Sorted](../properties.md#sorted) | Yes keeps the items in alphabetical order, including those added with ui_add. |
 | [Selected](../properties.md#selected) | The number of the item selected at the start. The first item is 1. |
 | [Multi-select](../properties.md#multi-select) | Yes allows several selected items with Ctrl or Shift. Test each one with ui_selected. |
+| [Row height](../properties.md#row-height) | The height of one item, from 12 to 200. Leave it empty to fit the font. Larger rows are easier to hit with a finger. |
 | [Tab stop](../properties.md#tab-stop) | No makes the Tab key skip this control. |
 | [Tab index](../properties.md#tab-index) | The position in the Tab key order. 1 comes first. Controls without a number follow in design order. |
 | [Tag](../properties.md#tag) | Any text you want to keep with the control. Read it with ui_tag. |
@@ -52,6 +53,9 @@ if (choice >= 0) ui_text(form->label1, ItemOf(form->list1, choice));
 | Focus | `list1_focus` | The function that runs when the control gets the keyboard focus. The arrow writes it for you. |
 | Leave | `list1_leave` | The function that runs when the focus moves away. A good place to check what was typed. |
 | Double-click | `list1_double` | The function that runs on a double-click. |
+| Enter | `list1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `list1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `list1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

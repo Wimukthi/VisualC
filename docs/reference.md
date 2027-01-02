@@ -2,7 +2,7 @@
 
 # Reference
 
-VisualC 0.3.0 has 33 controls and 163 built-in functions. Each has a page with its syntax, its parameters and an example.
+VisualC 0.4.0 has 33 controls and 164 built-in functions. Each has a page with its syntax, its parameters and an example.
 
 - [Controls](#controls)
 - [Properties](reference/properties.md)
@@ -77,6 +77,7 @@ Show a message, ask a question or let people choose a file.
 | [ShowFolder](reference/functions/showfolder.md) | Shows the Windows dialog for choosing a folder. |
 | [ShowColor](reference/functions/showcolor.md) | Shows the Windows color dialog. |
 | [SoundBeep](reference/functions/soundbeep.md) | Plays the standard Windows sound. |
+| [PopupMenu](reference/functions/popupmenu.md) | Shows a menu beside the mouse and waits for a choice. |
 | [ui_message](reference/functions/ui_message.md) | Shows a message with an OK button. |
 | [ui_ask](reference/functions/ui_ask.md) | Asks a question with Yes and No buttons. |
 | [ui_open_file](reference/functions/ui_open_file.md) | Shows the dialog for opening a file. |

@@ -305,7 +305,7 @@ static int generate(FILE *in, FILE *out,int index,int *extras,int ide,const char
             r->x<0 || r->y<0 || r->w<1 || r->h<1 || strspn(r->anchor,"-xybr")!=strlen(r->anchor)) { complain("Invalid control",line); goto done; }
         /* The IDE snapshots each picture beside the form. Embed it so the
            executable does not depend on the original file. */
-        if(dir && (!strcmp(r->kind,"PictureBox") || !strcmp(r->kind,"Image")) && *r->text) {
+        if(dir && (*r->picture || ((!strcmp(r->kind,"PictureBox") || !strcmp(r->kind,"Image")) && *r->text))) {
             char file[300]; sprintf(file,"%s/img%d.dat",dir,count);
             if(!_access(file,0)) r->image=++imageId;
         }
@@ -324,6 +324,7 @@ static int generate(FILE *in, FILE *out,int index,int *extras,int ide,const char
     for(int i=0;i<count;i++) {
         declare(out,index,rows[i].fn); declare(out,index,rows[i].focus);
         declare(out,index,rows[i].leave); declare(out,index,rows[i].twice);
+        declare(out,index,rows[i].enter); declare(out,index,rows[i].depart); declare(out,index,rows[i].right);
     }
     for(int i=0;i<menus;i++) {
         MenuLine item; menu_line(menu[i],&item);
@@ -337,6 +338,19 @@ static int generate(FILE *in, FILE *out,int index,int *extras,int ide,const char
     if(form.fixed) fputs("#define VC_FIXED 1\n",out);
     if(form.nomin) fputs("#define VC_NOMIN 1\n",out);
     if(form.nomax) fputs("#define VC_NOMAX 1\n",out);
+    if(form.nobar) fputs("#define VC_NOBAR 1\n",out);
+    if(form.noclose) fputs("#define VC_NOCLOSE 1\n",out);
+    if(form.notask) fputs("#define VC_NOTASK 1\n",out);
+    if(form.color) fprintf(out,"#define VC_INK %d\n",form.color);
+    if(form.leastWidth) fprintf(out,"#define VC_LEAST_WIDTH %d\n",form.leastWidth);
+    if(form.leastHeight) fprintf(out,"#define VC_LEAST_HEIGHT %d\n",form.leastHeight);
+    if(form.mostWidth) fprintf(out,"#define VC_MOST_WIDTH %d\n",form.mostWidth);
+    if(form.mostHeight) fprintf(out,"#define VC_MOST_HEIGHT %d\n",form.mostHeight);
+    for(int i=0;i<count;i++) if(*rows[i].enter || *rows[i].depart || *rows[i].right) { fputs("#define VC_MICE 1\n",out); break; }
+    if(dir && *form.icon) {
+        char file[300]; sprintf(file,"%s/icon.ico",dir);
+        if(!_access(file,0)) fprintf(out,"#define VC_ICON %d\n",index);
+    }
     if(form.maximized) fputs("#define VC_MAXIMIZED 1\n",out);
     if(form.topmost) fputs("#define VC_TOPMOST 1\n",out);
     if(form.opacity) fprintf(out,"#define VC_OPACITY %d\n",max(20,form.opacity));
@@ -535,9 +549,20 @@ static int mentions(const char *path,const char *word) {
     int found=data && strstr(data,word);
     free(data); return found;
 }
+void (*build_progress)(const char *);
+static void progress(const char *format,const char *name,int n) {
+    char text[200]; if(!build_progress) return;
+    snprintf(text,sizeof text,format,name,n); build_progress(text);
+}
+/* Generated units go by the file they come from. */
+static void progress_unit(const Unit *u) {
+    const char *leaf=strrchr(u->src,'/'); char name[80];
+    if(!strncmp(u->stem,"runtime",7)) { snprintf(name,sizeof name,"Form%s.form",u->stem+7); leaf=name; } else leaf=leaf?leaf+1:u->src;
+    progress("Compiling %s",leaf,0);
+}
 static int compile_units(unsigned id,Unit *units,int count) {
     SYSTEM_INFO info; GetSystemInfo(&info);
-    int limit=(int)info.dwNumberOfProcessors,failed=0,next=0,active=0;
+    int limit=(int)info.dwNumberOfProcessors,failed=0,next=0,active=0,kept=0;
     HANDLE running[16]; int owner[16];
     limit=limit<1?1:limit>16?16:limit;
     char path[200],cmd[420];
@@ -550,12 +575,12 @@ static int compile_units(unsigned id,Unit *units,int count) {
             int current=u->cacheable && stored && !strcmp(stored,key);
             free(stored);
             sprintf(path,"build/work%u/obj/%s.o",id,u->stem);
-            if(current && !_access(path,0)) continue;
+            if(current && !_access(path,0)) { kept++; continue; }
             sprintf(path,"build/work%u/obj/%s.key",id,u->stem); remove(path);
             sprintf(cmd,".\\compiler.cmd work%u unit %s %s >build\\work%u\\obj\\%s.log 2>&1",id,u->src,u->stem,id,u->stem);
             HANDLE process=spawn(cmd,1);
             if(!process) { failed=1; break; }
-            running[active]=process; owner[active++]=next-1;
+            progress_unit(u); running[active]=process; owner[active++]=next-1;
         }
         if(!active) break;
         DWORD hit=WaitForMultipleObjects((DWORD)active,running,FALSE,INFINITE);
@@ -568,6 +593,7 @@ static int compile_units(unsigned id,Unit *units,int count) {
         FILE *f=fopen(path,"wb");
         if(f) { fprintf(f,"%016llx",u->key); fclose(f); }
     }
+    if(kept && !failed && !cancelled) progress("%s%d unchanged parts are still good","",kept);
     return failed || cancelled;
 }
 static int report(unsigned id,const char *text) {
@@ -649,6 +675,10 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
             sprintf(path,"%s/img%d.dat",dir,i);
             if(!_access(path,0)) fprintf(res,"%d RCDATA \"%s\"\n",2000+ ++k,path);
         }
+        /* Windows shows the icon with the lowest number for the file, so the
+           first form takes number 1. */
+        sprintf(path,"%s/icon.ico",dir);
+        if(!_access(path,0)) fprintf(res,"%d ICON \"%s\"\n",n==startup?1:10+n,path);
         Unit *u=units+unitCount++;
         sprintf(u->src,"build/work%u/runtime%d.c",id,n); sprintf(u->stem,"runtime%d",n);
         FILE *unit=fopen(u->src,"w");
@@ -710,6 +740,7 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
         for(int i=0;i<unitCount;i++) fprintf(rsp,"%s\n",units[i].src);
         if(fclose(rsp)) { rsp=NULL; goto done; }
         rsp=NULL;
+        progress("Compiling and linking %s%d source files","",unitCount);
         sprintf(cmd,".\\compile.cmd work%u workspace %s %s %s >build\\work%u\\output.txt 2>&1",id,name,kindNames[kind],symbols?"/DEBUG:FULL /INCREMENTAL:NO":"",id);
         rc=finish(spawn(cmd,1));
         goto done;
@@ -743,6 +774,7 @@ int build_workspace(unsigned id,int count,int startup,int debug,const Settings *
     if(fclose(f)) goto done;
     rc=compile_units(id,units,unitCount);
     if(!rc) {
+        progress(kind==KIND_LIBRARY?"Collecting the parts of %s.lib":kind==KIND_DLL?"Linking %s.dll":"Linking %s.exe",name,0);
         sprintf(cmd,".\\compiler.cmd work%u link %s %s %s >build\\work%u\\link.log 2>&1",id,name,extras&1?"sqlite":"none",kind==KIND_CONSOLE && unicode?"wconsole":kindNames[kind],id);
         rc=finish(spawn(cmd,1));
         sprintf(path,"build/work%u/link.log",id);

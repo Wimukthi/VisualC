@@ -45,6 +45,9 @@ ui_rich_format(form->rich1, L"bold");
 | Change | `rich1_change` | Runs after every change of the text. |
 | Focus | `rich1_focus` | The function that runs when the control gets the keyboard focus. The arrow writes it for you. |
 | Leave | `rich1_leave` | The function that runs when the focus moves away. A good place to check what was typed. |
+| Enter | `rich1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `rich1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `rich1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

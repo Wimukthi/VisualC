@@ -3,6 +3,7 @@ static void mouse(UINT msg,int x,int y) {
     SendMessageW(canvas,msg,0,MAKELPARAM(dip(x),dip(y)));
 }
 static HWND testWindow;
+static int load_source(PCWSTR name) { wchar_t *t=read_text(name); if(!t) return 0; keep_source(0,t); return 1; }
 static BOOL CALLBACK find_app(HWND w,LPARAM id) {
     DWORD pid;
     GetWindowThreadProcessId(w,&pid);
@@ -137,10 +138,10 @@ int advanced_test(void) {
     new_click(app);
     add(13,32,32,NULL);
     wcscpy(current()->text,L"300"); wcscpy(current()->event,L"tick");
-    wcscpy(source[0],L"#include \"Main.ui.h\"\r\nvoid tick(Main *form) {\r\n    unsigned value = form->state.count;\r\n    form->state.count = value + 1;\r\n    if (value == 0) ui_show(2);\r\n}\r\n");
+    set_source_text(0,L"#include \"Main.ui.h\"\r\nvoid tick(Main *form) {\r\n    unsigned value = form->state.count;\r\n    form->state.count = value + 1;\r\n    if (value == 0) ui_show(2);\r\n}\r\n");
     add_form();
     add(0,40,40,NULL); wcscpy(current()->event,L"tick");
-    wcscpy(source[0],L"#include \"Main.ui.h\"\r\nvoid tick(Main *form) { (void)form; ui_close(2); }\r\n");
+    set_source_text(0,L"#include \"Main.ui.h\"\r\nvoid tick(Main *form) { (void)form; ui_close(2); }\r\n");
     goto_page(0,1);
     CreateDirectoryW(jobdir,NULL);
     wchar_t base[MAX_PATH]; GetFullPathNameW(jobdir,MAX_PATH,base,NULL);
@@ -160,10 +161,7 @@ int advanced_test(void) {
     if (SendMessageW(completion,LB_FINDSTRINGEXACT,(WPARAM)-1,(LPARAM)L"count")==LB_ERR) return 71;
     ShowWindow(completion,SW_HIDE);
     int line2=(int)SendMessageW(app->source,EM_LINEINDEX,1,0);
-    SendMessageW(app->source,EM_SETSEL,line2,line2+4);
-    CHARFORMAT2W color={0}; color.cbSize=sizeof color;
-    SendMessageW(app->source,EM_GETCHARFORMAT,SCF_SELECTION,(LPARAM)&color);
-    if (color.crTextColor==ink) return 72;
+    if (color_at(shown_code(),line2)!=code[CODE_KEYWORD]) return 72;
     SendMessageW(app->source,EM_SETSEL,at,at);
     toggle_breakpoint();
     if (!nbreak || breaks[0].line!=4) return 62;
@@ -172,7 +170,7 @@ int advanced_test(void) {
     poll_build();
     if (!debugging()) return 64;
     int step=wait_debug(20000);
-    wchar_t trace[4200]; GetWindowTextW(output,trace,4200);
+    static wchar_t trace[20000]; GetWindowTextW(output,trace,20000);
     wchar_t dest[220]; swprintf_s(dest,220,L"%s\\debug.txt",jobdir); write_file(dest,trace);
     int result=0;
     if (step!=1 || session.line!=4 || session.page!=0) result=65;
@@ -211,7 +209,7 @@ int advanced_test(void) {
 }
 int semantic_test(void) {
     new_click(app);
-    wcscpy(source[0],L"#include \"Main.ui.h\"\r\ntypedef struct { int rpm; double limit; } Motor;\r\nvoid test(Motor *m) { m->r; }\r\n");
+    set_source_text(0,L"#include \"Main.ui.h\"\r\ntypedef struct { int rpm; double limit; } Motor;\r\nvoid test(Motor *m) { m->r; }\r\n");
     switch_view(1); editor_text();
     int pos=(int)(wcsstr(codeText,L"->r")-codeText)+3;
     Analysis *a=analysis_input(VC_COMPLETE,pos,pos-1);
@@ -230,13 +228,13 @@ int semantic_test(void) {
     a=analysis_input(VC_DEFINITION,pos,pos);
     if (!run_analysis(a) || a->result.line!=2) { write_file(file,a->result.message); return 85; }
     free_analysis(a);
-    wcscpy(codeText,L"#include \"Main.ui.h\"\r#include <stdio.h>\r#include <windows.h>\rvoid call(Main *f){printf(\"%u\",f->state.count);}\r");
+    fill_text(shown_code(),L"#include \"Main.ui.h\"\r#include <stdio.h>\r#include <windows.h>\rvoid call(Main *f){printf(\"%u\",f->state.count);}\r");
     a=analysis_input(VC_CHECK,0,0);
     if (!run_analysis(a) || !wcsstr(a->result.message,L"No semantic")) {
         write_file(file,a->result.message); return 92;
     }
     free_analysis(a);
-    wcscpy(codeText,L"int mul(int left,int right){return left*right;}\rint f(void){return mul(4,2);}\r");
+    fill_text(shown_code(),L"int mul(int left,int right){return left*right;}\rint f(void){return mul(4,2);}\r");
     pos=(int)(wcsstr(codeText,L"mul(4,")-codeText)+6;
     a=analysis_input(VC_PARAMS,pos,pos);
     if(!a || !run_analysis(a) || !wcsstr(a->result.message,L"[ int right ]")) {
@@ -276,7 +274,7 @@ int integration_test(void) {
     if (wcscmp(doc.title,L"Contacts") || wcscmp(doc.controls[2].binding,L"people.name")) return 86;
     wchar_t folder[MAX_PATH]; GetFullPathNameW(jobdir,MAX_PATH,folder,NULL);
     swprintf_s(doc.controls[0].text,220,L"sqlite:+%s\\db%llu.db|contacts",folder,GetTickCount64());
-    wcscpy(source[0],L"#include \"Main.ui.h\"\r\n"
+    set_source_text(0,L"#include \"Main.ui.h\"\r\n"
         L"void add_click(Main *f){ui_db_new(f->people);}\r\n"
         L"void save_click(Main *f){ui_db_save(f->people);}\r\n"
         L"void cancel_click(Main *f){ui_db_move(f->people,0);}\r\n"
@@ -297,7 +295,7 @@ int integration_test(void) {
     new_click(app); add(21,32,32,NULL); wcscpy(current()->text,L"Shell.Explorer.2");
     add(0,24,192,NULL); wcscpy(current()->event,L"check_click");
     add(1,180,192,NULL);
-    wcscpy(source[0],L"#include \"Main.ui.h\"\r\nvoid check_click(Main *f) {\r\n"
+    set_source_text(0,L"#include \"Main.ui.h\"\r\nvoid check_click(Main *f) {\r\n"
         L"  wchar_t val[100];\r\n"
         L"  if(ui_ax_dispatch(f->activex1) && ui_ax_set(f->activex1,L\"Silent\",L\"True\") && "
         L"ui_ax_get(f->activex1,L\"Silent\",val,100)) ui_text(f->label1,L\"OK\");\r\n}\r\n");
@@ -309,31 +307,33 @@ int integration_test(void) {
     end_fixture(); return ok?0:91;
 }
 static int folding_test(void) {
-    wcscpy(source[0],L"void foo(void) {\r\n  if(1){\r\n    puts(\"}\"); /* { */\r\n  }\r\n}\r\nvoid end(void) {}\r\n");
+    set_source_text(0,L"void foo(void) {\r\n  if(1){\r\n    puts(\"}\"); /* { */\r\n  }\r\n}\r\nvoid end(void) {}\r\n");
     switch_view(1);
-    if(regionCount!=2) return 101;
+    Code *c=shown_code(); if(opens_block(c,0)<0 || opens_block(c,1)<0 || opens_block(c,2)>=0 || opens_block(c,5)>=0) return 101;
     int end=(int)(wcsstr(codeText,L"void end")-codeText);
     POINT p={0},q={0};
     SendMessageW(app->source,EM_POSFROMCHAR,(WPARAM)&p,end);
     command(CONTRACT);
     SendMessageW(app->source,EM_POSFROMCHAR,(WPARAM)&q,end);
-    if (!folded || q.y>=p.y) return 102;
+    if (c->foldCount!=1 || q.y>=p.y) return 102;
     wchar_t copy[256]; wcscpy(copy,source[0]); capture_source();
     if(wcscmp(source[0],copy)) return 103;
-    int ln=(int)SendMessageW(app->source,EM_EXLINEFROMCHAR,0,end);
-    if(source_row(end,ln)!=5) return 110;
+    if(SendMessageW(app->source,EM_EXLINEFROMCHAR,0,end)!=5) return 110;
     SendMessageW(app->source,EM_SETSEL,end,end);
     toggle_breakpoint();
     if(nbreak!=1 || breaks[0].line!=6) return 111;
     toggle_breakpoint();
     command(EXPAND);
     SendMessageW(app->source,EM_POSFROMCHAR,(WPARAM)&q,end);
-    if(q.y!=p.y || dirty || lineMap) return 104;
-    outline_action(0,regions[1].open);
-    if(!regions[1].closed || regions[0].closed) return 112;
+    if(q.y!=p.y || dirty || c->foldCount) return 104;
+    outline_action(0,begin_of(c,1)); if(c->foldCount!=1 || c->folds->line!=1 || c->folds->last!=3) return 112;
+    /* Text above moves the closed block. Going inside opens it. */
+    SendMessageW(app->source,EM_SETSEL,0,0); SendMessageW(app->source,EM_REPLACESEL,TRUE,(LPARAM)L"\r"); if(c->foldCount!=1 || c->folds->line!=2) return 118;
+    SendMessageW(app->source,EM_UNDO,0,0); if(c->foldCount!=1 || c->folds->line!=1) return 119;
+    int within=begin_of(c,2); SendMessageW(app->source,EM_SETSEL,within,within); if(c->foldCount) return 120;
     SendMessageW(app->source,EM_SETSEL,0,0);
     SendMessageW(app->source,EM_REPLACESEL,TRUE,(LPARAM)L" ");
-    if(folded || lineMap || !dirty) return 113;
+    if(!dirty) return 113;
     SendMessageW(app->source,EM_UNDO,0,0);
     capture_source();
     if(wcscmp(source[0],copy)) return 114;
@@ -435,6 +435,8 @@ int paint_test(void) {
 #include "lesson_test.inc"
 #include "menu_test.inc"
 #include "feature_test.inc"
+#include "workspace_test.inc"
+#include "code_test.inc"
 int self_test(void) {
     open_self();
     if(hostFile!=1 || !view || !wcsstr(source[0],L"static void host_open")) return 220;
@@ -467,7 +469,7 @@ int self_test(void) {
     }
     for(int i=1;i<HOST_COUNT;i++) {
         host_open(i);
-        if(hostFile!=i || view==host_visual(i) || !*source[0]) return 222;
+        if(hostFile!=i || view==host_visual(i) || !*source[0]) { wprintf(L"%s did not open: file %d of %d, view %d, %d characters, unsaved %d\n",host_files[i],hostFile,i,view,(int)wcslen(source[0]),dirty); return 222; }
         if(!view) {
             if(wcsstr(host_files[i],L"Settings.form")) preview(frame,L"build\\dialog-design.bgra");
             static Design copy;

@@ -50,6 +50,7 @@ String ShowSave(String filter,String name);
 String ShowFolder(String title);
 int ShowColor(int start);
 void SoundBeep(void);
+int PopupMenu(String items);
 
 /* Text */
 #define Concat(...) vc_concat(__VA_ARGS__,(String)0)

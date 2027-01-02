@@ -162,7 +162,7 @@ static void read_findings(Safety *s,char *out) {
 }
 static DWORD WINAPI safety_worker(void *arg) {
     Safety *s=arg; wchar_t name[200],flags[1400],line[2400]; swprintf_s(name,200,L"%s\\Check.c",s->dir);
-    FILE *f=_wfopen(name,L"wb"); size_t n=strlen(s->text); int ok=f && fwrite(s->text,1,n,f)==n; if(f && fclose(f)) ok=0;
+    s->text=utf8(s->wide); FILE *f=s->text?_wfopen(name,L"wb"):NULL; size_t n=s->text?strlen(s->text):0; int ok=f && fwrite(s->text,1,n,f)==n; if(f && fclose(f)) ok=0;
     swprintf_s(flags,1400,L"-std=c17 -fno-trigraphs -fms-extensions -D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A000008 -D__USE_MINGW_ANSI_STDIO=0 -D_CRT_STDIO_LEGACY_WIDE_SPECIFIERS "
         L"-Wno-everything -include native/safety.h -I. \"-I%s\" -fno-caret-diagnostics -fno-color-diagnostics -fdiagnostics-print-source-range-info \"%s\"",s->dir,name);
     char *out=NULL;
@@ -176,12 +176,12 @@ static DWORD WINAPI safety_worker(void *arg) {
     PostMessageW(frame,SAFETY_READY,0,(LPARAM)s); return 0;
 }
 static void start_safety(int stamp) {
-    if(!options.safety || safetyThread || view==2 || stamp!=textVersion) return;
+    if(!options.safety || editor_text()>HEAVY || safetyThread || view==2 || stamp!=textVersion) return;
     for(int i=0;i<problemCount;i++) if(problems[i].error) return;
     Safety *s=calloc(1,sizeof *s); if(!s) return;
     swprintf_s(s->dir,160,L"%s\\semantic",jobdir); s->stamp=stamp; s->page=active; s->view=view;
-    editor_text(); s->text=utf8(codeText); s->wide=_wcsdup(codeText);
-    if(s->text && s->wide && clang_path(s->clang)) safetyThread=CreateThread(NULL,0,safety_worker,s,0,NULL);
+    s->wide=text_copy(shown_code());
+    if(s->wide && clang_path(s->clang)) safetyThread=CreateThread(NULL,0,safety_worker,s,0,NULL);
     if(!safetyThread) { free(s->text); free(s->wide); free(s); }
 }
 static int compare_problems(const void *a,const void *b) { const Problem *p=a,*q=b; return p->start!=q->start?p->start-q->start:q->error-p->error; }

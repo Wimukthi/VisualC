@@ -1,23 +1,23 @@
-Project Properties|1 728 582 50 50 1 1 @dialog 102
-Label label0 32 24 660 28 - - APPLICATION     /     Win32   x64
-Label label1 32 70 160 28 - - Export name
-TextBox field201 200 64 306 34 - -
-Label label3 32 120 160 28 - - Version
-TextBox field205 200 114 306 34 - -
-Label label5 32 170 160 28 - - Startup form
-ComboBox field202 200 164 306 34 - -
-Label label7 32 220 160 28 - - Appearance
-ComboBox field206 200 214 306 34 - -
-Label label9 32 276 660 28 - - BUILD     /     Native C17   x64
-Label label10 32 322 160 28 - - Optimization
-ComboBox field203 200 316 306 34 - -
-Label label12 32 372 160 28 - - Warnings
-ComboBox field204 200 366 306 34 - -
-Label label14 32 422 160 28 - - Warning level
-ComboBox field207 200 416 306 34 - -
-Label label16 520 70 170 28 - - .exe
-Label label17 520 120 200 28 - - Major.Minor.Patch
-Label label18 520 220 198 28 - - Applies to all forms
-CheckBox field208 32 466 650 32 - - Include debug symbols in release builds
-Button ok 410 514 136 42 - - OK
-Button cancel 560 514 136 42 - - Cancel
+Project Properties|1 600 412 50 50 1 1 @dialog 102
+Label label0 20 12 560 22 - - APPLICATION     /     Win32   x64
+Label label1 20 42 120 22 - - Export name
+TextBox field201 146 38 260 30 - -
+Label label3 20 78 120 22 - - Version
+TextBox field205 146 74 260 30 - -
+Label label5 20 114 120 22 - - Startup form
+ComboBox field202 146 110 260 30 - -
+Label label7 20 150 120 22 - - Appearance
+ComboBox field206 146 146 260 30 - -
+Label label9 20 188 560 22 - - BUILD     /     Native C17   x64
+Label label10 20 218 120 22 - - Optimization
+ComboBox field203 146 214 260 30 - -
+Label label12 20 254 120 22 - - Warnings
+ComboBox field204 146 250 260 30 - -
+Label label14 20 290 120 22 - - Warning level
+ComboBox field207 146 286 260 30 - -
+Label label16 418 42 166 22 - - .exe
+Label label17 418 78 166 22 - - Major.Minor.Patch
+Label label18 418 150 170 22 - - Applies to all forms
+CheckBox field208 20 324 560 26 - - Include debug symbols in release builds
+Button ok 372 366 100 34 - - OK
+Button cancel 480 366 100 34 - - Cancel

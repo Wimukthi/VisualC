@@ -52,6 +52,9 @@ ui_set_cell(form->listview1, row, 1, L"32");
 | Focus | `listview1_focus` | The function that runs when the control gets the keyboard focus. The arrow writes it for you. |
 | Leave | `listview1_leave` | The function that runs when the focus moves away. A good place to check what was typed. |
 | Double-click | `listview1_double` | The function that runs on a double-click. |
+| Enter | `listview1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `listview1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `listview1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

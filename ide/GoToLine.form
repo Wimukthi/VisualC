@@ -1,5 +1,5 @@
-Go to Line|1 420 184 50 50 1 1 @dialog 109
-Label label0 32 36 120 28 - - Line
-TextBox field641 160 30 228 34 - -
-Button ok 102 116 136 42 - - OK
-Button cancel 252 116 136 42 - - Cancel
+Go to Line|1 320 112 50 50 1 1 @dialog 109
+Label label0 20 20 70 22 - - Line
+TextBox field641 92 16 208 30 - -
+Button ok 92 66 100 34 - - OK
+Button cancel 200 66 100 34 - - Cancel

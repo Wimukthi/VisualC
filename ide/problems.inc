@@ -2,7 +2,7 @@
    its place, so the editor underlines it, explains it under the pointer and
    repairs it with Ctrl+. when the compiler knows how. */
 static Problem problems[PROBLEMS];
-static int problemCount,problemPage=-1,problemView,problemStamp,safetyStamp,listRow[PROBLEMS*3+4],priorLength;
+static int problemCount,problemPage=-1,problemView,problemStamp,safetyStamp,listRow[PROBLEMS*3+4];
 static const struct { PCWSTR find,help; } explanations[]={
 #define EXPLAIN(find,help) {VC_WIDEN(find),VC_WIDEN(help)},
 #include "errors.def"
@@ -16,18 +16,13 @@ static PCWSTR explain_problem(const Problem *p) {
     return p->safety?(options.explain?safety_help(p->safety):NULL):explain(p->text);
 }
 static int problems_here(void) { return view && problemPage==active && problemView==view?problemCount:0; }
-static void forget_problems(void) {
-    problemCount=0; problemPage=-1;
-    GETTEXTLENGTHEX g={GTL_DEFAULT,1200}; priorLength=app && app->source?(int)SendMessageW(app->source,EM_GETTEXTLENGTHEX,(WPARAM)&g,0):0;
-}
-/* Typing moves everything behind the caret. Marks that were touched go. */
+static void forget_problems(void) { problemCount=0; problemPage=problemView=-1; }
+/* An edit moves everything behind it. Marks that were touched go. */
 static void shift_problems(void) {
-    GETTEXTLENGTHEX g={GTL_DEFAULT,1200};
-    int length=(int)SendMessageW(app->source,EM_GETTEXTLENGTHEX,(WPARAM)&g,0),delta=length-priorLength,at=caret(),from=delta>0?at-delta:at,kept=0;
-    priorLength=length;
+    const Code *c=shown_code(); int from=c->editAt,removed=c->editGone,delta=c->editPut-removed,kept=0;
     for(int i=0;i<problemCount;i++) {
-        Problem p=problems[i]; int removed=delta<0?-delta:0;
-        if(p.start>=from+removed) { p.start+=delta; p.end+=delta; p.fixStart+=delta; p.fixEnd+=delta; }
+        Problem p=problems[i];
+        if(p.start>=from+removed) { p.start+=delta; p.end+=delta; p.fixStart+=delta; p.fixEnd+=delta; p.line=row_of(c,p.start)+1; }
         else if(p.end>=from) continue;
         problems[kept++]=p;
     }
@@ -37,10 +32,6 @@ static int problem_on(int row) {
     int worst=0;
     for(int i=0;i<problems_here();i++) if(problems[i].line==row) worst=max(worst,problems[i].error?2:1);
     return worst;
-}
-static void mark_problems(int from,int through) {
-    for(int i=0;i<problems_here();i++) if(problems[i].start<through && problems[i].end>from)
-        underline_range(problems[i].start,problems[i].end,CFU_UNDERLINEWAVE,problems[i].error?6:4);
 }
 /* The built-in functions have their own include line. */
 static int functions_included(void) {
@@ -95,7 +86,6 @@ static int problem_at(int pos) {
 }
 static void go_problem(int i) {
     if(i<0 || i>=problems_here()) return;
-    reveal_code();
     SendMessageW(app->source,EM_SETSEL,problems[i].start,problems[i].start);
     SendMessageW(app->source,EM_SCROLLCARET,0,0); SetFocus(app->source);
     wchar_t text[700]; problem_words(problems+i,text,700);
@@ -112,9 +102,7 @@ static void fix_problem(void) {
     int at=caret(),n=problems_here(),pick=problem_at(at); wchar_t words[140];
     if(pick<0 || !fix_words(problems+pick,words,140)) {
         /* Otherwise the first repair on the line of the caret. */
-        editor_text(); int from=at,to=at; pick=-1;
-        while(from && codeText[from-1]!='\r') from--;
-        while(codeText[to] && codeText[to]!='\r') to++;
+        int line_=row_of(shown_code(),at),from=begin_of(shown_code(),line_),to=end_of(shown_code(),line_); pick=-1;
         for(int i=0;i<n && pick<0;i++) if(problems[i].start<=to && problems[i].end>=from && fix_words(problems+i,words,140)) pick=i;
     }
     if(pick<0) { note(L"No quick fix for this line    •    F8  Next problem"); return; }
@@ -183,10 +171,10 @@ static void editor_hover(HWND w,LPARAM lp) {
         hide_tip(); problem_words(problems+i,text,1200); hover_tip(w,text,key); return;
     }
     int n=editor_text(),start=clamp(pos,0,n);
-    while(start && wordch(codeText[start-1])) start--;
+    while(start && wordch(letter(start-1))) start--;
     if(tipOwner==w && tipKey==start) return;
-    int end=start; while(end<n && wordch(codeText[end])) end++;
-    wchar_t word[64]; swprintf_s(word,64,L"%.*s",min(63,end-start),codeText+start);
+    int end=start; while(end<n && wordch(letter(end))) end++;
+    wchar_t word[64]; copy_text(shown_code(),start,min(end,start+63),word);
     const struct FunctionHelp *f=*word?function_help(word):NULL;
     if(!f) { hover_tip(w,NULL,-2); return; }
     hide_tip();

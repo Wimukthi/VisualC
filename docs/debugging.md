@@ -21,6 +21,16 @@ void add_click(Main *form)
 4. If the program crashes, VisualC stops at the failing handler. Output names the exception and the address. Runs without the debugger report the exit code in the status bar.
 5. Rebuild after editing. Breakpoints use line numbers, so check their positions after adding or removing lines.
 
+## Read the Output panel
+
+Output keeps a log with times: every step of a build, how long it took, how large the program is, when it started, how it ended, and how much time and memory it used. Values of variables appear here when the debugger stops.
+
+![Output after a build and a run](images/log.png)
+
+- **Ctrl+L** shows or hides it. Drag its upper edge to change its height.
+- Double-click a line that names a file to go there.
+- **Clear** empties the log.
+
 ## Mistakes with memory
 
 **F5** without the debugger already stops at the line where a program uses memory in a wrong way, and explains why. See [Memory mistakes](memory.md).

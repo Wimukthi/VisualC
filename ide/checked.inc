@@ -80,10 +80,10 @@ static int show_mistake(void) {
     if(line) swprintf_s(text,2000,L"%s\r\n%s, line %d\r\n\r\n%s%s\r\n\r\nYour program was stopped there, so the mistake cannot damage anything else.",words,name,line,extra,help);
     else swprintf_s(text,2000,L"%s\r\n\r\n%s%s\r\n\r\nYour program was stopped.",words,extra,help);
     watch_report(NULL,1);
-    if(line && page>=0) { goto_page(page,_wcsicmp(name,L"state.h") && _wcsicmp(name,L"Main.h")?1:2); reveal_code(); }
-    else if(line) for(int i=0;i<extraCount;i++) if(!_wcsicmp(extras[i].name,name)) { open_extra(i); reveal_code(); break; }
+    if(line && page>=0) { goto_page(page,_wcsicmp(name,L"state.h") && _wcsicmp(name,L"Main.h")?1:2); }
+    else if(line) for(int i=0;i<extraCount;i++) if(!_wcsicmp(extras[i].name,name)) { open_extra(i); break; }
     if(line) { int at=row_start(line); if(at>=0) { editor_text(); SendMessageW(app->source,EM_SETSEL,at+(int)wcsspn(codeText+at,L" \t"),line_end(codeText,at)); SendMessageW(app->source,EM_SCROLLCARET,0,0); } }
-    SetWindowTextW(output,text); showlog=1; arrange(); highlight();
+    log_line(L"The program was stopped because of a mistake with memory"); log_text(text); log_text(L"\r\n"); log_show(); showlog=1; logAuto=0; arrange(); highlight();
     wchar_t message[300]; if(line) swprintf_s(message,300,L"%s in line %d    •    Output explains it",words,line); else swprintf_s(message,300,L"%s    •    Output explains it",words);
     note(message); SetForegroundWindow(frame); return 1;
 }

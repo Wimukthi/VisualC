@@ -52,13 +52,13 @@ static int has_pattern(PCWSTR code_,PCWSTR need) {
     return 1;
 }
 static int step_solved(const LessonStep *s) {
-    static wchar_t code_[CAP]; if(s->run) return lessonRan;
-    capture_source(); squeeze(code_,source[0]);
-    for(int i=0;i<s->needs;i++) {
+    if(s->run) return lessonRan;
+    capture_source(); wchar_t *code_=malloc((wcslen(source[0])+1)*sizeof *code_); int ok=code_!=NULL; if(ok) squeeze(code_,source[0]);
+    for(int i=0;i<s->needs && ok;i++) {
         /* Pointers are written with a star, which a pattern cannot tell apart. */
-        int not=s->need[i][0]=='!',found=has_pattern(code_,s->need[i]+not); if(found==not) return 0;
+        int not=s->need[i][0]=='!',found=has_pattern(code_,s->need[i]+not); if(found==not) ok=0;
     }
-    return 1;
+    free(code_); return ok;
 }
 static void lesson_say(PCWSTR text,int good) {
     SetPropW(GetDlgItem(lessonWindow,804),L"VCGood",(HANDLE)(INT_PTR)good);
@@ -89,7 +89,7 @@ static int open_lesson(int i) {
 static int show_solution(void) {
     static wchar_t old[2000],new_[3000]; wchar_t *o=old,*n=new_; const LessonStep *s=lessons[lessonAt].steps+stepAt; int changed_=0;
     if(!s->fix) return 0;
-    switch_view(1); reveal_code();
+    switch_view(1);
     for(PCWSTR p=s->fix;;) {
         PCWSTR end=p?p+wcscspn(p,L"\n"):NULL; int plus=p && *p=='+';
         if(!p || (!plus && n!=new_)) {

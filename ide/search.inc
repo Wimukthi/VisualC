@@ -16,7 +16,7 @@ static wchar_t *bare_text(PCWSTR s) {
 }
 static wchar_t *file_text(const wchar_t *s) {
     size_t n=1; for(PCWSTR p=s;*p;p++) n+=*p=='\r'?2:1;
-    wchar_t *t=n<CAP?malloc(n*sizeof *t):NULL,*q=t; if(!t) return NULL;
+    wchar_t *t=malloc(n*sizeof *t),*q=t; if(!t) return NULL;
     for(;*s;s++) { *q++=*s; if(*s=='\r') *q++='\n'; }
     *q=0; return t;
 }
@@ -35,19 +35,11 @@ static int set_source(int j,PCWSTR text) {
     else { free(pages[j/3].code[j%3-1]); pages[j/3].code[j%3-1]=copy; }
     if(k<0) return 1;
     /* One edit in an open tab keeps its own undo history. */
-    wchar_t *now=bare_text(source[k]),*next=bare_text(text); wcscpy(source[k],text);
-    if(now && next && !editorStale[k]) {
-        if(editors[k]==app->source) reveal_code();
-        int a=(int)wcslen(now),b=(int)wcslen(next),from=0;
-        while(from<a && from<b && now[from]==next[from]) from++;
-        while(a>from && b>from && now[a-1]==next[b-1]) { a--; b--; }
-        next[b]=0; loading++;
-        SendMessageW(editors[k],EM_SETSEL,from,a); SendMessageW(editors[k],EM_REPLACESEL,TRUE,(LPARAM)(next+from)); loading--;
-    }
-    free(now); free(next); return 1;
+    set_source_text(k,text); if(!editorStale[k]) sync_editor(k);
+    return 1;
 }
 static void after_replace(void) {
-    dirty=1; title(); textVersion++; revision++; forget_problems(); needScan=1; regionCount=0;
+    dirty=1; title(); textVersion++; revision++; forget_problems();
     if(view) { highlight(); damage_gutter(); nav_soon(); if(options.diagnostics) SetTimer(frame,47,250,NULL); }
 }
 /* Fills hits[] and returns a message when the search text is wrong. */
@@ -75,20 +67,21 @@ static void drop_swaps(void) {
 }
 /* Everything is prepared first, so a failure leaves all files alone. */
 static PCWSTR replace_files(PCWSTR query,PCWSTR with,int *count) {
-    static wchar_t result[CAP]; PCWSTR error=match_prepare(query); int files=project_files();
+    PCWSTR error=match_prepare(query); int files=project_files();
     *count=0; if(error) return error;
     drop_swaps(); swaps=calloc((size_t)files,sizeof *swaps); if(!swaps) return L"Out of memory.";
     for(int j=0;j<files && !error;j++) {
         if(!searchable(j) || (searchFile>=0 && j!=searchFile)) continue;
         wchar_t *t=bare_text(project_text(j)); if(!t) { error=L"Out of memory."; break; }
-        int n=match_replace_all(t,(int)wcslen(t),with,result,CAP); free(t);
+        int n,length; wchar_t *result=match_replace_all(t,(int)wcslen(t),with,&n,&length); free(t);
         if(n==-1) error=L"Nothing replaced. The expression takes too long.";
-        else if(n==-2) error=L"Nothing replaced. A file would become too long.";
+        else if(n==-2) error=L"Nothing replaced. There is not enough memory.";
         else if(n) {
             Swap s={j,_wcsdup(project_text(j)),file_text(result)};
             swaps[swapCount++]=s; *count+=n;
-            if(!s.before || !s.after) error=L"Nothing replaced. A file would become too long.";
+            if(!s.before || !s.after) error=L"Nothing replaced. There is not enough memory.";
         }
+        free(result);
     }
     if(error) { drop_swaps(); *count=0; return error; }
     for(int i=0;i<swapCount;i++) if(!set_source(swaps[i].file,swaps[i].after)) { swapCount=i; error=L"Out of memory. Some files were not changed."; }
@@ -107,8 +100,8 @@ static int undo_replace(void) {
 static void go_hit(Hit h) {
     if(h.file>=3*forms) open_extra(h.file-3*forms); else goto_page(h.file/3,h.file%3);
     if(!view) return;
-    reveal_code(); SendMessageW(app->source,EM_SETSEL,h.start,h.end); SendMessageW(app->source,EM_SCROLLCARET,0,0);
-    SendMessageW(app->source,EM_HIDESELECTION,FALSE,0); SetFocus(app->source);
+    SendMessageW(app->source,EM_SETSEL,h.start,h.end); SendMessageW(app->source,EM_SCROLLCARET,0,0);
+    SetFocus(app->source);
     note(L"F3 next    •    Shift+F3 previous    •    Ctrl+Shift+H  Find and Replace");
 }
 /* One line of the text around a match, without the indentation. */

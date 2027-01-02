@@ -181,7 +181,7 @@ static void dialog(const Surface *s) {
         else if(same(k,"Frame")) type="GROUPBOX";
         else if(same(k,"TextBox")) { type="EDITTEXT"; style=",ES_AUTOHSCROLL"; }
         else if(same(k,"Edit")) { type="EDITTEXT"; style=",ES_MULTILINE | ES_WANTRETURN | ES_AUTOVSCROLL | WS_VSCROLL"; }
-        else if(same(k,"ListBox")) { type="LISTBOX"; style=",WS_VSCROLL | WS_TABSTOP"; }
+        else if(same(k,"ListBox")) { type="LISTBOX"; style=strncmp(c->name,"icons",5)?",WS_VSCROLL | WS_TABSTOP":",WS_VSCROLL | WS_TABSTOP | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOINTEGRALHEIGHT"; }
         else if(same(k,"ComboBox")) { type="COMBOBOX"; style=",CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP"; }
         else fail("Unsupported dialog control",k);
         fprintf(rc,"    %s ",type);

@@ -140,6 +140,13 @@ The mouse pointer shown over the control. Hand suits anything that can be clicke
 - **Value**: Default, Arrow, Hand, Cross, Text, Wait, Help, Move, No
 - **Found on**: every control except Timer
 
+## Picture
+
+A small picture beside the words of the button, or alone when the button has no words. PNG, JPEG, GIF, BMP or ICO. It is stored inside your program. Change it while running with ui_picture.
+
+- **Value**: A picture file
+- **Found on**: [Button](controls/button.md)
+
 ## Default
 
 Yes lets the Enter key press this button from anywhere on the form. Use it for OK.
@@ -217,6 +224,20 @@ Yes moves long lines to the next row. No scrolls sideways.
 - **Value**: Yes or No
 - **Found on**: [Multiline](controls/edit.md)
 
+## Several lines
+
+Yes starts at the top and moves long text to the next line. No keeps one line in the middle.
+
+- **Value**: Yes or No
+- **Found on**: [Label](controls/label.md)
+
+## Ellipsis
+
+Yes ends text that does not fit with three dots, so nobody takes half a word for the whole.
+
+- **Value**: Yes or No
+- **Found on**: [Label](controls/label.md)
+
 ## Scroll bars
 
 Which scroll bars the multiline box shows.
@@ -272,6 +293,13 @@ Yes shows the picture Windows uses for each drive, folder or kind of file.
 
 - **Value**: Yes or No
 - **Found on**: [DriveListBox](controls/drivelistbox.md), [DirListBox](controls/dirlistbox.md), [FileListBox](controls/filelistbox.md)
+
+## Row height
+
+The height of one item, from 12 to 200. Leave it empty to fit the font. Larger rows are easier to hit with a finger.
+
+- **Value**: A number
+- **Found on**: [ComboBox](controls/combobox.md), [ListBox](controls/listbox.md), [DriveListBox](controls/drivelistbox.md), [DirListBox](controls/dirlistbox.md), [FileListBox](controls/filelistbox.md)
 
 ## Editable
 
@@ -399,20 +427,50 @@ The function that runs on a double-click.
 - **Value**: The name of a C function
 - **Found on**: every control except TextBox, ComboBox, Multiline, Frame, HScrollBar, VScrollBar, Timer, DriveListBox, OLE, ActiveX, TabControl, ProgressBar, Slider, NumberBox, DatePicker, Calendar, RichTextBox, LinkLabel, StatusBar
 
+## On enter
+
+The function that runs when the mouse moves onto the control.
+
+- **Value**: The name of a C function
+- **Found on**: every control except Frame, HScrollBar, VScrollBar, Timer, OLE, ActiveX, StatusBar
+
+## On exit
+
+The function that runs when the mouse leaves the control.
+
+- **Value**: The name of a C function
+- **Found on**: every control except Frame, HScrollBar, VScrollBar, Timer, OLE, ActiveX, StatusBar
+
+## On right
+
+The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu.
+
+- **Value**: The name of a C function
+- **Found on**: every control except Frame, HScrollBar, VScrollBar, Timer, OLE, ActiveX, StatusBar
+
 ## Properties of the form
 
 Click an empty place on the form to see these.
 
 | Property | Description |
 |---|---|
+| **Icon** | The picture in the title bar and the taskbar. The icon of the first form is also the icon of your program file. Choose an ICO, PNG, JPEG or BMP file. VisualC makes all the sizes Windows needs. |
 | **Font** | The typeface for every control without its own. Leave it empty for Segoe UI. |
 | **Font size** | The text height for every control without its own. Leave it empty for 16. |
 | **Back color** | The color of the form. Leave it empty to follow the light or dark theme. |
+| **Text color** | The color of the text on every control without its own. Leave it empty to follow the theme. |
 | **Fixed size** | Yes prevents people from resizing the window. |
+| **Minimum width** | The narrowest the window can get, without its border. Leave it empty to stop at the designed width. |
+| **Minimum height** | The lowest the window can get, without its border. Leave it empty to stop at the designed height. |
+| **Maximum width** | The widest the window can get. Leave it empty for no limit. |
+| **Maximum height** | The tallest the window can get. Leave it empty for no limit. |
 | **Maximized** | Yes opens the window across the whole screen. |
 | **On top** | Yes keeps the window in front of all others. |
 | **Minimize box** | No removes the minimize button from the title bar. |
 | **Maximize box** | No disables the maximize button in the title bar. |
+| **Close box** | No turns off the close button and Alt+F4. Give people another way out, for example a button that calls ui_close. |
+| **Title bar** | No removes the title bar and the border, for a splash screen or a small tool. Drag an empty spot of the form to move it. |
+| **In taskbar** | No keeps the window out of the taskbar. |
 | **Opacity** | How solid the window is, from 20 to 100 percent. Empty means solid. |
 | **On load** | The function that runs once, before the form appears. Set starting values here. |
 | **On close** | The function that runs when the window is about to close. Call ui_cancel in it to keep the window open. |

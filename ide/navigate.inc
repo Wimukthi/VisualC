@@ -2,49 +2,70 @@
    form, its controls and its menu. The right one holds the events of that
    object. Bold events already have code. Choosing an event goes to its
    function and writes an empty one when it is missing. */
-enum { NAV_GENERAL=-2, NAV_FORM=-1, NAV_MENU=-3, NAV_ROWS=600 };
-typedef struct { int name,length,open,close; } Function;
+enum { NAV_GENERAL=-2, NAV_FORM=-1, NAV_MENU=-3, NAV_ROWS=1200, NAV_BLOCK=500 };
+typedef struct { int row,name,length,open,close; } Function; /* row is where the line of the name starts. */
 typedef struct { wchar_t label[72],fn[64]; int type,at; } EventRow;
 enum { EV_TOP, EV_FUNCTION, EV_MAIN, EV_CONTROL, EV_FORM, EV_MENU };
-static Function functions[NAV_ROWS];
+static Function *functions; static int functionRoom;
 static EventRow navRows[NAV_ROWS];
 static HWND navObject,navEvent;
-static int functionCount,navCount,navChosen=NAV_GENERAL,navPinned,navScanned=-1;
+static int functionCount,navCount,navChosen=NAV_GENERAL,navPinned;
 static wchar_t navPin[64];
 static unsigned objectSum,eventSum;
-static void scan_functions(int n) {
-    int brace=0,paren=0,word=-1,size=0,name=-1,length=0,fresh=1;
-    functionCount=0;
-    for(int i=0;i<n;) {
-        wchar_t c=codeText[i];
-        if(c=='\r') { fresh=1; i++; continue; }
-        if(c=='#' && fresh) { while(i<n && (codeText[i]!='\r' || codeText[i-1]=='\\')) i++; continue; }
-        if(c!=' ' && c!='\t') fresh=0;
-        if(wordch(c)) { word=i; while(i<n && wordch(codeText[i])) i++; size=i-word; continue; }
-        if(c=='(') { if(!brace && !paren && name<0 && word>=0) { name=word; length=size; } paren++; }
-        else if(c==')') paren=max(0,paren-1);
-        else if((c==';' || c=='=') && !brace && !paren) name=-1;
-        else if(c=='{') {
-            if(!brace && name>=0 && functionCount<NAV_ROWS-2) functions[functionCount++]=(Function){name,length,i,n};
-            else if(!brace) name=-1;
+/* The search for functions runs in short turns, so a long file never holds
+   up the typing. An edit only repeats the part behind it. */
+static struct { const Code *of; int version,i,brace,paren,word,size,name,length,fresh; } scan;
+static void scan_from(int at) { scan.i=at; scan.brace=scan.paren=scan.size=scan.length=0; scan.word=scan.name=-1; scan.fresh=!at; }
+static void functions_edited(void) {
+    Code *c=shown_code(); if(scan.of!=c || scan.version!=c->version-1) return;
+    scan.version=c->version; if(scan.i<=c->editAt) return;
+    while(functionCount && functions[functionCount-1].close>=c->editAt) functionCount--;
+    scan_from(functionCount?functions[functionCount-1].close+1:0);
+}
+/* Returns 1 when the whole text is known. */
+static int scan_functions(int ms) {
+    const Code *c=shown_code(); int n=c->size,i; ULONGLONG began=GetTickCount64();
+    if(scan.of!=c || scan.version!=c->version) { scan.of=c; scan.version=c->version; functionCount=0; scan_from(0); }
+    int brace=scan.brace,paren=scan.paren,word=scan.word,size=scan.size,name=scan.name,length=scan.length,fresh=scan.fresh;
+    for(i=scan.i;i<n;) {
+        static unsigned lines_;
+        wchar_t k=letter_of(c,i);
+        if(k=='\r') { fresh=1; i++; if(!(++lines_&255) && GetTickCount64()-began>=(ULONGLONG)ms) break; continue; }
+        if(k=='#' && fresh) { while(i<n && (letter_of(c,i)!='\r' || letter_of(c,i-1)=='\\')) i++; continue; }
+        if(k!=' ' && k!='\t') fresh=0;
+        if(wordch(k)) { word=i; while(i<n && wordch(letter_of(c,i))) i++; size=i-word; continue; }
+        if(k=='(') { if(!brace && !paren && name<0 && word>=0) { name=word; length=size; } paren++; }
+        else if(k==')') paren=max(0,paren-1);
+        else if((k==';' || k=='=') && !brace && !paren) name=-1;
+        else if(k=='{') {
+            if(!brace && name>=0) {
+                if(functionCount==functionRoom) { int room=functionRoom?2*functionRoom:256; Function *more=realloc(functions,(size_t)room*sizeof *more); if(!more) { i=n; break; } functions=more; functionRoom=room; }
+                Function *f=functions+functionCount++; *f=(Function){begin_of(c,row_of(c,name)),name,min(63,length),i,INT_MAX};
+            } else if(!brace) name=-1;
             brace++;
-        } else if(c=='}' && brace) {
+        } else if(k=='}' && brace) {
             if(!--brace) { if(name>=0 && functionCount) functions[functionCount-1].close=i; name=-1; word=-1; paren=0; }
         }
         i=skip_literal(i,n);
     }
+    scan.i=i; scan.brace=brace; scan.paren=paren; scan.word=word; scan.size=size; scan.name=name; scan.length=length; scan.fresh=fresh;
+    return i>=n;
 }
+static PCWSTR function_name(int i,wchar_t *out) { copy_text(shown_code(),functions[i].name,functions[i].name+functions[i].length,out); return out; }
 static int function_named(PCWSTR s) {
-    int n=(int)wcslen(s);
-    for(int i=0;i<functionCount;i++) if(functions[i].length==n && !wcsncmp(codeText+functions[i].name,s,n)) return i;
+    int n=(int)wcslen(s); const Code *c=shown_code(); wchar_t text[64];
+    for(int i=0;i<functionCount && n;i++) if(functions[i].length==n && letter_of(c,functions[i].name)==*s && !wcscmp(function_name(i,text),s)) return i;
     return -1;
 }
 static int function_at(int pos) {
-    for(int i=0;i<functionCount;i++) {
-        int from=functions[i].name; while(from && codeText[from-1]!='\r') from--;
-        if(pos>=from && pos<=functions[i].close) return i;
-    }
-    return -1;
+    int lo=0,hi=functionCount; while(lo<hi) { int mid=(lo+hi)/2; if(functions[mid].row<=pos) lo=mid+1; else hi=mid; }
+    return lo && pos<=functions[lo-1].close?lo-1:-1;
+}
+static int navInside=-1;
+static PCWSTR event_label(const SheetRow *r) {
+    static const struct { size_t at; PCWSTR label; } names[]={{offsetof(Widget,focus),L"Focus"},{offsetof(Widget,leave),L"Leave"},{offsetof(Widget,twice),L"Double-click"},{offsetof(Widget,enter),L"Enter"},{offsetof(Widget,depart),L"Exit"}};
+    for(size_t i=0;i<_countof(names);i++) if(names[i].at==r->at) return names[i].label;
+    return L"Right-click";
 }
 static EventRow *nav_add(int type,int at,PCWSTR label,PCWSTR fn) {
     if(navCount>=NAV_ROWS) return navRows+NAV_ROWS-1;
@@ -69,10 +90,9 @@ static void events_of(int object) {
     navCount=0;
     if(object==NAV_GENERAL) {
         nav_add(EV_TOP,0,L"(Declarations)",L"");
-        for(int i=0;i<functionCount;i++) {
-            wchar_t name[64]; swprintf_s(name,64,L"%.*s",min(63,functions[i].length),codeText+functions[i].name);
-            nav_add(EV_FUNCTION,i,name,name);
-        }
+        /* Files with very many functions list the ones around the caret. */
+        int from=functionCount>NAV_ROWS-2?max(0,(max(navInside,0)/NAV_BLOCK-1)*NAV_BLOCK):0;
+        for(int i=from;i<functionCount && navCount<NAV_ROWS-1;i++) { wchar_t name[64]; function_name(i,name); nav_add(EV_FUNCTION,i,name,name); }
     } else if(object==NAV_MENU) menu_rows();
     else if(object==NAV_FORM) {
         nav_add(EV_FORM,(int)offsetof(Design,load),L"Load",doc.load); nav_add(EV_FORM,(int)offsetof(Design,close),L"Close",doc.close);
@@ -82,7 +102,7 @@ static void events_of(int object) {
         wcscpy(name,tools[k].event); name[0]=(wchar_t)towupper(name[0]);
         if(k!=8) nav_add(EV_MAIN,0,name,a->event[0]=='-'?L"":a->event);
         for(size_t i=0;i<_countof(controlRows);i++) if(controlRows[i].kind==EVENTROW && applies(controlRows+i,k))
-            nav_add(EV_CONTROL,(int)controlRows[i].at,controlRows[i].at==offsetof(Widget,twice)?L"Double-click":controlRows[i].at==offsetof(Widget,focus)?L"Focus":L"Leave",(PCWSTR)((const char *)a+controlRows[i].at));
+            nav_add(EV_CONTROL,(int)controlRows[i].at,event_label(controlRows+i),(PCWSTR)((const char *)a+controlRows[i].at));
     }
 }
 static int object_of(PCWSTR fn) {
@@ -97,13 +117,12 @@ static int object_of(PCWSTR fn) {
 static unsigned add_sum(unsigned h,PCWSTR s) { for(;*s;s++) h=(h^*s)*16777619u; return (h^1)*16777619u; }
 static void refresh_navigation(void) {
     if(!view || !navObject) return;
-    int n=editor_text(),at=clamp(caret(),0,n);
-    if(navScanned!=textVersion) { scan_functions(n); navScanned=textVersion; }
-    int row=source_row(at,(int)SendMessageW(app->source,EM_EXLINEFROMCHAR,0,at));
+    int at=caret(),row=row_of(shown_code(),at);
     if(row!=navLine) { navLine=row; damage_gutter(); }
+    if(!scan_functions(6)) { SetTimer(frame,62,15,NULL); return; }
     if(!options.lists || SendMessageW(navObject,CB_GETDROPPEDSTATE,0,0) || SendMessageW(navEvent,CB_GETDROPPEDSTATE,0,0)) return;
-    int inside=function_at(at),forms_here=view==1 && hostFile<0 && !plain(); wchar_t fn[64]=L"";
-    if(inside>=0) swprintf_s(fn,64,L"%.*s",min(63,functions[inside].length),codeText+functions[inside].name);
+    int inside=navInside=function_at(at),forms_here=view==1 && hostFile<0 && !plain(); wchar_t fn[64]=L"";
+    if(inside>=0) function_name(inside,fn);
     if(navPinned && (wcscmp(fn,navPin) || navChosen>=doc.count || !forms_here)) navPinned=0;
     if(!navPinned) navChosen=object_of(fn);
     unsigned sum=add_sum(2166136261u,forms_here?*doc.menu?L"m":L"f":L"g");
@@ -122,11 +141,11 @@ static void refresh_navigation(void) {
         for(int i=0;i<navCount;i++) SendMessageW(navEvent,CB_ADDSTRING,0,(LPARAM)navRows[i].label);
     }
     int pick=-1;
-    for(int i=0;i<navCount && pick<0;i++) if(*fn?!wcscmp(navRows[i].fn,fn):navRows[i].type==EV_TOP) pick=i;
+    for(int i=0;i<navCount && pick<0;i++) if(*fn?navRows[i].type==EV_FUNCTION?navRows[i].at==inside:!wcscmp(navRows[i].fn,fn):navRows[i].type==EV_TOP) pick=i;
     if(SendMessageW(navEvent,CB_GETCURSEL,0,0)!=pick) SendMessageW(navEvent,CB_SETCURSEL,(WPARAM)pick,0);
 }
 static void jump_to(int pos) {
-    reveal_code(); SendMessageW(app->source,EM_SETSEL,pos,pos); SendMessageW(app->source,EM_SCROLLCARET,0,0); SetFocus(app->source);
+    SendMessageW(app->source,EM_SETSEL,pos,pos); SendMessageW(app->source,EM_SCROLLCARET,0,0); SetFocus(app->source);
 }
 /* Give an event its function, then show it. */
 static void choose_event(int i) {
@@ -135,7 +154,7 @@ static void choose_event(int i) {
     wcscpy(fn,e.fn);
     if(!*fn) {
         PCWSTR owner=navChosen>=0?doc.controls[navChosen].name:L"form";
-        PCWSTR word=e.type==EV_MAIN?tools[type_of(doc.controls[navChosen].kind)].event:e.at==(int)offsetof(Widget,twice) && e.type==EV_CONTROL?L"double":e.label;
+        PCWSTR word=e.type==EV_MAIN?tools[type_of(doc.controls[navChosen].kind)].event:e.type==EV_CONTROL && e.at==(int)offsetof(Widget,twice)?L"double":e.type==EV_CONTROL && e.at==(int)offsetof(Widget,right)?L"right":e.label;
         swprintf_s(fn,100,L"%s_%s",owner,word); _wcslwr_s(fn,100);
         if(wcslen(fn)>63) { note(L"Shorten the control name first"); return; }
         remember();
@@ -143,7 +162,7 @@ static void choose_event(int i) {
         else wcscpy((wchar_t *)(void *)((e.type==EV_FORM?(char *)&doc:(char *)(doc.controls+navChosen))+e.at),fn);
         changed();
     }
-    if(e.type==EV_FUNCTION) { int k=function_named(fn); if(k>=0) { int open=functions[k].open+1; while(iswspace(codeText[open])) open++; jump_to(open); } return; }
+    if(e.type==EV_FUNCTION) { wchar_t now[64]; if(e.at<functionCount && !wcscmp(function_name(e.at,now),fn)) { int open=functions[e.at].open+1; while(iswspace(letter(open))) open++; jump_to(open); } return; }
     capture_source(); navPinned=0; show_handler(fn); refresh_navigation();
 }
 static void choose_navigation(int which) {
@@ -152,7 +171,7 @@ static void choose_navigation(int which) {
     if(which) { if(i<navCount) choose_event(i); return; }
     navChosen=(int)SendMessageW(navObject,CB_GETITEMDATA,(WPARAM)i,0);
     int inside=function_at(caret()); *navPin=0;
-    if(inside>=0) swprintf_s(navPin,64,L"%.*s",min(63,functions[inside].length),codeText+functions[inside].name);
+    if(inside>=0) function_name(inside,navPin);
     events_of(navChosen);
     if(navChosen==NAV_GENERAL) { jump_to(0); return; }
     /* An object with code opens at its first event. Otherwise wait for a choice. */
@@ -199,9 +218,12 @@ static void arrange_navigation(void) {
 static int in_badge(int x,int y) { return nav_height() && cw>620 && x>cw-BADGE_WIDTH && y>TAB_HEIGHT && y<TAB_HEIGHT+2+nav_height(); }
 static void paint_navigation(HDC dc) {
     if(!nav_height()) return;
-    box(dc,0,TAB_HEIGHT+1,cw,nav_height()+1,panel); box(dc,0,TAB_HEIGHT+1+nav_height(),cw,1,line);
+    /* A shade between the code and the panels, so the strip ends where the code ends. */
+    COLORREF strip=blue==ink?panel:blend(tile,back,45);
+    box(dc,0,TAB_HEIGHT+1,cw,nav_height()+1,strip); box(dc,0,TAB_HEIGHT+1+nav_height(),cw,1,line);
     if(cw<=620) return;
     int errors,warnings; wchar_t s[80]; count_problems(&errors,&warnings);
+    if(editor_text()>CHECKED_LIVE && problemView!=view) { label(dc,cw-BADGE_WIDTH+6,TAB_HEIGHT+2,BADGE_WIDTH-18,nav_height(),L"Large file, no live check",muted,1); return; }
     if(problemPage!=active || problemView!=view) return;
     if(!errors && !warnings) wcscpy(s,L"✓  No problems");
     else if(errors && warnings) swprintf_s(s,80,L"● %d  error%s    ▲ %d",errors,errors>1?L"s":L"",warnings);

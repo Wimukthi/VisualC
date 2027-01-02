@@ -56,6 +56,8 @@ Choose a control on the left and an event on the right. VisualC writes the funct
 |---|---|
 | **33 controls**, from buttons to tabs, tables and calendars, all with a dark mode | [See them all](docs/reference.md#controls) |
 | **Properties with explanations** for fonts, colors, limits, tooltips and events | [Design a form](docs/designer.md) |
+| **A fast editor** that stays quick in files with millions of lines | [Write code](docs/code-editor.md) |
+| **Your own workspace**: move and resize panels, choose the toolbar buttons | [Arrange VisualC](docs/designer.md#arrange-visualc-itself) |
 | **Search and replace** in the whole project, with regular expressions | [Find and replace](docs/code-editor.md#find-and-replace) |
 | **A debugger** with breakpoints, single steps and variables | [Find bugs](docs/debugging.md) |
 | **Twelve color schemes**, your own fonts and colors, automatic saving | [Settings](docs/settings.md) |

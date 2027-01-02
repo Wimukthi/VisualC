@@ -6,6 +6,7 @@ static HBITMAP sprites;
 static int iconSize;
 static COLORREF iconPanel,iconInk;
 enum { PIN_ICON=96, FLOAT_ICON, ICONS=LAST_COMMAND };
+static int artless; /* The last command had no picture of its own. */
 static void art(HDC dc,int id) {
     COLORREF b=RGB(255,0,0),m=RGB(0,255,0),clear=0;
 #define F(c) SetDCBrushColor(dc,c)
@@ -85,7 +86,7 @@ static void art(HDC dc,int id) {
     case 79: R(b,4,6,16,12); O(b,4,14,16,8); O(m,4,2,16,8); R(clear,4,12,16,2); break;
     /* Commands that previously only appeared in text menus can now be
        placed on either strip. Give them a visible generic command glyph. */
-    default: B(3,4,18,16); R(m,6,8,12,2); R(m,6,13,8,2); break;
+    default: artless=1; B(3,4,18,16); R(m,6,8,12,2); R(m,6,13,8,2); break;
     case 82: R(b,2,8,20,14); R(clear,4,10,16,10); R(b,2,3,8,6); R(m,12,4,8,3); break;
     case 83: B(1,7,22,10); R(m,4,10,10,4); break;
     case 84: R(b,1,11,22,2); O(m,9,7,10,10); break;
@@ -106,6 +107,7 @@ static void art(HDC dc,int id) {
 #undef R
 #undef F
 }
+static int generic_icon(int id) { artless=0; art(NULL,id); return artless; }
 static void prepare_icons(void) {
     int n=dip(21),s=n*4;
     if (sprites && iconSize==n && iconPanel==panel && iconInk==ink) return;

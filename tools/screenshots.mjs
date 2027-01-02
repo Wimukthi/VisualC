@@ -15,7 +15,7 @@ const example=readdirSync('build').filter(d=>/^fixture\d+_\d+$/.test(d))
 if(!example?.time) throw Error('Run check.cmd with VISUALC_DOCS=1 to capture the extension example');
 const names=['designer','editor','about','controls','project','self','shell-design','dialog-design','extensions',
     'options','options-editor','options-colors','options-errors','options-designer','options-projects','functions','events','quickfix','problems','suggest','scheme',
-    'properties','booking','bookbox','msgbox','inputbox','gallery','gallery2','gallery-light','gallery-design','widgets','newproject','console','service','safety','mistake','lesson','lesson-catch','lesson-circles','dlg-control','dlg-form','dlg-menu','replace'];
+    'properties','booking','bookbox','msgbox','inputbox','gallery','gallery2','gallery-light','gallery-design','widgets','newproject','console','service','safety','mistake','lesson','lesson-catch','lesson-circles','dlg-control','dlg-form','dlg-menu','replace','dock-bottom','customize','log','closed','looks','looks-app'];
 // Encode a rectangle of BGRA pixels. Left and top default to the whole picture.
 function encode(raw,name,x0=0,y0=0,x1=raw.readInt32LE(),y1=raw.readInt32LE(4)) {
     const stride=raw.readInt32LE(),width=x1-x0,height=y1-y0,image=Buffer.alloc((1+width*3)*height);

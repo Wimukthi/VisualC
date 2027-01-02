@@ -1,29 +1,29 @@
-Control Options|1 728 584 50 50 1 1 @dialog 106
-Label label0 32 24 660 28 - - APPEARANCE
-CheckBox field601 32 58 160 32 - - Enabled
-CheckBox field602 200 58 160 32 - - Visible
-CheckBox field603 368 58 160 32 - - Read only
-CheckBox field604 536 58 160 32 - - Bold text
-Label label1 32 110 160 28 - - Text alignment
-ComboBox field605 200 104 306 34 - -
-Label label2 32 160 160 28 - - Font size
-TextBox field606 200 154 120 34 - -
-Label label3 336 160 356 28 - - 6 to 200. Empty uses 16.
-Label label4 32 210 160 28 - - Text color
-TextBox field607 200 204 120 34 - -
-Button field608 336 200 136 42 - - Choose…
-Label label5 32 266 660 28 - - KEYBOARD AND EVENTS
-Label label6 32 310 160 28 - - Tab position
-TextBox field609 200 304 120 34 - -
-Label label7 336 310 356 28 - - Low numbers come first.
-Label label8 32 360 160 28 - - Gets focus
-TextBox field610 200 354 306 34 - -
-Label label9 32 410 160 28 - - Loses focus
-TextBox field611 200 404 306 34 - -
-Label label10 32 460 160 28 - - Double-click
-TextBox field612 200 454 306 34 - -
-Label label11 520 360 180 28 - - Name a C function.
-Label label12 520 410 180 28 - - It is added to
-Label label13 520 460 180 28 - - your source file.
-Button ok 410 516 136 42 - - OK
-Button cancel 560 516 136 42 - - Cancel
+Control Options|1 600 414 50 50 1 1 @dialog 106
+Label label0 20 12 560 22 - - APPEARANCE
+CheckBox field601 20 36 132 26 - - Enabled
+CheckBox field602 160 36 132 26 - - Visible
+CheckBox field603 300 36 132 26 - - Read only
+CheckBox field604 440 36 132 26 - - Bold text
+Label label1 20 74 100 22 - - Text alignment
+ComboBox field605 124 70 236 30 - -
+Label label2 20 110 100 22 - - Font size
+TextBox field606 124 106 100 30 - -
+Label label3 236 110 340 22 - - 6 to 200. Empty uses 16.
+Label label4 20 146 100 22 - - Text color
+TextBox field607 124 142 100 30 - -
+Button field608 236 140 100 34 - - Choose…
+Label label5 20 186 560 22 - - KEYBOARD AND EVENTS
+Label label6 20 216 100 22 - - Tab position
+TextBox field609 124 212 100 30 - -
+Label label7 236 216 340 22 - - Low numbers come first.
+Label label8 20 252 100 22 - - Gets focus
+TextBox field610 124 248 236 30 - -
+Label label9 20 288 100 22 - - Loses focus
+TextBox field611 124 284 236 30 - -
+Label label10 20 324 100 22 - - Double-click
+TextBox field612 124 320 236 30 - -
+Label label11 372 252 212 22 - - Name a C function.
+Label label12 372 288 212 22 - - It is added to
+Label label13 372 324 212 22 - - your source file.
+Button ok 372 368 100 34 - - OK
+Button cancel 480 368 100 34 - - Cancel

@@ -105,6 +105,8 @@ COMMAND(moreprops,MOREPROPS,"More Properties…","Ctrl+Enter","Opens the most us
 COMMAND(formopts,FORMOPTS,"Form Options…","","Size and events of the form.")
 COMMAND(appmenu,APPMENU,"Application Menu…","","Writes the menu bar of your program.")
 COMMAND(projfiles,PROJFILES,"Source Files…","","Adds, opens and removes source files.")
+COMMAND(closeproject,CLOSEPROJECT,"Close Project","","Closes the project and shows the start page.")
+COMMAND(customize,CUSTOMIZE,"Customize Toolbars…","","Chooses the buttons of the toolbars and their order.")
 COMMAND(removeform,REMOVEFORM,"Remove Form…","","Deletes this form and its code from the project.")
 COMMAND(recent,RECENT,"Recent Projects…","","Lists the projects you opened last.")
 COMMAND(replacetext,REPLACETEXT,"Replace…","Ctrl+H","Searches the code and replaces the matches.")

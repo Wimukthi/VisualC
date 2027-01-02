@@ -47,6 +47,9 @@ if (!ui_db_save(form->data1)) MsgBox(ui_db_error(form->data1), vcExclamation);
 | Focus | `data1_focus` | The function that runs when the control gets the keyboard focus. The arrow writes it for you. |
 | Leave | `data1_leave` | The function that runs when the focus moves away. A good place to check what was typed. |
 | Double-click | `data1_double` | The function that runs on a double-click. |
+| Enter | `data1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `data1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `data1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

@@ -34,12 +34,15 @@ void open_self(void);
 int can_close(Main *);
 void ide_layout(UINT,HFONT,COLORREF,COLORREF,COLORREF,COLORREF,COLORREF);
 int ide_message(UINT,WPARAM,LPARAM);
+void ide_paint(HDC);
 int ide_key(MSG *);
 int designer_test(void);
 int advanced_test(void);
 int semantic_test(void);
 int integration_test(void);
 int paint_test(void);
+int workspace_test(void);
+int code_test(void);
 int visual_test(void);
 int project_test(void);
 int feature_test(void);
@@ -73,7 +76,7 @@ static int px(int dip) { return MulDiv(dip,(int)dpi,96); }
 enum {
     P_DISABLED=1, P_HIDDEN=2, P_READONLY=4, P_BOLD=8, P_ITALIC=16, P_UNDERLINE=32, P_STRIKE=64, P_SKIP=128,
     P_PASSWORD=256, P_DIGITS=512, P_SELECT=1024, P_WRAP=2048, P_CHECKED=4096, P_SORTED=8192, P_MANY=16384,
-    P_EDITABLE=32768, P_DEFAULT=65536, P_CANCEL=131072, P_SHOW=262144, P_BUSY=524288, P_PLAIN=1048576, P_FONT=P_BOLD|P_ITALIC|P_UNDERLINE|P_STRIKE
+    P_EDITABLE=32768, P_DEFAULT=65536, P_CANCEL=131072, P_SHOW=262144, P_BUSY=524288, P_PLAIN=1048576, P_DOTS=2097152, P_FONT=P_BOLD|P_ITALIC|P_UNDERLINE|P_STRIKE
 };
 #ifndef VC_FONT
 #define VC_FONT L"Segoe UI"
@@ -98,7 +101,9 @@ static COLORREF ink_of(HWND c,COLORREF usual) {
     if(!IsWindowEnabled(c)) return RGB((GetRValue(fg)+GetRValue(bg))/2,(GetGValue(fg)+GetGValue(bg))/2,(GetBValue(fg)+GetBValue(bg))/2);
     return rgb?stored(rgb):usual;
 }
-#ifdef VC_FIXED
+#ifdef VC_NOBAR
+#define FORM_FRAME (WS_POPUP|WS_SYSMENU|WS_MINIMIZEBOX)
+#elif defined(VC_FIXED)
 #define FORM_FRAME (WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX)
 #else
 #define FORM_FRAME WS_OVERLAPPEDWINDOW
@@ -334,6 +339,9 @@ static void palette(HWND w) {
 #ifdef VC_BACK
     else { bg=stored(VC_BACK); fg=readable(bg); }
 #endif
+#ifdef VC_INK
+    if(!contrast) fg=stored(VC_INK);
+#endif
     DeleteObject(surface); DeleteObject(paper);
     surface=CreateSolidBrush(bg); paper=CreateSolidBrush(field);
 #if defined(VC_MENU) || defined(IDE)
@@ -399,6 +407,7 @@ static void layout(HWND w, UINT scale) {
         /* The closed list is as tall as it was drawn. */
         if (i->kind==ComboBox || i->kind==DriveListBox) SendMessageW(c,CB_SETITEMHEIGHT,(WPARAM)-1,max(px(14),px(i->h)-px(6)));
         if (i->kind==DriveListBox && !(i->style&P_PLAIN)) SendMessageW(c,CB_SETITEMHEIGHT,0,px(26));
+        if (i->line) SendMessageW(c,i->kind==ComboBox || i->kind==DriveListBox?CB_SETITEMHEIGHT:LB_SETITEMHEIGHT,0,px(i->line));
 #endif
     }
     #ifdef IDE
@@ -427,11 +436,32 @@ static void draw_button(DRAWITEMSTRUCT *d) {
     GetWindowTextW(d->hwndItem,s,256);
     int align=item?item->align:0;
     if(align==1 || align==3) InflateRect(&r,-px(10),0);
+    HBITMAP picture=GetPropW(d->hwndItem,L"VCImage");
+    if(picture) {
+        /* The picture stands beside the words, and both move as one. */
+        BITMAP bm; GetObjectW(picture,sizeof bm,&bm); SIZE words={0}; if(*s) GetTextExtentPoint32W(dc,s,(int)wcslen(s),&words);
+        int high=max(1,min(px(bm.bmHeight),r.bottom-r.top-px(10))),wide=max(1,MulDiv(high,bm.bmWidth,bm.bmHeight)),room=r.right-r.left-px(8);
+        if(wide>room) { wide=max(1,room); high=max(1,MulDiv(wide,bm.bmHeight,bm.bmWidth)); }
+        int gap=*s?px(8):0,all=wide+gap+words.cx,x=align==1?r.left:align==3?r.right-all:r.left+(r.right-r.left-all)/2; x=max(x,r.left+px(4));
+        HDC mem=CreateCompatibleDC(dc); HGDIOBJ old=SelectObject(mem,picture); SetStretchBltMode(dc,HALFTONE);
+        AlphaBlend(dc,x,(r.top+r.bottom-high)/2,wide,high,mem,0,0,bm.bmWidth,bm.bmHeight,(BLENDFUNCTION){AC_SRC_OVER,0,(BYTE)(disabled?110:255),AC_SRC_ALPHA});
+        SelectObject(mem,old); DeleteDC(mem); r.left=x+wide+gap; align=1;
+    }
     DrawTextW(dc,s,-1,&r,(align==1?DT_LEFT:align==3?DT_RIGHT:DT_CENTER)|DT_VCENTER|DT_SINGLELINE);
-    if(align==1 || align==3) InflateRect(&r,px(10),0);
+    r=d->rcItem;
     if (d->itemState&ODS_FOCUS) { InflateRect(&r,-px(4),-px(4)); DrawFocusRect(dc,&r); }
     RestoreDC(dc,saved);
 }
+#ifdef VC_ICON
+static void form_icon(HWND w,UINT scale) {
+    static HICON icons[2];
+    for(int i=0;i<2;i++) {
+        int n=GetSystemMetricsForDpi(i?SM_CXICON:SM_CXSMICON,scale);
+        HICON next=LoadImageW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(VC_FORM==VC_START?1:10+VC_ICON),IMAGE_ICON,n,n,0); if(!next) continue;
+        SendMessageW(w,WM_SETICON,i?ICON_BIG:ICON_SMALL,(LPARAM)next); if(icons[i]) DestroyIcon(icons[i]); icons[i]=next;
+    }
+}
+#endif
 #ifdef IDE
 static HICON ideIcons[2];
 static void set_icons(HWND w,UINT scale) {
@@ -486,12 +516,29 @@ static void theme_popups(void) {
     if(flush) flush();
 }
 #endif
+#ifdef VC_MICE
+/* The mouse comes, goes and presses its right button. */
+static LRESULT CALLBACK mouse_events(HWND c,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR id,DWORD_PTR data) {
+    const Item *i=(const Item *)data;
+    if(msg==WM_NCDESTROY) RemoveWindowSubclass(c,mouse_events,id);
+    else if(msg==WM_MOUSEMOVE && !GetPropW(c,L"VCInside")) {
+        TRACKMOUSEEVENT t={sizeof t,TME_LEAVE,c,0}; TrackMouseEvent(&t);
+        SetPropW(c,L"VCInside",(HANDLE)1); if(i->enter) i->enter(&form);
+    } else if(msg==WM_MOUSELEAVE && RemovePropW(c,L"VCInside") && i->depart) i->depart(&form);
+    else if(msg==WM_CONTEXTMENU && i->right) { i->right(&form); return 0; }
+    return DefSubclassProc(c,msg,wp,lp);
+}
+#endif
 /* Apply the properties that need messages rather than window styles. */
 static void set_up(HWND c,const Item *i) {
     if(i->color) SetPropW(c,L"VCColor",(HANDLE)(INT_PTR)i->color);
     if(i->back) SetPropW(c,L"VCBack",(HANDLE)(INT_PTR)i->back);
     if(i->tag) SetPropW(c,L"VCTag",(HANDLE)i->tag);
     if((i->kind==DriveListBox || i->kind==DirListBox || i->kind==FileListBox) && !(i->style&P_PLAIN)) SetPropW(c,L"VCIcons",(HANDLE)1);
+    if(i->kind==Button && (i->picture || i->image)) vc_picture(c,i->picture?i->picture:L"",i->image);
+#ifdef VC_MICE
+    if(i->enter || i->depart || i->right) SetWindowSubclass(c,mouse_events,77,(DWORD_PTR)i);
+#endif
     if(i->kind==ComboBox || i->kind==DriveListBox) {
         if(i->cue) { SendMessageW(c,CB_SETCUEBANNER,0,(LPARAM)i->cue); SetPropW(c,L"VCCue",(HANDLE)i->cue); }
         if(i->limit) SendMessageW(c,CB_LIMITTEXT,i->limit,0);
@@ -609,7 +656,7 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             DWORD style=i->style&P_SKIP?0:WS_TABSTOP;
             PCWSTR cls=L"BUTTON";
             switch (i->kind) {
-            case Label: cls=L"STATIC"; style=(i->align==1?SS_LEFT:i->align==3?SS_RIGHT:SS_CENTER)|SS_CENTERIMAGE|SS_NOPREFIX|SS_NOTIFY; break;
+            case Label: cls=L"STATIC"; style=(i->align==1?SS_LEFT:i->align==3?SS_RIGHT:SS_CENTER)|(i->style&P_WRAP?SS_EDITCONTROL:SS_CENTERIMAGE)|(i->style&P_DOTS?SS_ENDELLIPSIS:0)|SS_NOPREFIX|SS_NOTIFY; break;
             case Button: style|=BS_OWNERDRAW; break;
             case Radio: style|=BS_AUTORADIOBUTTON; if(!j || items[j-1].kind!=Radio || items[j-1].page!=i->page) style|=WS_GROUP; break;
             case CheckBox: style|=BS_AUTOCHECKBOX; break;
@@ -770,11 +817,29 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         return 0;
     }
     case WM_GETMINMAXINFO: {
-        RECT r={0,0,px(WIDTH_DIP),px(HEIGHT_DIP)};
+#ifndef VC_LEAST_WIDTH
+#define VC_LEAST_WIDTH WIDTH_DIP
+#endif
+#ifndef VC_LEAST_HEIGHT
+#define VC_LEAST_HEIGHT HEIGHT_DIP
+#endif
+        RECT r={0,0,px(VC_LEAST_WIDTH),px(VC_LEAST_HEIGHT)}; MINMAXINFO *limits=(MINMAXINFO *)lp;
         AdjustWindowRectExForDpi(&r,FORM_STYLE,HAS_MENU,0,dpi);
-        ((MINMAXINFO *)lp)->ptMinTrackSize=(POINT){r.right-r.left,r.bottom-r.top};
+        limits->ptMinTrackSize=(POINT){r.right-r.left,r.bottom-r.top};
+        /* What the border and the title add to the inside. */
+        int edgeX=r.right-r.left-px(VC_LEAST_WIDTH),edgeY=r.bottom-r.top-px(VC_LEAST_HEIGHT); (void)edgeX; (void)edgeY;
+#ifdef VC_MOST_WIDTH
+        limits->ptMaxTrackSize.x=max(limits->ptMinTrackSize.x,px(VC_MOST_WIDTH)+edgeX);
+#endif
+#ifdef VC_MOST_HEIGHT
+        limits->ptMaxTrackSize.y=max(limits->ptMinTrackSize.y,px(VC_MOST_HEIGHT)+edgeY);
+#endif
         return 0;
     }
+#ifdef VC_NOBAR
+    /* Without a title bar every empty spot moves the window. */
+    case WM_NCHITTEST: { LRESULT at=DefWindowProcW(w,msg,wp,lp); return at==HTCLIENT?HTCAPTION:at; }
+#endif
     case WM_SIZE:
         if (wp!=SIZE_MINIMIZED && normal) {
             layout(w,dpi);
@@ -788,6 +853,9 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
 #ifdef IDE
         set_icons(w,HIWORD(wp));
 #endif
+#ifdef VC_ICON
+        form_icon(w,HIWORD(wp));
+#endif
         layout(w,HIWORD(wp));
         SetWindowPos(w,NULL,r->left,r->top,r->right-r->left,r->bottom-r->top,SWP_NOZORDER|SWP_NOACTIVATE);
         return 0;
@@ -797,9 +865,19 @@ static LRESULT CALLBACK events(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         break;
 #ifdef IDE
     case WM_ERASEBKGND: return 1;
+    /* Windows shows new parts of a window in white until they are painted.
+       Paint them at once, because the next message may have to wait. */
+    case WM_WINDOWPOSCHANGED: {
+        const WINDOWPOS *at=(const WINDOWPOS *)lp; int shown=(at->flags&SWP_SHOWWINDOW)!=0,sized=!(at->flags&SWP_NOSIZE);
+        LRESULT result=DefWindowProcW(w,msg,wp,lp);
+        if (form.state.loaded && surface && (shown || sized) && IsWindowVisible(w) && !IsIconic(w))
+            RedrawWindow(w,NULL,NULL,RDW_UPDATENOW|RDW_ALLCHILDREN|(shown?RDW_INVALIDATE:0));
+        return result;
+    }
     case WM_PAINT: {
         PAINTSTRUCT ps; HDC dc=BeginPaint(w,&ps);
         if (surface) FillRect(dc,&ps.rcPaint,surface);
+        if (form.state.loaded) ide_paint(dc);
         EndPaint(w,&ps); return 0;
     }
 #else
@@ -903,6 +981,9 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR a
     dpi=GetDpiForSystem();
     WNDCLASSW cls={0};
     cls.lpfnWndProc=events; cls.hInstance=instance;
+#ifdef IDE
+    cls.style=CS_DBLCLKS;
+#endif
     cls.hCursor=LoadCursorW(NULL,IDC_ARROW); cls.lpszClassName=VC_CLASS;
     if (!RegisterClassW(&cls)) return 0;
     RECT r={0,0,px(WIDTH_DIP),px(HEIGHT_DIP)};
@@ -916,9 +997,23 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR a
         else AppendMenuW(drop,MF_SEPARATOR,0,NULL);
     }
 #endif
+    HWND owner=NULL;
+#ifdef VC_NOTASK
+    /* A window with an owner has no button in the taskbar. */
+    owner=CreateWindowExW(WS_EX_TOOLWINDOW,L"STATIC",L"",WS_POPUP,0,0,0,0,NULL,NULL,instance,NULL);
+#endif
     HWND w=CreateWindowW(cls.lpszClassName,TITLE,(FORM_STYLE)|WS_CLIPCHILDREN,
-        CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,NULL,bar,instance,NULL);
+        CW_USEDEFAULT,CW_USEDEFAULT,r.right-r.left,r.bottom-r.top,owner,bar,instance,NULL);
     if (!w) return 0;
+#ifdef VC_ICON
+    form_icon(w,GetDpiForWindow(w));
+#endif
+#ifdef VC_NOCLOSE
+    EnableMenuItem(GetSystemMenu(w,FALSE),SC_CLOSE,MF_BYCOMMAND|MF_GRAYED);
+#endif
+#ifdef VC_NOBAR
+    { int corners=2; DwmSetWindowAttribute(w,33,&corners,sizeof corners); } /* Round on Windows 11. */
+#endif
 #ifdef IDE
     set_icons(w,GetDpiForWindow(w));
 #else
@@ -965,11 +1060,15 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR a
 #ifdef IDE
     if (!wcscmp(args,L"--extension-test")) return extension_test(0);
     if (!wcscmp(args,L"--extension-child")) return extension_test(1);
+    /* A test can be busy for longer than Windows waits for an answer. */
+    if (!wcsncmp(args,L"--",2)) DisableProcessWindowsGhosting();
     if (!wcscmp(args,L"--self-test")) return self_test();
     if (!wcscmp(args,L"--visual-test")) return visual_test();
     if (!wcscmp(args,L"--feature-test")) return feature_test();
     if (!wcscmp(args,L"--project-test")) return project_test();
     if (!wcscmp(args,L"--paint-test")) return paint_test();
+    if (!wcscmp(args,L"--workspace-test")) return workspace_test();
+    if (!wcscmp(args,L"--code-test")) return code_test();
     if (!wcscmp(args,L"--integration-test")) return integration_test();
     if (!wcscmp(args,L"--semantic-test")) return semantic_test();
     if (!wcscmp(args,L"--advanced-test")) return advanced_test();
@@ -1007,7 +1106,12 @@ int WINAPI wWinMain(_In_ HINSTANCE instance,_In_opt_ HINSTANCE prev,_In_ PWSTR a
     workspace_settings(0);
     if(!wcscmp(args,L"--self")) open_self();
     else if(*project) open_named(project);
+    /* Windows shows an empty window first. Keep it out of sight until every
+       part of it has been drawn. */
+    BOOL cloak=TRUE; DwmSetWindowAttribute(w,DWMWA_CLOAK,&cloak,sizeof cloak);
     ShowWindow(w,show==SW_SHOWNORMAL?SW_SHOWMAXIMIZED:show);
+    RedrawWindow(w,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
+    cloak=FALSE; DwmSetWindowAttribute(w,DWMWA_CLOAK,&cloak,sizeof cloak);
     #else
     ShowWindow(w,show);
     #endif

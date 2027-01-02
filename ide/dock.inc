@@ -1,7 +1,6 @@
 /* Slot pointers remain valid for the process lifetime. The floating
    and docked views share the same HWND, title and designer width. */
-static const Slot **panelSlot;
-static int moving=-1,startDrag=-1,layoutDrag;
+static int startDrag=-1,layoutDrag;
 static POINT origin;
 static int dockWidth(int i) { return panelSlot[i]->w; }
 static int dockHeight(int i) { return i>=FIRST_PANE?panelSlot[i]->h+28:i==TOOLS?610:i==PROJECT?190:i==PROPERTIES?422:218; }
@@ -9,7 +8,7 @@ static void dock_panel(int id,int detach) {
     HWND w=pane[id];
     if (floating[id]==detach) return;
     ShowWindow(w,SW_HIDE);
-    floating[id]=detach;
+    floating[id]=detach; raise_panel(id);
     if (detach) {
         SetParent(w,NULL);
         SetWindowLongPtrW(w,GWL_STYLE,WS_POPUP|WS_CLIPCHILDREN|WS_THICKFRAME);
@@ -37,7 +36,61 @@ static int tool_row(int kind) {
 static void dock_label(HDC dc,const Slot *a,int dx,COLORREF color,int style) {
     label(dc,a->x+dx,a->y,a->w,a->h,a->text,color,style);
 }
-static int rows_for(int height) { return clamp((height-180)/29,8,NT); }
+static int rows_for(int height) { return toolShare?clamp(toolShare,3,max(3,min(NT,(height-150)/29))):clamp((height-180)/29,8,NT); }
+/* The files of the project. Forms hold three files each and open like
+   folders. A project with one form shows them without the folder. */
+enum { ROW_FORM, TREE_FILE, ROW_EXTRA };
+typedef struct { int kind,page,part; } TreeRow;
+static TreeRow *tree;
+static int treeTop;
+static int form_open(int i) { return pages[i].fold?pages[i].fold>0:i==active; }
+static int tree_rows(void) {
+    static int room; int n=0,need=forms*4+extraCount+1;
+    if(projectFold || closed) return 0;
+    if(need>room) { TreeRow *more=realloc(tree,(size_t)need*2*sizeof *tree); if(!more) return 0; tree=more; room=need*2; }
+    for(int i=0;i<forms;i++) {
+        if(forms>1) tree[n++]=(TreeRow){ROW_FORM,i,0};
+        if(forms==1 || form_open(i)) for(int part=plain();part<3;part++) tree[n++]=(TreeRow){TREE_FILE,i,part};
+    }
+    for(int i=0;i<extraCount;i++) tree[n++]=(TreeRow){ROW_EXTRA,i,0};
+    return n;
+}
+static int row_shown(const TreeRow *r) {
+    return r->kind==ROW_EXTRA?view==3 && extraActive==r->page:r->page==active && (r->kind==TREE_FILE?view<3 && r->part==view:!form_open(active) && view<3);
+}
+/* Lists longer than their panel. Each has a bar that can be dragged. */
+typedef struct { int all,page,top,track,*at; } List;
+static int listDrag,listGrab,toolDrag;
+static int list_of(int id,int which,int height,List *l) {
+    int split=60+rows_for(height)*29;
+    if(id==PROJECT && which==1) { int top=uiExplorer_files.y,page=max(1,(height-top)/26); *l=(List){hostFile>=0?HOST_COUNT:tree_rows(),page,top,page*26,hostFile>=0?&hostTop:&treeTop}; }
+    else if(id==TOOLS && which==1) *l=(List){NT,rows_for(height),60,split-60,&toolTop};
+    else if(id==TOOLS && which==2 && height>=380) { int page=max(1,(height-split-31)/26); *l=(List){doc.count+1,page,split+31,page*26,&outlineStart}; }
+    else return 0;
+    *l->at=clamp(*l->at,0,max(0,l->all-l->page));
+    return l->all>l->page;
+}
+static int list_thumb(const List *l,int *size) {
+    *size=clamp(l->track*l->page/l->all,20,l->track);
+    return l->top+MulDiv(*l->at,l->track-*size,l->all-l->page);
+}
+static void draw_bars(HDC dc,int id,int width,int height) {
+    List l; int size;
+    for(int i=1;i<3;i++) if(list_of(id,i,height,&l)) { int y=list_thumb(&l,&size); box(dc,width-7,y,5,size,listDrag==i && GetCapture()==pane[id]?blue:muted); }
+}
+static void drag_list(int id,int y,int height) {
+    List l; int size; if(!list_of(id,listDrag,height,&l)) return;
+    list_thumb(&l,&size); *l.at=clamp(MulDiv(y-listGrab-l.top,l.all-l.page,max(1,l.track-size)),0,l.all-l.page);
+    InvalidateRect(pane[id],NULL,FALSE);
+}
+static int grab_list(int id,int x,int y,int width,int height) {
+    List l; int size;
+    if(x>=width-10) for(int i=1;i<3;i++) if(list_of(id,i,height,&l) && y>=l.top && y<l.top+l.track) {
+        int at=list_thumb(&l,&size); listDrag=i; listGrab=y>=at && y<at+size?y-at:size/2;
+        SetCapture(pane[id]); drag_list(id,y,height); return 1;
+    }
+    return 0;
+}
 static void form_picker(HWND w) {
     HMENU list=CreatePopupMenu();
     Action *choices=calloc((size_t)forms+1,sizeof *choices);
@@ -101,24 +154,30 @@ static void project_draw(HDC dc,int width,int height) {
         }
         return;
     }
+    if(closed) { label(dc,14,30,width-28,26,L"No project is open",muted,0); return; }
     label(dc,10,28,20,28,projectFold?L"▸":L"▾",ink,1);
     flat(dc,30,28,23,28,PANE0+1,1);
-    wchar_t caption[100]; if(plain()) swprintf_s(caption,100,L"%s",settings.name); else swprintf_s(caption,100,L"%s%d  %s",first==active+1?L"★ ":L"",active+1,doc.title);
+    wchar_t caption[100]; if(plain() || forms>1) wcscpy_s(caption,100,settings.name); else swprintf_s(caption,100,L"★ 1  %s",doc.title);
     label(dc,54,28,width-(plain()?60:145),28,caption,ink,2);
     if(!plain()) {
     dock_label(dc,&uiExplorer_previous,width-uiExplorerWidth,blue,3);
     dock_label(dc,&uiExplorer_next,width-uiExplorerWidth,blue,3);
     dock_label(dc,&uiExplorer_create,width-uiExplorerWidth,blue,3);
     }
-    if (projectFold) return;
-    wchar_t layoutName[32],codeName[32]; swprintf_s(layoutName,32,L"Form%d.form",active+1);
-    page_file(codeName,32,settings.kind,active,1); wchar_t headerName[32]; page_file(headerName,32,settings.kind,active,2);
-    PCWSTR files[]={layoutName,codeName,headerName};
-    for (int i=plain();i<3;i++) {
-        int y=uiExplorer_files.y+(i-plain())*26;
-        if (i==view) { box(dc,4,y,width-8,26,tile); box(dc,4,y,3,26,blue); }
-        flat(dc,42,y,28,26,i?CODE:DESIGN,1);
-        label(dc,74,y,width-80,26,files[i],ink,0);
+    int all=tree_rows(),rows=max(1,(height-uiExplorer_files.y)/26);
+    /* Bring the file that was just opened into view. */
+    static int shown=-1; int now=view==3?-2-extraActive:active*4+view;
+    if(now!=shown) { shown=now; for(int i=0;i<all;i++) if(row_shown(tree+i)) treeTop=i<treeTop?i:i>=treeTop+rows?i-rows+1:treeTop; }
+    treeTop=clamp(treeTop,0,max(0,all-rows));
+    for(int j=treeTop;j<all && j<treeTop+rows;j++) {
+        const TreeRow *r=tree+j; int y=uiExplorer_files.y+(j-treeTop)*26,x=forms>1 && r->kind==TREE_FILE?60:forms>1?30:42; wchar_t name[140];
+        if(row_shown(r)) { box(dc,4,y,width-8,26,tile); box(dc,4,y,3,26,blue); }
+        if(r->kind==ROW_FORM) { label(dc,12,y,18,26,form_open(r->page)?L"▾":L"▸",ink,1); swprintf_s(name,140,L"%s%d  %s",first==r->page+1?L"★ ":L"",r->page+1,r->page==active?doc.title:pages[r->page].layout.title); }
+        else if(r->kind==ROW_EXTRA) wcscpy_s(name,140,extras[r->page].name);
+        else if(r->part) page_file(name,32,settings.kind,r->page,r->part);
+        else swprintf_s(name,140,L"Form%d.form",r->page+1);
+        flat(dc,x,y,28,26,r->kind==ROW_FORM?FORM:r->kind==ROW_EXTRA || r->part?CODE:DESIGN,1);
+        label(dc,x+32,y,width-x-44,26,name,ink,r->kind==ROW_FORM && r->page==active?2:0);
     }
 }
 static void toolbox_draw(HDC dc,int width,int height) {
@@ -181,6 +240,7 @@ static void start_position(int x,int y,int width,int height) {
     if (!dirty) { dirty=1; title(); }
     InvalidateRect(pane[LAYOUT],NULL,FALSE);
 }
+static void panel_click(int id,int x,int y,int width,int height,int kind);
 static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     if (msg==WM_NCCREATE) SetWindowLongPtrW(w,GWLP_USERDATA,(LONG_PTR)((CREATESTRUCTW *)lp)->lpCreateParams);
     int id=(int)GetWindowLongPtrW(w,GWLP_USERDATA);
@@ -216,19 +276,31 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if (id==TOOLS) toolbox_draw(dc,width,height);
         if (id==PROJECT) project_draw(dc,width,height);
         if (id==LAYOUT) layout_draw(dc,width,height);
+        draw_bars(dc,id,width,height);
         if (id==PROPERTIES) {
             RECT thumb;
-            rule_rows(dc,width); box(dc,0,58,width,1,line);
-            box(dc,0,height-HELP_HEIGHT,width,1,line);
+            rule_rows(dc,width,page_rows(height)); box(dc,0,58,width,1,line);
+            box(dc,0,height-help_height(height),width,1,line);
             if(thumb_rect(width,height,&thumb)) box(dc,thumb.left,thumb.top,5,thumb.bottom-thumb.top,thumbDrag>=0?blue:muted);
         }
         present_buffer(&panelBuffer[id],dc,target,ps.rcPaint);
         EndPaint(w,&ps); return 0;
     }
+    case WM_SETCURSOR: {
+        POINT p; GetCursorPos(&p); ScreenToClient(w,&p); int cx=logical(p.x),cy=logical(p.y);
+        if(LOWORD(lp)!=HTCLIENT || (HWND)wp!=w) break;
+        PCWSTR shape=NULL;
+        if(id==PROPERTIES) { if(abs(cy-height+help_height(height))<5) shape=IDC_SIZENS; else if(on_names(cx) && cy>=ROWS_TOP && cy<height-help_height(height)) shape=IDC_SIZEWE; }
+        if(id==TOOLS && height>=380 && cy>=split && cy<split+28) shape=IDC_SIZENS;
+        if(!shape) break;
+        SetCursor(LoadCursorW(NULL,shape)); return TRUE;
+    }
+    case WM_CAPTURECHANGED: if((HWND)lp!=w) { if(listDrag) InvalidateRect(w,NULL,FALSE); listDrag=toolDrag=nameDrag=helpDrag=0; }
+        if(moving==id && (HWND)lp!=w) { moving=-1; show_drop(NULL); } return 0;
     case WM_CLOSE: hidden[id]=1; arrange(); return 0;
     case WM_MOUSEWHEEL:
         if(id==PROPERTIES) { hide_tip(); scroll_rows(-GET_WHEEL_DELTA_WPARAM(wp)/40); return 0; }
-        if(id==PROJECT && hostFile>=0) { hostTop-=GET_WHEEL_DELTA_WPARAM(wp)/40; InvalidateRect(w,NULL,FALSE); return 0; }
+        if(id==PROJECT) { *(hostFile>=0?&hostTop:&treeTop)-=GET_WHEEL_DELTA_WPARAM(wp)/40; InvalidateRect(w,NULL,FALSE); return 0; }
         if (id==TOOLS) {
             POINT pt={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)}; ScreenToClient(w,&pt);
             if (logical(pt.y)<split) toolTop-=GET_WHEEL_DELTA_WPARAM(wp)/40;
@@ -236,8 +308,14 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             InvalidateRect(w,NULL,FALSE);
         }
         return 0;
+    case WM_RBUTTONUP: hide_tip(); panel_click(id,x,y,width,height,k); return 0;
     case WM_LBUTTONDBLCLK:
         if (y<28) { dock_panel(id,!floating[id]); return 0; }
+        if(x>=width-10 && grab_list(id,x,y,width,height)) return 0;
+        if(id==PROPERTIES && on_names(x) && y>=ROWS_TOP && y<height-help_height(height)-4) { nameWidth=0; arrange_properties_now(); return 0; }
+        if(id==PROPERTIES && abs(y-height+help_height(height))<5) { helpHeight=0; arrange_properties_now(); return 0; }
+        if(id==TOOLS && height>=380 && y>=split && y<split+28) { toolShare=0; InvalidateRect(w,NULL,FALSE); return 0; }
+        if(id==PROJECT && y>=uiExplorer_files.y) return 0;
         if (id==TOOLS && k>=0) { tool=-1; command(INSERT0+k); }
         else if (id==TOOLS && y>=split+31 && current()) open_event();
         return 0;
@@ -248,22 +326,34 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             if (x>=width-52) { dock_panel(id,!floating[id]); return 0; }
             GetCursorPos(&origin); startDrag=id; SetCapture(w); return 0;
         }
+        if(grab_list(id,x,y,width,height)) return 0;
         if(id==PROPERTIES) {
             RECT thumb;
+            if(abs(y-height+help_height(height))<5) { helpDrag=1; SetCapture(w); return 0; }
+            if(on_names(x) && y>=ROWS_TOP) { nameDrag=1; SetCapture(w); return 0; }
             if(x>=width-9 && y>=ROWS_TOP && thumb_rect(width,height,&thumb)) {
                 thumbDrag=y>=thumb.top && y<thumb.bottom?y-thumb.top:(thumb.bottom-thumb.top)/2;
                 SetCapture(w); drag_thumb(y,height); InvalidateRect(w,NULL,FALSE);
             }
         } else if (id==PROJECT) {
             if(hostFile>=0) { if(y>=uiExplorer_files.y) host_open(hostTop+(y-uiExplorer_files.y)/26); else surface_picker(w); return 0; }
-            if(plain() && y>=uiExplorer_files.y) { int row=1+(y-uiExplorer_files.y)/26; if(!projectFold && row<3) switch_view(row); return 0; }
-            if (!plain() && y<uiExplorer_files.y && x>=width-uiExplorerWidth+uiExplorer_previous.x) { command(x<width-uiExplorerWidth+uiExplorer_next.x?PREVFORM:x<width-uiExplorerWidth+uiExplorer_create.x?NEXTFORM:ADDFORM); }
-            else if (!plain() && y<uiExplorer_files.y && x>28) form_picker(w);
-            else if (y<uiExplorer_files.y) { projectFold=!projectFold; InvalidateRect(w,NULL,FALSE); }
-            else if (!projectFold && y<uiExplorer_files.y+78) switch_view((y-uiExplorer_files.y)/26);
+            if(closed) return 0;
+            if(y>=uiExplorer_files.y) {
+                int all=tree_rows(),j=treeTop+(y-uiExplorer_files.y)/26; if(j>=all) return 0;
+                TreeRow row=tree[j];
+                if(row.kind==ROW_EXTRA) open_extra(row.page);
+                else if(row.kind==TREE_FILE) goto_page(row.page,row.part);
+                else if(x<30) pages[row.page].fold=form_open(row.page)?-1:1;
+                else { pages[row.page].fold=1; goto_page(row.page,0); }
+                InvalidateRect(w,NULL,FALSE); return 0;
+            }
+            if (!plain() && x>=width-uiExplorerWidth+uiExplorer_previous.x) { command(x<width-uiExplorerWidth+uiExplorer_next.x?PREVFORM:x<width-uiExplorerWidth+uiExplorer_create.x?NEXTFORM:ADDFORM); }
+            else if (!plain() && x>28) form_picker(w);
+            else { projectFold=!projectFold; InvalidateRect(w,NULL,FALSE); }
         } else if (id==TOOLS) {
             if (y<60 && x>=width-uiToolboxWidth+uiToolbox_up.x) { toolTop+=x>=width-uiToolboxWidth+uiToolbox_down.x?4:-4; InvalidateRect(w,NULL,FALSE); }
             else if (k>=0) { hide_tip(); note(help_for(tools[k].type)->help); if (view) switch_view(0); tool=k; SetCapture(w); redraw(); }
+            else if(y>=split && y<split+28 && height>=380) { toolDrag=1; SetCapture(w); }
             else if (y>=split+31) {
                 int i=(y-split-31)/26+outlineStart-1;
                 if (i>=-1 && i<doc.count) { if(view) switch_view(0); select_item(i); }
@@ -279,14 +369,20 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_MOUSEMOVE: {
         POINT pt; GetCursorPos(&pt);
         if(id==PROPERTIES && thumbDrag>=0) { drag_thumb(y,height); return 0; }
+        if(listDrag) { drag_list(id,y,height); return 0; }
+        if(toolDrag) { toolShare=clamp((y-60)/29,3,max(3,min(NT,(height-150)/29))); InvalidateRect(w,NULL,FALSE); return 0; }
+        if(id==PROPERTIES && nameDrag) { drag_names(x); return 0; }
+        if(id==PROPERTIES && helpDrag) { helpHeight=clamp(height-y,30,max(30,height-ROWS_TOP-3*sheetStep)); close_cell(1); arrange_properties_now(); UpdateWindow(w); return 0; }
         if(id==TOOLS && tool<0) hover_tip(w,k>=0?help_for(tools[k].type)->help:NULL,k>=0?k:-2);
         if (startDrag==id && (abs(pt.x-origin.x)>5 || abs(pt.y-origin.y)>5)) {
-            startDrag=-1; moving=id;
+            startDrag=-1;
             if (!floating[id]) { dock_panel(id,1); SetCapture(w); }
+            moving=id;
         }
         if (moving==id) {
             SetWindowPos(w,HWND_TOP,pt.x-dip(64),pt.y-dip(14),0,0,SWP_NOSIZE|SWP_NOACTIVATE);
-            note(L"Release near the workspace edge to dock, or double-click the title to restore.");
+            Drop d; int found=drop_under(&d); show_drop(found?&d:NULL); if(found) SetWindowPos(w,HWND_TOP,0,0,0,0,SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE);
+            note(found?d.where==DROP_TAB?L"Release to add this panel as a tab.    •    Ctrl keeps it floating":L"Release to dock here.    •    Ctrl keeps it floating":L"Move over a panel or to an edge of the designer to dock. Double-click the title to put it back.");
         } else if (id==LAYOUT && layoutDrag) start_position(x,y,width,height);
         else if (id==TOOLS) {
             if (tool>=0 && GetCapture()==w) {
@@ -303,11 +399,10 @@ static LRESULT CALLBACK dock_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     }
     case WM_LBUTTONUP: {
         POINT p={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
-        startDrag=thumbDrag=-1; layoutDrag=0;
+        startDrag=thumbDrag=-1; layoutDrag=listDrag=toolDrag=nameDrag=helpDrag=0;
         if (moving==id) {
-            moving=-1; MapWindowPoints(w,frame,&p,1);
-            if (p.y>=0 && p.y<dip(fullHeight) && p.x>=0 && p.x<dip(fullWidth) &&
-                (id==TOOLS?p.x<dip(160):p.x>dip(fullWidth-200))) dock_panel(id,0);
+            Drop d; int found=drop_under(&d); moving=-1; show_drop(NULL);
+            if(found) { ReleaseCapture(); drop_panel(id,&d); note(L"Panel docked. Drag the gaps between the panels to resize them."); return 0; }
         } else if (id==TOOLS && tool>=0 && GetCapture()==w) {
             MapWindowPoints(w,canvas,&p,1);
             if (p.x>=0 && p.x<dip(cw) && p.y>=0 && p.y<dip(ch))
@@ -329,8 +424,9 @@ static void create_shell(void) {
     RegisterClassW(&cls);
     index_actions();
     panelSlot=shell_memory(PANELS,sizeof *panelSlot);
-    const Slot *docks[]={&uiMain_toolbox,&uiMain_explorer,&uiMain_inspector,&uiMain_layout};
-    for(int i=0;i<PANELS;i++) panelSlot[i]=i<FIRST_PANE?docks[i]:&paneSpec[i]->box;
+    const Slot *slots[]={&uiMain_toolbox,&uiMain_explorer,&uiMain_inspector,&uiMain_layout};
+    for(int i=0;i<PANELS;i++) panelSlot[i]=i<FIRST_PANE?slots[i]:&paneSpec[i]->box;
+    default_docks();
     for (int i=0;i<PANELS;i++) pane[i]=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_CONTROLPARENT,
         cls.lpszClassName,panelSlot[i]->text,WS_CHILD|WS_CLIPCHILDREN,0,0,1,1,frame,NULL,cls.hInstance,(void *)(INT_PTR)i);
     for(int i=0;i<PANELS;i++) pane_fields(pane[i],paneSpec[i]);
@@ -344,6 +440,7 @@ static void create_shell(void) {
 /* Layout preferences stay outside source files. Ignore disconnected monitors. */
 void workspace_settings(int save) {
     if(!options.remember) return;
+    panel_settings(save);
     FILE *f=_wfopen(L"build\\workspace.ini",save?L"w":L"r");
     if (!f) return;
     if (save) fprintf(f,"%d %d %d\n",toolbar,layoutBar,grid);

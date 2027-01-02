@@ -46,6 +46,9 @@ ui_select(form->tabs1, 1);
 | Change | `tabs1_change` | Runs when another tab is shown. |
 | Focus | `tabs1_focus` | The function that runs when the control gets the keyboard focus. The arrow writes it for you. |
 | Leave | `tabs1_leave` | The function that runs when the focus moves away. A good place to check what was typed. |
+| Enter | `tabs1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `tabs1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `tabs1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

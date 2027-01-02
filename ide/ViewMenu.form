@@ -1,4 +1,4 @@
-View menu|1 340 354 0 0 1 1 @menu 2 view V
+View menu|1 340 386 0 0 1 1 @menu 2 view V
 Button item1 8 8 324 29 x:design - Form Designer
 Button item2 8 40 324 29 x:code - View Code
 Button item3 8 72 324 29 x:state - State Header
@@ -10,3 +10,4 @@ Button item8 8 218 324 29 x:layout - Form Layout
 Button item9 8 250 324 29 x:output - Output
 Button item10 8 282 324 29 x:toolbar - Standard Toolbar
 Button item11 8 314 324 29 x:formatbar - Layout Toolbar
+Button item12 8 346 324 29 x:customize - Customize Toolbars…

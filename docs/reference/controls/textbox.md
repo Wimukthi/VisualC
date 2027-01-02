@@ -59,6 +59,9 @@ if (!Len(Trim(TextOf(form->text1)))) {
 | Change | `text1_change` | Runs after every change of the text. |
 | Focus | `text1_focus` | The function that runs when the control gets the keyboard focus. The arrow writes it for you. |
 | Leave | `text1_leave` | The function that runs when the focus moves away. A good place to check what was typed. |
+| Enter | `text1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `text1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `text1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

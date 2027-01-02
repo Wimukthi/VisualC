@@ -45,6 +45,9 @@ If the bundled compiler is absent, the build scripts also support MSVC with an x
 
 | Part | How it works |
 | --- | --- |
+| [ide/text.inc](../ide/text.inc), [ide/code.inc](../ide/code.inc) | The code editor. The first file stores the text in one block with a movable gap, a table of lines, folds and undo. The second draws the visible lines and handles the keys and the mouse. |
+| [ide/layout.inc](../ide/layout.inc), [ide/bars.inc](../ide/bars.inc), [ide/areas.inc](../ide/areas.inc) | Docked panels, the customizable toolbars and the menus of a right click |
+| [ide/pictures.inc](../ide/pictures.inc) | Loads pictures for the designer and makes icons in all sizes |
 | [ide/projectfile.inc](../ide/projectfile.inc) | Reads and writes the `.visualc` [project file](projects.md#the-project-file). [files.inc](../ide/files.inc) saves all files of a project together or none. |
 | [ide/safety.inc](../ide/safety.inc) | Runs the static analyzer of the bundled clang on a copy of the code when it has no errors. [native/safety.h](../native/safety.h) is included only there. It makes the analyzer consider a failing `malloc` and compares text lengths with arrays. |
 | [ide/checked.inc](../ide/checked.inc) | F5 builds with AddressSanitizer and turns its report into plain words. Exported programs never contain it. |
@@ -82,7 +85,7 @@ Look at the new pictures before committing them, and keep the test windows uncov
 
 ## Package a release
 
-Update both version macros in [version.h](../version.h). Build and test first. Run `installer\package.cmd` with Inno Setup 6 installed. It creates `VisualC-Setup-x64.exe` and `VisualC.update` in `installer/output`. Publish every file from that folder together under the matching release tag, for example `v0.3.0`. Verify the published file digest and startup feed after publication.
+Update both version macros in [version.h](../version.h). Build and test first. Run `installer\package.cmd` with Inno Setup 6 installed. It creates `VisualC-Setup-x64.exe` and `VisualC.update` in `installer/output`. Publish every file from that folder together under the matching release tag, for example `v0.4.0`. Verify the published file digest and startup feed after publication.
 
 ### Sign updates
 

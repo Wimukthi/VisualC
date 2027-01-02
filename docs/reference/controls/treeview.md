@@ -51,6 +51,9 @@ ui_expand(form->tree1, fruit, 1);
 | Focus | `tree1_focus` | The function that runs when the control gets the keyboard focus. The arrow writes it for you. |
 | Leave | `tree1_leave` | The function that runs when the focus moves away. A good place to check what was typed. |
 | Double-click | `tree1_double` | The function that runs on a double-click. |
+| Enter | `tree1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `tree1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `tree1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

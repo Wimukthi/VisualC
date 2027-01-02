@@ -1,5 +1,5 @@
-VisualC Settings|1 860 680 50 50 1 1 @dialog 103
-ListBox field301 28 24 200 560 - -
-Button field312 28 610 180 42 - - Restore defaults
-Button ok 544 610 136 42 - - OK
-Button cancel 692 610 136 42 - - Cancel
+VisualC Settings|1 760 520 50 50 1 1 @dialog 103
+ListBox field301 16 16 170 440 - -
+Button field312 16 474 150 34 - - Restore defaults
+Button ok 536 474 100 34 - - OK
+Button cancel 644 474 100 34 - - Cancel

@@ -38,6 +38,9 @@ ui_color(form->line1, 0xC02030);
 |---|---|---|
 | Click | `line1_click` | Runs when the line is clicked. |
 | Double-click | `line1_double` | The function that runs on a double-click. |
+| Enter | `line1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `line1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `line1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

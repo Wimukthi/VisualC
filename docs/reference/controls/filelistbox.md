@@ -37,6 +37,7 @@ ui_directory(form->files1, L"*.txt", 0);
 | [Cursor](../properties.md#cursor) | The mouse pointer shown over the control. Hand suits anything that can be clicked. Choices: Default, Arrow, Hand, Cross, Text, Wait, Help, Move, No. |
 | [Multi-select](../properties.md#multi-select) | Yes allows several selected items with Ctrl or Shift. Test each one with ui_selected. |
 | [Icons](../properties.md#icons) | Yes shows the picture Windows uses for each drive, folder or kind of file. |
+| [Row height](../properties.md#row-height) | The height of one item, from 12 to 200. Leave it empty to fit the font. Larger rows are easier to hit with a finger. |
 | [Tab stop](../properties.md#tab-stop) | No makes the Tab key skip this control. |
 | [Tab index](../properties.md#tab-index) | The position in the Tab key order. 1 comes first. Controls without a number follow in design order. |
 | [Tag](../properties.md#tag) | Any text you want to keep with the control. Read it with ui_tag. |
@@ -49,6 +50,9 @@ ui_directory(form->files1, L"*.txt", 0);
 | Focus | `files1_focus` | The function that runs when the control gets the keyboard focus. The arrow writes it for you. |
 | Leave | `files1_leave` | The function that runs when the focus moves away. A good place to check what was typed. |
 | Double-click | `files1_double` | The function that runs on a double-click. |
+| Enter | `files1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `files1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `files1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

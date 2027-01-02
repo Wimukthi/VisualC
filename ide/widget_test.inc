@@ -56,7 +56,7 @@ static int widget_run(int theme,PCWSTR picture) {
     wchar_t text[700]; int n=0;
     dirty=0; new_click(app); if(!place_all()) return 365;
     settings.theme=theme; wcscpy(doc.title,L"Widgets");
-    if(!read_file(L"Counter\\widgets.c",source[0]) || !launch_fixture()) { static wchar_t log[6000]; GetWindowTextW(output,log,6000); _putws(log); return 366; }
+    if(!load_source(L"Counter\\widgets.c") || !launch_fixture()) { static wchar_t log[6000]; GetWindowTextW(output,log,6000); _putws(log); return 366; }
     #define AT(i) GetDlgItem(testWindow,100+(i))
     SendMessageW(AT(1),BM_CLICK,0,0); SendMessageW(AT(0),WM_GETTEXT,700,(LPARAM)text);
     if(wcscmp(text,L"All passed")) { _putws(text); end_fixture(); return 367; }

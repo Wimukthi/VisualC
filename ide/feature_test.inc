@@ -86,7 +86,7 @@ static int function_test(void) {
     wchar_t text[700];
     dirty=0; new_click(app); add(1,16,16,NULL); add(0,16,80,NULL); add(0,160,80,NULL);
     doc.controls[0].w=400; wcscpy(doc.controls[1].event,L"checks"); wcscpy(doc.controls[2].event,L"ask");
-    if(!read_file(L"Counter\\functions.c",source[0]) || !launch_fixture()) { static wchar_t log[6000]; GetWindowTextW(output,log,6000); _putws(log); return 261; }
+    if(!load_source(L"Counter\\functions.c") || !launch_fixture()) { static wchar_t log[6000]; GetWindowTextW(output,log,6000); _putws(log); return 261; }
     SendMessageW(GetDlgItem(testWindow,101),BM_CLICK,0,0);
     SendMessageW(GetDlgItem(testWindow,100),WM_GETTEXT,700,(LPARAM)text);
     if(wcscmp(text,L"All passed")) { _putws(text); end_fixture(); return 262; }
@@ -191,9 +191,9 @@ static int options_test(void) {
     options=defaults; options.scheme=3; options.wrap=1; options.lineNumbers=0; options.editorSize=20; wcscpy(options.face,L"Courier New"); apply_options();
     type_code(L"int a;\r\n/* A long line that has to continue in the next row because the window is not wide enough for all of its words, which is the purpose of this test of wrapping, so here are some more words to fill it */\r\nint b;\r\n");
     DWORD c=schemes[2].colors[CODE_KEYWORD]; highlight();
-    CHARFORMAT2W f={0}; f.cbSize=sizeof f; SendMessageW(app->source,EM_SETSEL,0,3); SendMessageW(app->source,EM_GETCHARFORMAT,SCF_SELECTION,(LPARAM)&f);
-    if(f.crTextColor!=RGB(c>>16&255,c>>8&255,c&255) || wcscmp(f.szFaceName,L"Courier New")) result=302;
-    else if(SendMessageW(app->source,EM_GETLINECOUNT,0,0)<5) result=303;
+    wchar_t face[64]; GetTextFaceW(ruler,64,face); lay_rows(shown_code());
+    if(color_at(shown_code(),1)!=RGB(c>>16&255,c>>8&255,c&255) || wcscmp(face,L"Courier New")) result=302;
+    else if(rowCount<6 || rows[2].line!=1) result=303;
     else { goto_line(3); if(wcsncmp(codeText+caret(),L"int b;",6)) result=304; }
     preview(frame,L"build\\scheme.bgra");
     /* Code has the colors of the scheme before the highlighter gets to it. */
@@ -201,12 +201,11 @@ static int options_test(void) {
         if(!pass) {
             static wchar_t longer[60000]; *longer=0;
             for(int i=0;i<1500;i++) wcscat_s(longer,60000,L"int a; /* note */\r\n");
-            wcscpy(source[0],longer); editorStale[0]=1; loading++; sync_editor(0); loading--;
+            set_source_text(0,longer); editorStale[0]=1; loading++; sync_editor(0); loading--;
         } else { options.scheme=5; apply_options(); }
         for(int at=0;at<2 && !result;at++) {
             int pos=at?18*1400+5:5; /* A semicolon. */ if(pass && !at) continue;
-            SendMessageW(app->source,EM_SETSEL,pos,pos+1); SendMessageW(app->source,EM_GETCHARFORMAT,SCF_SELECTION,(LPARAM)&f);
-            if(f.crTextColor!=code[CODE_TEXT] || f.crBackColor!=code[CODE_BACK] || f.dwEffects&CFE_AUTOCOLOR) result=305+pass;
+            if(color_at(shown_code(),pos)!=code[CODE_TEXT] || color_at(shown_code(),pos+4)!=code[CODE_COMMENT]) result=305+pass;
         }
     }
     options=kept; apply_options(); return result;
@@ -222,6 +221,7 @@ static int browser_test(void) {
     return wcsstr(codeText,L"#include \"vc.h\"") && wcsstr(codeText,L"{\rMsgBox(text)")?0:311;
 }
 /* query, text, replacement, result. A - stands for no case and W for words. */
+static int replaced(PCWSTR text,PCWSTR with,wchar_t *out) { int count,length; wchar_t *t=match_replace_all(text,(int)wcslen(text),with,&count,&length); if(t && length<200) wcscpy(out,t); free(t); return count>0; }
 static int match_test(void) {
     static const struct { int sensitive,word,regex; PCWSTR query,text,with,result; } all[]={
         {0,0,0,L"cat",L"cat Cat concat",L"dog",L"dog dog condog"},{1,0,0,L"cat",L"cat Cat concat",L"dog",L"dog Cat condog"},
@@ -237,7 +237,7 @@ static int match_test(void) {
     int old[]={findCase,findWord,findRegex},result=0; wchar_t out[200];
     for(size_t i=0;i<_countof(all) && !result;i++) {
         findCase=all[i].sensitive; findWord=all[i].word; findRegex=all[i].regex;
-        if(match_prepare(all[i].query) || match_replace_all(all[i].text,(int)wcslen(all[i].text),all[i].with,out,200)<1 || wcscmp(out,all[i].result)) { wprintf(L"%s gives %s\n",all[i].query,out); result=321; }
+        if(match_prepare(all[i].query) || !replaced(all[i].text,all[i].with,out) || wcscmp(out,all[i].result)) { wprintf(L"%s gives %s\n",all[i].query,out); result=321; }
     }
     findCase=findRegex=1; findWord=0;
     for(size_t i=0;i<_countof(wrong) && !result;i++) if(!match_prepare(wrong[i])) { _putws(wrong[i]); result=322; }
@@ -251,7 +251,7 @@ static int match_test(void) {
     findCase=old[0]; findWord=old[1]; findRegex=old[2]; return result;
 }
 static int search_test(void) {
-    dirty=0; new_click(app); wcscpy(source[0],L"int alpha;\r\nint beta;\r\n"); add_form(); wcscpy(source[0],L"/* alpha */\r\n");
+    dirty=0; new_click(app); set_source_text(0,L"int alpha;\r\nint beta;\r\n"); add_form(); set_source_text(0,L"/* alpha */\r\n");
     if(!add_extra(L"helper.c")) return 331;
     type_code(L"int x;\r\nlong alpha = 2;\r\n"); if(!store_page()) return 331;
     wcscpy(searchFor,L"alpha"); wcscpy(searchWith,L"gamma"); findCase=findWord=findRegex=0; searchFile=-1;

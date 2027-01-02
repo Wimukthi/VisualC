@@ -167,7 +167,7 @@ static void pick_command(void) {
 }
 /* The design project edits a real translation unit split across .inc files.
    Navigate to the existing implementation instead of appending an unused
-   application-style callback to a .form file. RichEdit uses CR offsets. */
+   application-style callback to a .form file. The editor uses CR offsets. */
 static void host_handler(void) {
     if(design_kind()==EXT_COMMAND && !current()) { edit_handler(); return; }
     PCWSTR file=L"ide\\workspace.inc",target=L"static void arrange(";
@@ -219,7 +219,7 @@ static void show_handler(PCWSTR fn) {
     title();
     /* The code on screen does not have a handler that was just written. */
     if(view==1) { sync_editor(0); textVersion++; revision++; forget_problems(); highlight(); if(options.diagnostics) SetTimer(frame,47,250,NULL); }
-    switch_view(1); reveal_code();
+    switch_view(1);
     int offset=(int)(body-source[0]);
     for (wchar_t *p=source[0];p<body;p++) if (*p==L'\n' && p>source[0] && p[-1]==L'\r') offset--;
     SendMessageW(app->source,EM_SETSEL,offset,offset);
@@ -257,54 +257,18 @@ static void place(HWND w,int x,int y,int width,int height,int visible) {
     }
 }
 static void arrange(void) {
-    if (!scale) return;
+    if (!scale || !panelSlot) return;
     RECT r; GetClientRect(frame,&r);
     /* Panels that open or close move their neighbors. Paint that at once.
-       While the window is resized, painting waits for a quiet moment. */
-    static RECT prior; int resized=!EqualRect(&prior,&r); prior=r; placed=0;
+       While someone drags the window border, painting waits for a pause. */
+    int bottom; placed=0;
     fullWidth=logical(r.right); fullHeight=logical(r.bottom);
-    /* Main.form is the reference size with Output expanded. Reclaim
-       hidden panes for the canvas, and split extra height between the
-       three right docks. Floating windows own their screen rectangles. */
-    int hostEditor=(hostFile>=0 && view) || plain();
-    int shown[FIRST_PANE],right=0;
-    for(int i=0;i<PANELS;i++) {
-        if(i>=FIRST_PANE) {
-            if(hidden[i] || floating[i]) ShowWindow(pane[i],hidden[i]?SW_HIDE:SW_SHOWNA);
-            continue;
-        }
-        if(hostEditor && i!=PROJECT) { shown[i]=0; ShowWindow(pane[i],SW_HIDE); continue; }
-        shown[i]=!hidden[i] && !floating[i];
-        if(i && shown[i]) right=max(right,uiMainWidth-panelSlot[i]->x);
-        if(!shown[i]) ShowWindow(pane[i],hidden[i]?SW_HIDE:SW_SHOWNA);
-    }
     const Slot *barSlot=&uiMain_chrome,*toolSlot=&uiMain_toolbox;
-    const Slot *code=&uiMain_source,*out=&uiMain_output;
     int dx=fullWidth-uiMainWidth,dy=fullHeight-uiMainHeight;
-    int reclaim=(toolbar||layoutBar?0:barSlot->h-30)-strip_space();
-    int top=code->y-reclaim,left=shown[TOOLS]?code->x:0;
-    int grow=dy+reclaim;
-    int upper=shown[PROJECT]?clamp(grow/4,0,60):0;
-    int lower=shown[LAYOUT]?clamp(grow/4,0,114):0;
-    int before=shown[PROJECT]?0:uiMain_inspector.y-uiMain_explorer.y;
-    int after=shown[LAYOUT]?0:uiMain_layout.y+uiMain_layout.h-uiMain_inspector.y-uiMain_inspector.h;
-    if(shown[TOOLS]) place(pane[TOOLS],toolSlot->x,toolSlot->y-reclaim,toolSlot->w,toolSlot->h+grow,1);
-    for(int i=PROJECT;i<=LAYOUT;i++) if(shown[i]) {
-        const Slot *slot=panelSlot[i];
-        int y=slot->y-reclaim,h=slot->h;
-        if(i==PROJECT) h+=shown[PROPERTIES]?upper:grow+uiMain_inspector.h+3+after-lower;
-        if(i==PROPERTIES) { y+=upper-before; h+=grow-upper-lower+before+after; }
-        if(i==LAYOUT) {
-            if(!shown[PROJECT] && !shown[PROPERTIES]) { y=top; h=toolSlot->h+grow; }
-            else { y+=grow-lower; h+=lower; }
-        }
-        place(pane[i],dx+slot->x,y,slot->w,h,1);
-    }
+    int reclaim=(toolbar||layoutBar?0:barSlot->h-30)-strip_space(),top=toolSlot->y-reclaim;
+    lay_panels(top,toolSlot->h+dy+reclaim,&bottom);
+    int left=canvasLeft;
     place(header,barSlot->x,barSlot->y,barSlot->w+dx,barSlot->h-reclaim,1);
-    int extra=dx+code->x-left+(right?0:uiMainWidth-uiMain_explorer.x);
-    extra-=arrange_extensions(right,left,top,toolSlot->h+grow);
-    cw=max(1,code->w+extra);
-    ch=max(1,code->h+grow+(showlog?0:out->y+out->h-code->y-code->h));
     place(canvas,left,top,cw,ch,1);
     const Slot *editor=&uiEditor_document;
     { int shift=nav_height(),narrow=uiEditor_gutter.w-gutter_width();
@@ -312,11 +276,11 @@ static void arrange(void) {
     arrange_navigation();
     if (view && GetWindow(frame,GW_CHILD)!=app->source && !IsWindowVisible(completion)) SetWindowPos(app->source,HWND_TOP,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);
     if(finding) place_find(left,top);
-    place(output,left+out->x-code->x,out->y+dy,out->w+extra,out->h,showlog);
+    place(output,left,top+ch+GAP+LOG_HEAD,cw,bottom-LOG_HEAD,showlog); if(!showlog) logAuto=0;
     resize_fields(rootSpec,fullWidth,fullHeight);
     resize_fields(editorSpec,cw,ch);
-    metrics(); redraw();
-    if(placed && !resized) RedrawWindow(frame,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
+    metrics(); redraw(); damage_frame();
+    if(placed && !sizing) RedrawWindow(frame,NULL,NULL,RDW_INVALIDATE|RDW_ERASE|RDW_ALLCHILDREN|RDW_UPDATENOW);
 }
 static COLORREF blend(COLORREF a,COLORREF b,int p) {
     return RGB((GetRValue(a)*p+GetRValue(b)*(100-p))/100,
@@ -339,6 +303,7 @@ void ide_layout(UINT dpi,HFONT font,COLORREF fg,COLORREF bg,COLORREF field,COLOR
     }
     prepare_icons();
     muted=blend(ink,panel,74); line=blend(ink,panel,20);
+    { COLORREF c=output_shade(); SetPropW(output,L"VCBack",(HANDLE)(INT_PTR)((GetRValue(c)<<16|GetGValue(c)<<8|GetBValue(c))+1)); InvalidateRect(output,NULL,TRUE); }
     LOGFONTW lf; GetObjectW(ui,sizeof lf,&lf); lf.lfWeight=600;
     bold=CreateFontIndirectW(&lf);
     for (int j=0;j<PROPS;j++) {
@@ -353,15 +318,7 @@ void ide_layout(UINT dpi,HFONT font,COLORREF fg,COLORREF bg,COLORREF field,COLOR
     SendMessageW(navObject,WM_SETFONT,(WPARAM)ui,TRUE); SendMessageW(navEvent,WM_SETFONT,(WPARAM)ui,TRUE);
     SendMessageW(completion,WM_SETFONT,(WPARAM)ui,TRUE);
     if (old) DeleteObject(old);
-    static HFONT editorFont;
-    HFONT next=CreateFontW(-dip(options.editorSize),0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,options.face);
-    if(next) {
-        for(int i=0;i<3;i++) if(editors[i]) {
-            SendMessageW(editors[i],WM_SETFONT,(WPARAM)next,FALSE);
-            SendMessageW(editors[i],EM_SETMARGINS,EC_LEFTMARGIN|EC_RIGHTMARGIN,MAKELPARAM(dip(10),dip(10)));
-        }
-        DeleteObject(editorFont); editorFont=next; lastBacks=0;
-    }
+    editor_font();
     arrange(); highlight();
 }
 static HWND make(PCWSTR cls,PCWSTR s,DWORD flags,int id) {
@@ -398,22 +355,18 @@ void on_load(Main *m) {
     SendMessageW(findBox,EM_SETLIMITTEXT,200,0); SendMessageW(replaceBox,EM_SETLIMITTEXT,200,0);
     findFlags=make(L"STATIC",L"",SS_NOTIFY|WS_CLIPSIBLINGS,553); SetWindowSubclass(findFlags,flags_proc,1,0);
     SendMessageW(replaceBox,EM_SETCUEBANNER,TRUE,(LPARAM)L"Replace with");
-    /* The runtime created the first editor. The other tabs match it. */
-    editors[0]=m->source;
-    for(int i=1;i<3;i++) editors[i]=make(L"RICHEDIT50W",L"",(DWORD)GetWindowLongPtrW(m->source,GWL_STYLE)&~(WS_CHILD|WS_VISIBLE),GetDlgCtrlID(m->source));
+    /* Our own windows take the place of the one from the form. */
+    { int id=GetDlgCtrlID(m->source); DestroyWindow(m->source); for(int i=0;i<3;i++) { set_source_text(i,L""); editors[i]=create_code(i,id); } m->source=editors[0]; }
     oldOutput=(WNDPROC)SetWindowLongPtrW(output,GWLP_WNDPROC,(LONG_PTR)output_proc);
     completion=make(L"LISTBOX",L"Completions",WS_BORDER|WS_VSCROLL|LBS_NOTIFY|LBS_NOINTEGRALHEIGHT,550);
     for(int i=0;i<3;i++) {
         if(!editors[i]) ExitProcess(ERROR_OUTOFMEMORY);
         oldEditor=(WNDPROC)SetWindowLongPtrW(editors[i],GWLP_WNDPROC,(LONG_PTR)editor_proc);
-        SendMessageW(editors[i],EM_SETEVENTMASK,0,ENM_CHANGE|ENM_SCROLL);
-        SendMessageW(editors[i],EM_SETTEXTMODE,TM_RICHTEXT|TM_MULTILEVELUNDO,0);
-        SendMessageW(editors[i],EM_SETLIMITTEXT,CAP-1,0);
     }
     create_navigation();
     create_shell();
     old_status=(WNDPROC)SetWindowLongPtrW(m->status,GWLP_WNDPROC,(LONG_PTR)status_proc);
-    SetWindowTextW(output,L"Build output   •   Press F5 to compile and run.");
+    SendMessageW(output,EM_SETLIMITTEXT,0x7FFFFFFE,0); log_clear(); log_line(L"Ready. F5 builds and starts the program, Ctrl+F5 runs it in the debugger");
     swprintf_s(jobdir,128,L"build\\work%u",GetCurrentProcessId());
     static const Widget sample[]={
         {L"Label",L"heading",L"How many clicks?",L"x",L"-",48,40,352,32},
@@ -424,9 +377,9 @@ void on_load(Main *m) {
     doc=(Design){.width=448,.height=288,.sel=3,.title=L"Click counter",.count=_countof(sample)};
     if(!reserve_controls(&doc,doc.count)) ExitProcess(ERROR_OUTOFMEMORY);
     memcpy(doc.controls,sample,sizeof sample);
-    wcscpy(source[0],L"#include \"Main.ui.h\"\r\n\r\nvoid add_click(Main *form)\r\n{\r\n    ui_set_number(form->total, ++form->state.count);\r\n}\r\n\r\nvoid reset_click(Main *form)\r\n{\r\n    form->state.count = 0;\r\n    ui_set_number(form->total, 0);\r\n}\r\n");
-    wcscpy(source[1],L"typedef struct {\r\n    unsigned count;\r\n} MainState;\r\n");
-    SetWindowTextW(m->source,source[0]);
+    set_source_text(0,L"#include \"Main.ui.h\"\r\n\r\nvoid add_click(Main *form)\r\n{\r\n    ui_set_number(form->total, ++form->state.count);\r\n}\r\n\r\nvoid reset_click(Main *form)\r\n{\r\n    form->state.count = 0;\r\n    ui_set_number(form->total, 0);\r\n}\r\n");
+    set_source_text(1,L"typedef struct {\r\n    unsigned count;\r\n} MainState;\r\n");
+    loading++; sync_editor(0); loading--;
     reset_view(); m->state.loaded=1;
 }
 
@@ -448,6 +401,7 @@ static void reopen_last(void) {
     if(options.reopen && hostFile<0 && !dirty && !*path && recent_list(list) && GetFileAttributesW(list[0])!=INVALID_FILE_ATTRIBUTES) load_project(list[0]);
 }
 int ide_message(UINT msg,WPARAM wp,LPARAM lp) {
+    if(layout_message(msg,wp,lp)) return 1;
     if(msg==WM_TIMER && wp==61) { show_tip(); return 1; }
     if(msg==WM_TIMER && wp==62) { KillTimer(frame,62); caret_moved(); return 1; }
     if(msg==WM_TIMER && wp==63) { auto_save(1); return 1; }
@@ -462,13 +416,13 @@ int ide_message(UINT msg,WPARAM wp,LPARAM lp) {
     if (msg==SEMANTIC_READY) { semantic_result((int)wp,(Analysis *)lp); return 1; }
     if (msg==WM_TIMER && wp==47) {
         KillTimer(frame,47);
-        if(!view || debugging() || !options.diagnostics) return 1;
+        if(!view || debugging() || !options.diagnostics || editor_text()>CHECKED_LIVE) return 1;
         if(job || analysisThread || IsWindowVisible(completion)) SetTimer(frame,47,300,NULL); else semantic_query(VC_IDLE);
         return 1;
     }
     if (msg==WM_TIMER && wp==46) { KillTimer(frame,46); unload_service(); return 1; }
+    if(msg==TRACE_NOTE) { log_line(L"%s",(PCWSTR)lp); free((void *)lp); return 1; }
     if (msg==DBG_NOTIFY) { debug_notice((int)wp,(HRESULT)lp); return 1; }
-    if (msg==WM_TIMER && wp==44) { KillTimer(frame,44); highlight(); return 1; }
     if (msg==WM_TIMER && wp==45) { KillTimer(frame,45); complete(0); return 1; }
     if (msg==WM_CLOSE && debugging()) {
         debug_action(DBG_END); note(L"Stopping debugger. Close VisualC again when stopped."); return 1;
@@ -480,7 +434,7 @@ int ide_message(UINT msg,WPARAM wp,LPARAM lp) {
         KillTimer(frame,43); KillTimer(frame,48); redraw(); if(shown) return 1;
         DWORD code=0; wchar_t text[180];
         if(child) GetExitCodeProcess(child,&code);
-        describe_exit(text,180,code);
+        describe_exit(text,180,code); if(child) log_exit(child,code,text);
         if(*fault_name(code)) wcscat_s(text,180,L"    •    Ctrl+F5 runs it in the debugger");
         note(text); return 1;
     }
@@ -489,8 +443,6 @@ int ide_message(UINT msg,WPARAM wp,LPARAM lp) {
         if ((HWND)lp==completion && HIWORD(wp)==LBN_DBLCLK) { accept_completion(); return 1; }
         if ((HWND)lp==app->source && HIWORD(wp)==EN_VSCROLL && view) {
             damage_gutter();
-            int top=(int)SendMessageW(app->source,EM_GETFIRSTVISIBLELINE,0,0);
-            if(top<paintedFrom || top+ch/14>=paintedThrough) SetTimer(frame,44,USER_TIMER_MINIMUM,NULL);
             if(IsWindowVisible(completion)) { revision++; ShowWindow(completion,SW_HIDE); }
         }
         int i=LOWORD(wp)-530;
@@ -501,11 +453,20 @@ int ide_message(UINT msg,WPARAM wp,LPARAM lp) {
             return 1;
         }
         if ((HWND)lp==app->source && HIWORD(wp)==EN_CHANGE && view) {
-            referencePage=-1; textVersion++; shift_problems(); nav_soon(); damage_badge(); reveal_code(); needScan=1; regionCount=0; damage_gutter();
-            revision++; if (!dirty) { dirty=1; title(); } SetTimer(frame,44,85,NULL); if(options.completion) SetTimer(frame,45,115,NULL); if(options.diagnostics) SetTimer(frame,47,600,NULL);
+            referencePage=-1; textVersion++; shift_problems(); nav_soon(); functions_edited(); damage_badge(); damage_gutter();
+            revision++; if (!dirty) { dirty=1; title(); } if(options.completion) SetTimer(frame,45,115,NULL); if(options.diagnostics) SetTimer(frame,47,(UINT)checkWait,NULL);
         }
     }
     return 0;
+}
+/* The start page knows only the keys that make sense without a project. */
+static int start_key(const MSG *m) {
+    static const struct { int key,ctrl,shift,id; } keys[]={{'N',1,0,NEW},{'O',1,0,OPEN},{'V',1,1,SELFPROJECT},{VK_OEM_COMMA,1,0,OPTIONS},
+        {VK_F1,0,0,GUIDE},{VK_F1,0,1,LESSONS},{VK_F1,1,0,SHORTCUTS},{'R',1,0,PANE0+PROJECT}};
+    int ctrl=GetKeyState(VK_CONTROL)<0,shift=GetKeyState(VK_SHIFT)<0;
+    if(m->message!=WM_KEYDOWN) return 0;
+    for(size_t i=0;i<_countof(keys);i++) if((int)m->wParam==keys[i].key && ctrl==keys[i].ctrl && shift==keys[i].shift) command(keys[i].id);
+    return 1;
 }
 int ide_key(MSG *m) {
     if(lesson_key(m)) return 1;
@@ -534,6 +495,7 @@ int ide_key(MSG *m) {
         POINT at={GET_X_LPARAM(m->lParam),GET_Y_LPARAM(m->lParam)}; HWND under=WindowFromPoint(at);
         if(under==pane[PROPERTIES] || IsChild(pane[PROPERTIES],under)) { SendMessageW(pane[PROPERTIES],WM_MOUSEWHEEL,m->wParam,m->lParam); return 1; }
     }
+    if(closed) return start_key(m);
     if (m->message!=WM_KEYDOWN) return 0;
     int cell=sheet_key(m->hwnd,(int)m->wParam);
     if(cell) return cell>0;

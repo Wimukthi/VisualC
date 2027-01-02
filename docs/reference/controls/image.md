@@ -37,6 +37,9 @@ ui_picture(form->image1, L"logo.png");
 |---|---|---|
 | Click | `image1_click` | Runs when the picture is clicked. |
 | Double-click | `image1_double` | The function that runs on a double-click. |
+| Enter | `image1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `image1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `image1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

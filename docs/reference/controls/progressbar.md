@@ -49,6 +49,9 @@ for (int i = 0; i <= 100; i++) {
 | Event | Function name | When it runs |
 |---|---|---|
 | Click | `progress1_click` | A progress bar has no events of its own. |
+| Enter | `progress1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `progress1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `progress1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

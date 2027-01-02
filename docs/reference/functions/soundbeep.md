@@ -30,4 +30,4 @@ Needs `#include "vc.h"` at the top of the file. New forms have this line, and Vi
 
 ---
 
-← [ShowColor](showcolor.md) · [ui_message](ui_message.md) →
+← [ShowColor](showcolor.md) · [PopupMenu](popupmenu.md) →

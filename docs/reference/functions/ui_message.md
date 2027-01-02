@@ -36,4 +36,4 @@ Available in every form. Other source files need `#include "ui.h"`.
 
 ---
 
-← [SoundBeep](soundbeep.md) · [ui_ask](ui_ask.md) →
+← [PopupMenu](popupmenu.md) · [ui_ask](ui_ask.md) →

@@ -18,6 +18,8 @@ build\verify\VisualC.exe --advanced-test || exit /b 10
 build\verify\VisualC.exe --semantic-test || exit /b 11
 build\verify\VisualC.exe --integration-test || exit /b 12
 build\verify\VisualC.exe --paint-test || exit /b 13
+build\verify\VisualC.exe --workspace-test || exit /b 19
+build\verify\VisualC.exe --code-test || exit /b 20
 build\verify\VisualC.exe --visual-test || exit /b 14
 build\verify\VisualC.exe --self-test || exit /b 15
 build\verify\VisualC.exe --extension-test || exit /b 16

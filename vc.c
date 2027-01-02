@@ -111,6 +111,24 @@ int ShowColor(int start) {
     return GetRValue(d.rgbResult)<<16|GetGValue(d.rgbResult)<<8|GetBValue(d.rgbResult);
 }
 void SoundBeep(void) { MessageBeep(MB_OK); }
+extern int vc_look; /* box.inc */
+int PopupMenu(String items) {
+    HWND w=GetActiveWindow(); HMENU menu=w?CreatePopupMenu():NULL; const wchar_t *p=some(items); int n=0; POINT at;
+    if(!menu) return 0;
+    for(;;) {
+        size_t k=wcscspn(p,L"|"); wchar_t name[200]; swprintf_s(name,200,L"%.*ls",(int)min(k,199),p);
+        if(!wcscmp(name,L"-")) AppendMenuW(menu,MF_SEPARATOR,0,NULL); else AppendMenuW(menu,MF_STRING,(UINT_PTR)++n,name);
+        if(!p[k]) break;
+        p+=k+1;
+    }
+    /* Ordinal 135 lets menus follow the dark look of the program. */
+    HMODULE theme=GetModuleHandleW(L"uxtheme.dll"); int (WINAPI *mode)(int)=theme?(int (WINAPI *)(int))(void *)GetProcAddress(theme,MAKEINTRESOURCEA(135)):NULL;
+    void (WINAPI *flush)(void)=theme?(void (WINAPI *)(void))(void *)GetProcAddress(theme,MAKEINTRESOURCEA(136)):NULL;
+    if(mode) mode(vc_look==1?2:3);
+    if(flush) flush();
+    GetCursorPos(&at); n=(int)TrackPopupMenu(menu,TPM_RETURNCMD|TPM_NONOTIFY|TPM_RIGHTBUTTON,at.x,at.y,0,w,NULL);
+    DestroyMenu(menu); return n;
+}
 
 String Text(String format,...) {
     va_list args; int n;

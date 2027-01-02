@@ -1,7 +1,7 @@
 /* Runtime side of the form compiler. The generated arrays are immutable.
    Assign compact indexes to panes and strips once, then dispatch a custom
    command by direct ID lookup. No design file is opened on the hot path. */
-static int *collapsed,priorityPane=-1;
+static int *collapsed;
 static int enabled(int id);
 static int extension_checked(const ExtSpec *e) {
     if(e->kind==EXT_PANE) return !hidden[FIRST_PANE+e->index] && !collapsed[e->index];
@@ -10,8 +10,7 @@ static int extension_checked(const ExtSpec *e) {
 }
 static void invoke_extension(const ExtSpec *e) {
     if(e->kind==EXT_PANE) {
-        priorityPane=e->index;
-        toggle_panel(FIRST_PANE+e->index,collapsed[e->index]);
+        toggle_panel(FIRST_PANE+e->index,0);
         return;
     }
     if(e->kind==EXT_BAR) {
@@ -33,10 +32,13 @@ static void invoke_extension(const ExtSpec *e) {
 }
 
 /* Cache the packed geometry on layout changes. Each action has a chain
-   of its visible copies so hover invalidation touches only those buttons.
-   Space is proportional to the compiled button count, never the limit. */
+   of its visible copies so hover invalidation touches only those buttons. */
 typedef struct { int x,width,strip,next; const Action *action; } StripButton;
 static StripButton *stripButtons;
+/* The buttons somebody chose in place of those from the form file. */
+enum { BAR_ROOM=100 };
+static Action **ownBar;
+static const Action *bar_actions(int i) { return ownBar[i]?ownBar[i]:extraBar[i]->actions; }
 /* Window IDs are for notifications. Retain actual handles so rescaling a
    large pane never has to search its children once for every control. */
 static HWND **fieldHandles;
@@ -49,9 +51,10 @@ static void connect_extensions(void) {
     TABLE(fieldHandles,surfaceCount);
     TABLE(pane,PANELS); TABLE(paneSpec,PANELS); TABLE(hidden,PANELS); TABLE(floating,PANELS);
     TABLE(panelBuffer,PANELS);
-    TABLE(extraPane,customPaneCount); TABLE(collapsed,customPaneCount);
-    TABLE(extraBar,customBarCount); TABLE(barHidden,customBarCount);
-    TABLE(stripButtons,(size_t)customButtonCount+1);
+    TABLE(extraPane,customPaneCount); TABLE(stowed,PANELS); collapsed=stowed+FIRST_PANE;
+    TABLE(docks,PANELS); TABLE(cells,PANELS); TABLE(splitters,PANELS+SIDES+1);
+    TABLE(extraBar,customBarCount); TABLE(barHidden,customBarCount); TABLE(ownBar,customBarCount);
+    TABLE(stripButtons,(size_t)customButtonCount+customBarCount*BAR_ROOM+1);
     TABLE(stripHead,EXT_BASE+surfaceCount); TABLE(stripLeft,customBarCount);
     TABLE(stripRight,customBarCount); TABLE(stripTop,customBarCount);
     TABLE(stripTitle,customBarCount); TABLE(stripBegin,customBarCount); TABLE(stripEnd,customBarCount);
@@ -88,7 +91,7 @@ static int strip_space(void) {
         int primary=e->role>=0;
         if(primary?(e->role? !layoutBar:!toolbar):barHidden[i]) continue;
         int needed=stripTitle[i]+10;
-        for(const Action *a=e->actions;a->id;a++) needed+=a->id<0?12:max(32,a->w);
+        for(const Action *a=bar_actions(i);a->id;a++) needed+=a->id<0?12:max(32,a->w);
         if(!primary && x && x+needed>limit) {
             if(y+34>=start+34*maxRows) {
                 stripTop[i]=-2; overflowTop=y; continue;
@@ -98,9 +101,9 @@ static int strip_space(void) {
         int pos=primary?primaryX:x;
         stripLeft[i]=pos; stripTop[i]=primary?31:y; pos+=stripTitle[i];
         stripBegin[i]=used;
-        for(const Action *a=e->actions;a->id;a++) {
+        for(const Action *a=bar_actions(i);a->id;a++) {
             int width=a->id<0?12:max(32,a->w);
-            if(primary && a->id>=MARK && a->id<=PAUSEAPP && fullWidth<1120 && layoutBar) continue;
+            if(primary && !ownBar[i] && a->id>=MARK && a->id<=PAUSEAPP && fullWidth<1120 && layoutBar) continue;
             if(pos+width>(primary?fullWidth:limit)) break;
             int n=++used;
             stripButtons[n]=(StripButton){pos,width,i,a->id>0?stripHead[a->id]:0,a};
@@ -211,35 +214,4 @@ static int dialog_notify(int role,WPARAM wp,LPARAM lp) {
         }
     }
     return 0;
-}
-/* Stack added windows alongside the workspace. Hidden and floating panes
-   reclaim their allocation. Preserve an editing area on compact screens. */
-static int arrange_extensions(int right,int left,int top,int height) {
-    /* When the stack cannot fit another usable title and button, leave
-       excess windows in Window. Picking one promotes it without changing
-       saved hidden flags. Resizing larger restores the whole stack. */
-    int count=0,width=0,capacity=max(1,height/118);
-    int first=priorityPane>=0?priorityPane:0;
-    for(int n=0;n<customPaneCount;n++) {
-        int j=first+n;
-        if(j>=customPaneCount) j-=customPaneCount;
-        int i=FIRST_PANE+j;
-        collapsed[j]=0;
-        if(hidden[i] || floating[i]) continue;
-        if(count>=capacity) {
-            collapsed[j]=1;
-            place(pane[i],0,0,0,0,0);
-            continue;
-        }
-        count++; width=max(width,extraPane[j]->box.w);
-    }
-    if(!count) return 0;
-    width=min(width,max(120,fullWidth-left-right-240));
-    int y=top;
-    for(int i=FIRST_PANE;i<PANELS;i++) if(!hidden[i] && !floating[i] && !collapsed[i-FIRST_PANE]) {
-        int h=(top+height-y)/count--;
-        place(pane[i],fullWidth-right-width-3,y,width,h-3,1);
-        y+=h;
-    }
-    return width+3;
 }

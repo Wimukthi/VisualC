@@ -20,16 +20,16 @@ static LRESULT CALLBACK dress_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp,UINT_PTR 
         part.bottom=d->header; SetDCBrushColor(dc,blend(tile,panel,55)); FillRect(dc,&part,brush);
         part.right=dress_dip(w,4); SetDCBrushColor(dc,blue); FillRect(dc,&part,brush);
         SetBkMode(dc,TRANSPARENT);
-        part=(RECT){dress_dip(w,24),dress_dip(w,11),r.right-dress_dip(w,20),dress_dip(w,40)};
+        part=(RECT){dress_dip(w,20),dress_dip(w,6),r.right-dress_dip(w,16),dress_dip(w,34)};
         SelectObject(dc,d->large); SetTextColor(dc,ink); DrawTextW(dc,d->title,-1,&part,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);
-        part.top=dress_dip(w,39); part.bottom=dress_dip(w,61);
+        part.top=dress_dip(w,32); part.bottom=dress_dip(w,52);
         SelectObject(dc,d->plain); SetTextColor(dc,muted); DrawTextW(dc,d->text,-1,&part,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX|DT_END_ELLIPSIS);
         SetDCBrushColor(dc,line);
         if(d->footer) { part=(RECT){0,d->footer,r.right,d->footer+1}; FillRect(dc,&part,brush); }
         for(HWND c=GetWindow(w,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT)) if(GetPropW(c,L"VCSection")) {
             wchar_t s[120]; SIZE size; GetWindowTextW(c,s,120); GetWindowRect(c,&part); MapWindowPoints(NULL,w,(POINT *)&part,2);
             SelectObject(dc,d->heads); GetTextExtentPoint32W(dc,s,(int)wcslen(s),&size);
-            int y=(part.top+part.bottom)/2; part.left+=size.cx+dress_dip(w,12); part.right=r.right-dress_dip(w,24); part.top=y; part.bottom=y+1;
+            int y=(part.top+part.bottom)/2; part.left+=size.cx+dress_dip(w,12); part.right=r.right-dress_dip(w,20); part.top=y; part.bottom=y+1;
             FillRect(dc,&part,brush);
         }
         RestoreDC(dc,saved); return 1;
@@ -58,7 +58,7 @@ static void dress_labels(HWND w,HFONT heads,int notes) {
             SIZE size; HDC dc=GetDC(c); HGDIOBJ old=SelectObject(dc,heads); GetTextExtentPoint32W(dc,s,(int)wcslen(s),&size); SelectObject(dc,old); ReleaseDC(c,dc);
             SetPropW(c,L"VCSection",(HANDLE)1); SendMessageW(c,WM_SETFONT,(WPARAM)heads,FALSE);
             SetWindowPos(c,NULL,0,0,size.cx+4,size.cy,SWP_NOMOVE|SWP_NOZORDER);
-        } else if(notes && r.left>dress_dip(w,280)) SetPropW(c,L"VCQuiet",(HANDLE)1);
+        } else if(notes && r.left>dress_dip(w,200)) SetPropW(c,L"VCQuiet",(HANDLE)1);
     }
 }
 static HFONT dress_font(HWND w,int size,int weight) {
@@ -67,7 +67,7 @@ static HFONT dress_font(HWND w,int size,int weight) {
 static void dress(HWND w,PCWSTR titleText,PCWSTR text) {
     Dress *d=calloc(1,sizeof *d); RECT r,ok;
     if(!d) { theme_window(w); return; }
-    d->title=titleText; d->text=text; d->header=dress_dip(w,72);
+    d->title=titleText; d->text=text; d->header=dress_dip(w,58);
     d->large=dress_font(w,20,600); d->plain=dress_font(w,14,400); d->heads=dress_font(w,13,700);
     for(HWND c=GetWindow(w,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT)) {
         GetWindowRect(c,&r); MapWindowPoints(NULL,w,(POINT *)&r,2);
@@ -75,7 +75,7 @@ static void dress(HWND w,PCWSTR titleText,PCWSTR text) {
     }
     for(HWND c=GetWindow(w,GW_CHILD);c;c=GetWindow(c,GW_HWNDNEXT)) {
         wchar_t cls[20]; GetClassNameW(c,cls,20);
-        if(!_wcsicmp(cls,L"ComboBox")) SendMessageW(c,CB_SETITEMHEIGHT,(WPARAM)-1,dress_dip(w,29));
+        if(!_wcsicmp(cls,L"ComboBox")) SendMessageW(c,CB_SETITEMHEIGHT,(WPARAM)-1,dress_dip(w,24));
     }
     dress_labels(w,d->heads,1);
     HWND main=GetDlgItem(w,IDOK);

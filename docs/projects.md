@@ -83,6 +83,8 @@ An ampersand marks the Alt key letter. A single hyphen draws a separator. Shortc
 
 Set the Text of a PictureBox or Image to a PNG, JPEG, GIF, BMP or TIFF file. A relative path starts at the project folder. The build embeds the picture, so the exported program does not need the file. `ui_picture` loads another picture while the program runs. That file must accompany the program.
 
+A **Button** has a [Picture](reference/properties.md#picture) property, and a form has an [Icon](designer.md#pictures-and-the-window-itself).
+
 You can also [draw your own pictures](learn-c.md#drawing-and-games) with lines, circles and text.
 
 ## Additional source files
@@ -120,6 +122,7 @@ Drag a box around controls, or hold Ctrl or Shift and click them. The control yo
 - Unsaved work is copied to `build\recovery` once a minute. After a crash or power loss, the next start offers to restore it. Your project files change only when you save.
 - **Project → Remove Form** deletes the current form. Later forms move down one number.
 - **File → Recent Projects** lists the last eight.
+- **File → Close Project** closes the project and keeps VisualC open. It asks first when something is not saved.
 
 ## Where programs run
 

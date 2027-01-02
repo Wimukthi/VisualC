@@ -25,8 +25,7 @@ static wchar_t *ensure_handler(PCWSTR fn) {
     wchar_t *body=handler_body(fn),stub[200];
     if(body) return body+wcsspn(body,L" \t\r\n");
     swprintf_s(stub,200,L"\r\nvoid %s(Main *form)\r\n{\r\n    (void)form;\r\n    \r\n}\r\n",fn);
-    if(wcslen(source[0])+wcslen(stub)>=CAP) { note(L"Source buffer full"); return NULL; }
-    wcscat(source[0],stub); dirty=1;
+    add_source(0,stub); dirty=1;
     return source[0]+wcslen(source[0])-5;
 }
 static int handler_field(HWND w,int id,wchar_t *out) {
@@ -208,7 +207,7 @@ static INT_PTR show_dialog(int id,DLGPROC proc) {
     /* The dialogs may append handlers, so start from the text on screen. */
     capture_source();
     INT_PTR result=DialogBoxW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(id),frame,proc);
-    if(view) { sync_editor(view-1); needScan=1; highlight(); }
+    if(view) { sync_editor(view-1); highlight(); }
     return result;
 }
 /* File → New Project. */
@@ -278,17 +277,20 @@ static void files_menu(void) {
     else if(pick==n-removable) show_dialog(110,file_dialog);
     else if(removable && pick==n) remove_extra(extraActive);
 }
+static void recent_open(PCWSTR name) {
+    wchar_t file[MAX_PATH]; wcscpy(file,name);
+    if(!can_close(app)) return;
+    if(GetFileAttributesW(file)==INVALID_FILE_ATTRIBUTES) { note(L"This project was moved or deleted."); return; }
+    load_project(file);
+    if(!_wcsicmp(path,file)) recent_project(file);
+}
 static void recent_menu(void) {
     static wchar_t list[RECENTS][MAX_PATH]; PCWSTR names[RECENTS];
     int n=recent_list(list);
     if(!n) { note(L"Recent projects appear here after you open or save one."); return; }
     for(int i=0;i<n;i++) names[i]=list[i];
     int pick=choose(names,n,OPEN,header,38,30);
-    if(!pick || !can_close(app)) return;
-    if(GetFileAttributesW(list[pick-1])==INVALID_FILE_ATTRIBUTES) { note(L"This project was moved or deleted."); return; }
-    wchar_t file[MAX_PATH]; wcscpy(file,list[pick-1]);
-    load_project(file);
-    if(!_wcsicmp(path,file)) recent_project(file);
+    if(pick) recent_open(list[pick-1]);
 }
 /* Alignment follows the lead control. Spacing keeps the outer two fixed. */
 static const int *orderAxis;

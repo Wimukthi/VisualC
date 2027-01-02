@@ -46,6 +46,9 @@ ui_text(form->label1, Format(ui_date(form->calendar1), L"d mmmm yyyy"));
 | Change | `calendar1_change` | Runs when another date is chosen. |
 | Focus | `calendar1_focus` | The function that runs when the control gets the keyboard focus. The arrow writes it for you. |
 | Leave | `calendar1_leave` | The function that runs when the focus moves away. A good place to check what was typed. |
+| Enter | `calendar1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `calendar1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `calendar1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

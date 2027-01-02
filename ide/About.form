@@ -1,18 +1,18 @@
-About VisualC|1 676 496 50 50 1 1 @dialog 104
-Image logo 34 30 104 104 - - VisualC
-Label title 162 22 320 60 - - VisualC
-Label subtitle 162 80 480 26 - - Draw a window. Double-click a button. Write C.
-Label version 162 112 480 30 - - Version {version}   ·   Windows x64   ·   C17
-Label key0 34 184 292 24 - - Developer
-Label value0 34 206 292 28 - - Wimukthi Bandara
-Label key1 350 184 292 24 - - Build
-Label value1 350 206 292 28 - - {build}
-Label key2 34 246 292 24 - - Code analysis
-Label value2 34 268 292 28 - - LLVM libclang 18.1.1
-Label key3 350 246 292 24 - - License
-Label value3 350 268 292 28 - - GNU GPL 3.0   ·   LLVM: Apache 2.0
-Label memory 34 314 608 50 - - /* In memory of Dennis Ritchie (1941–2011), who gave us C. */
-CheckBox field404 34 376 600 32 - - Check for updates at startup
-Button field405 34 434 128 44 - - GitHub
-Button field406 292 434 212 44 - - Check for updates
-Button ok 516 434 126 44 - - Close
+About VisualC|1 660 350 50 50 1 1 @dialog 104
+Image logo 24 22 88 88 - - VisualC
+Label title 124 8 300 52 - - VisualC
+Label subtitle 124 60 532 24 - - A Rapid Application Development Environment for the C language on Windows
+Label version 124 90 500 24 - - Version {version}   ·   Windows x64   ·   C17
+Label key0 24 130 292 20 - - Developer
+Label value0 24 150 292 24 - - Wimukthi Bandara
+Label key1 344 130 292 20 - - Build
+Label value1 344 150 292 24 - - {build}
+Label key2 24 182 292 20 - - Code analysis
+Label value2 24 202 292 24 - - LLVM libclang 18.1.1
+Label key3 344 182 292 20 - - License
+Label value3 344 202 292 24 - - GNU GPL 3.0   ·   LLVM: Apache 2.0
+Label memory 24 238 612 26 - - /* In memory of Dennis Ritchie (1941–2011), who gave us C. */
+CheckBox field404 24 268 500 26 - - Check for updates at startup
+Button field405 24 306 100 34 - - GitHub
+Button field406 132 306 170 34 - - Check for updates
+Button ok 536 306 100 34 - - Close

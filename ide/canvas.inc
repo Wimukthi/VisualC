@@ -18,16 +18,22 @@ static COLORREF surface_color(void) { return hostFile<0 && doc.back?rgb_of(doc.b
 static COLORREF contrast(COLORREF c) { return GetRValue(c)*3+GetGValue(c)*6+GetBValue(c)>1400?RGB(26,34,48):RGB(240,244,250); }
 static COLORREF back_color(const Widget *a,COLORREF usual) { return a->back?rgb_of(a->back):usual; }
 static COLORREF text_color(const Widget *a) {
-    COLORREF c=a->color?rgb_of(a->color):a->back?contrast(rgb_of(a->back)):doc.back && hostFile<0?contrast(surface_color()):ink;
+    COLORREF c=a->color?rgb_of(a->color):a->back?contrast(rgb_of(a->back)):doc.color && hostFile<0?rgb_of(doc.color):doc.back && hostFile<0?contrast(surface_color()):ink;
     return a->style&S_DISABLED?blend(c,surface_color(),50):c;
+}
+static HFONT widget_font(const Widget *a) {
+    PCWSTR face=*a->face?a->face:hostFile<0 && *doc.face?doc.face:type_of(a->kind)==7?L"Consolas":L"Segoe UI";
+    int size=a->font?a->font:hostFile<0 && doc.font?doc.font:16;
+    return CreateFontW(-max(7,dip(z(size))),0,0,0,a->style&S_BOLD?FW_BOLD:FW_NORMAL,!!(a->style&16),!!(a->style&32),!!(a->style&64),
+        DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,face);
+}
+static int text_width(HDC dc,const Widget *a,PCWSTR s) {
+    HFONT f=widget_font(a); HGDIOBJ old=SelectObject(dc,f); SIZE size={0}; GetTextExtentPoint32W(dc,s,(int)wcslen(s),&size);
+    SelectObject(dc,old); DeleteObject(f); return logical(size.cx)+2;
 }
 static void caption(HDC dc,const Widget *a,int x,int y,int w,int h,PCWSTR s,COLORREF color,int align,int multiline) {
     RECT r={dip(x),dip(y),dip(x+w),dip(y+h)};
-    PCWSTR face=*a->face?a->face:hostFile<0 && *doc.face?doc.face:type_of(a->kind)==7?L"Consolas":L"Segoe UI";
-    int size=a->font?a->font:hostFile<0 && doc.font?doc.font:16;
-    HFONT f=CreateFontW(-max(7,dip(z(size))),0,0,0,a->style&S_BOLD?FW_BOLD:FW_NORMAL,!!(a->style&16),!!(a->style&32),!!(a->style&64),
-        DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,face);
-    HGDIOBJ old=SelectObject(dc,f);
+    HFONT f=widget_font(a); HGDIOBJ old=SelectObject(dc,f);
     SetTextColor(dc,color);
     DrawTextW(dc,s,-1,&r,(multiline?DT_WORDBREAK:DT_SINGLELINE|DT_VCENTER|DT_END_ELLIPSIS)|(type_of(a->kind)?DT_NOPREFIX:0)|(align==2?DT_CENTER:align==3?DT_RIGHT:0));
     SelectObject(dc,old); DeleteObject(f);
@@ -124,9 +130,11 @@ static int grid_label(void) { return cw-154>filesX+(hostFile<0?FILES_WIDTH:0); }
 static int bandX,bandY,collapse; /* Selection box corner. Pending single selection. */
 static void files_menu(void);
 #include "preview.inc"
+#include "start.inc"
 static void render(HDC dc) {
     metrics();
     SetBkMode(dc,TRANSPARENT);
+    if(closed) { draw_start(dc); return; }
     box(dc,0,0,cw,ch,back);
     box(dc,0,0,cw,35,blend(back,panel,70));
     arrange_tabs();
@@ -152,8 +160,10 @@ static void render(HDC dc) {
     int fw=z(doc.width),fh=z(doc.height);
     box(dc,ox+4,oy-30,fw,fh+36,line);
     box(dc,ox,oy-34,fw,34,tile);
-    label(dc,ox+12,oy-34,fw-50,34,doc.title,ink,2);
-    label(dc,ox+fw-34,oy-34,34,34,L"×",muted,1);
+    const Shown *face_=hostFile<0 && *doc.icon?shown_picture(doc.icon):NULL;
+    if(face_) show_picture(dc,face_,1,ox+8,oy-27,20,20);
+    label(dc,ox+(face_?36:12),oy-34,fw-(face_?74:50),34,doc.title,doc.nobar?muted:ink,2);
+    label(dc,ox+fw-34,oy-34,34,34,L"×",doc.noclose?line:muted,1);
     box(dc,ox,oy,fw,fh,surface_color());
     outline(dc,ox-1,oy-35,fw+2,fh+36,doc.sel<0?blue:line);
     if (!current()) box(dc,ox+fw-3,oy+fh-3,8,8,blue);
@@ -203,13 +213,23 @@ static void render(HDC dc) {
         } else if (k==8) {
             outline(dc,x,y+9,w,h-9,muted); label(dc,x+10,y,w-16,22,a->text,ink,0);
         } else if (k>=9) {
-            box(dc,x,y,w,h,tile); outline(dc,x,y,w,h,line);
-            label(dc,x,y,w,h,*a->text?a->text:a->kind,ink,1);
+            const Shown *p=hostFile<0 && (k==9 || k==10) && *a->text?shown_picture(a->text):NULL;
+            box(dc,x,y,w,h,p?back_color(a,surface_color()):tile);
+            if(p) show_picture(dc,p,a->fit,x,y,w,h);
+            if(!p || k==9) outline(dc,x,y,w,h,line);
+            if(!p) label(dc,x,y,w,h,*a->text?a->text:a->kind,ink,1);
         } else if (k==0 || k==1) {
             box(dc,x,y,w,h,back_color(a,k?surface_color():tile));
             if (!k || a->border==2) outline(dc,x,y,w,h,a->style&65536?blue:muted);
             if(hostFile>=0) label(dc,x,y,w,h,a->text,ink,hostFile>0 && k==1?0:1);
-            else caption(dc,a,x+(a->align==1 && !k?8:0),y,w-(a->align==3 && !k?8:0),h,a->text,text_color(a),a->align?a->align:2,0);
+            else {
+                const Shown *p=!k && *a->picture?shown_picture(a->picture):NULL; int left=x+(a->align==1 && !k?8:0);
+                if(p) {
+                    int high=clamp(z(p->h),4,max(4,h-z(10))),wide=max(4,MulDiv(high,p->w,p->h)),words=*a->text?text_width(dc,a,a->text):0,all=wide+(words?z(8)+words:0);
+                    int at=a->align==1?left:a->align==3?x+w-8-all:x+(w-all)/2; at=max(at,x+4); show_picture(dc,p,1,at,y+(h-high)/2,wide,high);
+                    caption(dc,a,at+wide+z(8),y,max(1,x+w-at-wide-z(8)),h,a->text,text_color(a),1,0);
+                } else caption(dc,a,left,y,w-(a->align==3 && !k?8:0),h,a->text,text_color(a),a->align?a->align:2,k && (a->style&2048));
+            }
         } else if (k==3 || k==4) {
             /* A real outline stays legible at every DPI, even when the
                selected UI font has a tiny ballot-box glyph. */
@@ -322,11 +342,24 @@ static void move_item(int x,int y) {
     RECT info={0,dip(ch-33),dip(cw),dip(ch)};
     InvalidateRect(canvas,&old,FALSE); InvalidateRect(canvas,&next,FALSE); InvalidateRect(canvas,&info,FALSE);
 }
+static void area_click(int,int);
+/* The start page stands in for the designer while no project is open. */
+static int start_message(UINT msg,int x,int y) {
+    switch(msg) {
+    case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: case WM_MBUTTONUP: return 1;
+    case WM_LBUTTONUP: start_click(x,y); return 1;
+    case WM_RBUTTONUP: area_click(x,y); return 1;
+    case WM_MOUSEMOVE: start_hover(x,y); return 1;
+    case WM_MOUSELEAVE: if(startHot>=0) { startHot=-1; InvalidateRect(canvas,NULL,FALSE); } return 1;
+    }
+    return 0;
+}
 static LRESULT CALLBACK surface_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     int x=logical(GET_X_LPARAM(lp)),y=logical(GET_Y_LPARAM(lp));
     int fx=unzoom(x-ox),fy=unzoom(y-oy);
     int k=-1;
     int inside=fx>=0 && fy>=0 && fx<doc.width && fy<doc.height;
+    if(closed && start_message(msg,x,y)) return 0;
     switch (msg) {
     case WM_COMMAND:
         if(lp && ((HWND)lp==navObject || (HWND)lp==navEvent)) { if(HIWORD(wp)==CBN_SELENDOK) PostMessageW(w,WM_APP+71,(HWND)lp==navEvent,0); return 0; }
@@ -359,10 +392,9 @@ static LRESULT CALLBACK surface_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         BitBlt(target,ps.rcPaint.left,ps.rcPaint.top,ps.rcPaint.right-ps.rcPaint.left,ps.rcPaint.bottom-ps.rcPaint.top,dc,ps.rcPaint.left,ps.rcPaint.top,SRCCOPY);
         EndPaint(w,&ps); return 0;
     }
-    case WM_RBUTTONUP: {
-        POINT p={GET_X_LPARAM(lp),GET_Y_LPARAM(lp)};
-        ClientToScreen(w,&p); if(view) { popup(MENU_COUNT+1,p.x,p.y); return 0; } { int at=hit(fx,fy); if(at>=0 && picked(at)) lead_item(at); else select_item(at); } popup(MENU_COUNT,p.x,p.y); return 0;
-    }
+    case WM_RBUTTONUP:
+        if(!view && y>=TAB_HEIGHT) { int at=hit(fx,fy); if(at>=0 && picked(at)) lead_item(at); else select_item(at); }
+        area_click(x,y); return 0;
     case WM_MBUTTONDOWN: return 0;
     case WM_MBUTTONUP: if(tab_at(x,y)>=0) close_tab(tab_at(x,y)); return 0;
     case WM_MOUSELEAVE:

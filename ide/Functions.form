@@ -1,8 +1,8 @@
-Built-in Functions|1 900 700 50 50 1 1 @dialog 111
-Label label0 28 28 90 28 - - Search
-TextBox field661 120 22 180 34 - -
-ListBox field662 28 76 272 524 - -
-Edit field663 324 22 548 578 - -
-Button field664 28 630 190 42 - - Copy example
-Button ok 584 630 136 42 - - Insert
-Button cancel 736 630 136 42 - - Close
+Built-in Functions|1 820 540 50 50 1 1 @dialog 111
+Label label0 20 18 62 22 - - Search
+TextBox field661 84 14 176 30 - -
+ListBox field662 20 52 240 422 - -
+Edit field663 276 14 524 460 - -
+Button field664 20 494 130 34 - - Copy example
+Button ok 592 494 100 34 - - Insert
+Button cancel 700 494 100 34 - - Close

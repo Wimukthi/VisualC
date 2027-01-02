@@ -161,10 +161,15 @@ static int run_match(const wchar_t *t,int n,int at,int *steps) {
         }
     }
 }
-/* The first match at or behind a place. mark[0] and mark[1] hold its ends. */
-static int match_next(const wchar_t *t,int n,int from) {
-    int steps=M_STEPS;
-    for(int at=max(from,0);at<=n;at++) {
+/* The first match that starts between two places. mark[0] and mark[1] hold
+   its ends. Plain characters at the start are compared before anything else,
+   so millions of lines take a moment. */
+static int match_between(const wchar_t *t,int n,int from,int last) {
+    int steps=M_STEPS,first_=pat.regex?pat.code->kind==M_CHAR?pat.code->a:-1:*pat.text;
+    wchar_t low=(wchar_t)(pat.icase && first_>=0?towlower((wchar_t)first_):first_),high=(wchar_t)(pat.icase && first_>=0?towupper((wchar_t)first_):first_);
+    for(int at=max(from,0);at<=last;at++) {
+        if(first_>=0) { while(at<n && t[at]!=low && t[at]!=high) at++; if(at>=n || at>last) return 0; }
+        else if(pat.regex && !(at&1023)) steps=M_STEPS;
         if(pat.regex) { int r=run_match(t,n,at,&steps); if(r) return r; continue; }
         int q=pat.length; if(at+q>n) return 0;
         if(pat.icase?towlower(t[at])!=towlower(*pat.text) || _wcsnicmp(t+at,pat.text,(size_t)q):wcsncmp(t+at,pat.text,(size_t)q)) continue;
@@ -173,6 +178,7 @@ static int match_next(const wchar_t *t,int n,int from) {
     }
     return 0;
 }
+static int match_next(const wchar_t *t,int n,int from) { return match_between(t,n,from,n); }
 /* Writes the replacement of the last match. $0 to $9 insert parts of it. */
 static int match_expand(const wchar_t *t,PCWSTR with,wchar_t *out,int room) {
     int used=0;
@@ -187,19 +193,21 @@ static int match_expand(const wchar_t *t,PCWSTR with,wchar_t *out,int room) {
     }
     out[used]=0; return used;
 }
-/* The whole text with every match replaced. Returns the number of matches,
-   -1 when the search gave up and -2 when the result is too long. */
-static int match_replace_all(const wchar_t *t,int n,PCWSTR with,wchar_t *out,int room) {
-    int at=0,copied=0,used=0,count=0,r;
-    while(at<=n && (r=match_next(t,n,at))!=0) {
-        if(r<0) return -1;
-        int from=mark[0],to=mark[1];
-        if(used+from-copied>=room) return -2;
-        wmemcpy(out+used,t+copied,(size_t)(from-copied)); used+=from-copied;
-        int add=match_expand(t,with,out+used,room-used); if(add<0) return -2;
-        used+=add; copied=to; count++;
+/* The whole text with every match replaced. Counts the matches, or says -1
+   when the search gave up and -2 without enough memory. */
+static wchar_t *match_replace_all(const wchar_t *t,int n,PCWSTR with,int *count,int *length) {
+    int at=0,copied=0,used=0,r,room=n+4096; wchar_t *out=malloc((size_t)room*sizeof *out); *count=0;
+    while(out && at<=n && (r=match_next(t,n,at))!=0) {
+        if(r<0) { free(out); *count=-1; return NULL; }
+        int from=mark[0],to=mark[1],add;
+        for(;;) {
+            add=used+from-copied<room?match_expand(t,with,out+used+from-copied,room-used-(from-copied)):-1; if(add>=0) break;
+            if(room>INT_MAX/4) { free(out); *count=-2; return NULL; }
+            room+=room/2+from-copied; wchar_t *more=realloc(out,(size_t)room*sizeof *more); if(!more) { free(out); *count=-2; return NULL; } out=more;
+        }
+        wmemcpy(out+used,t+copied,(size_t)(from-copied)); used+=from-copied+add; copied=to; ++*count;
         at=to>from?to:to+1;
     }
-    if(used+n-copied>=room) return -2;
-    wmemcpy(out+used,t+copied,(size_t)(n-copied)); out[used+n-copied]=0; return count;
+    wchar_t *more=out?realloc(out,((size_t)used+(size_t)(n-copied)+1)*sizeof *more):NULL; if(!more) { free(out); *count=-2; return NULL; }
+    wmemcpy(more+used,t+copied,(size_t)(n-copied)); *length=used+n-copied; more[*length]=0; return more;
 }

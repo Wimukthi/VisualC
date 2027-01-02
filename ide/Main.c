@@ -12,6 +12,8 @@
 #include <stddef.h>
 #include <commctrl.h>
 #include <uxtheme.h>
+#include <psapi.h>
+#include <wincodec.h>
 #include "../smooth.inc"
 #include "Main.ui.h"
 #include "build.h"
@@ -118,7 +120,8 @@ static Main *app;
 static HWND labels[PROPS],heading,hint;
 enum { TOOLS, PROJECT, PROPERTIES, LAYOUT, FIRST_PANE, PANELS=FIRST_PANE+customPaneCount };
 static HWND frame,canvas,prop[PROPS],output,header,*pane;
-static int *floating,*hidden,fullWidth,toolbar=1,zoomMode=100;
+static int *floating,*hidden,*stowed,fullWidth,toolbar=1,zoomMode=100;
+static int closed; /* No project is open. */
 void set_theme(Main *,int);
 void theme_window(HWND);
 #include "preferences.inc"
@@ -141,17 +144,16 @@ static HFONT ui,bold;
 static COLORREF ink,panel,back,tile,blue,muted,line;
 static UINT scale;
 /* Form code, state header and the open additional source file. */
-static wchar_t source[3][CAP],path[MAX_PATH],jobdir[128];
+static wchar_t *source[3],path[MAX_PATH],jobdir[128];
+static int sourceStamp[3];
 static HWND editors[3];
 static int editorStale[3]={1,1,1};
-/* Only the active editor buffers need the editor's full capacity. */
-typedef struct { Design layout; wchar_t *code[2],file[64]; } Document; /* file is a name of its own, without ending. */
+typedef struct { Design layout; wchar_t *code[2],file[64]; int fold; } Document; /* file is a name of its own, without ending. */
 static Document *pages;
 static int active,forms=1,first=1,buildCount,buildFirst,debugBuild;
 static void highlight(void);
 static void paint_gutter(HDC);
 static void click_gutter(int,int);
-static void reveal_code(void);
 static int breakpoint_row(void);
 static void reset_editor(void);
 static void reference_reset(void);
@@ -302,6 +304,7 @@ static void remember(void) { if(batch) return; push(undo,&nu,&doc); clear_stack(
 static void title(void) {
     redraw();
     wchar_t buf[400];
+    if(closed) { SetWindowTextW(frame,L"VisualC"); return; }
     swprintf_s(buf,400,L"%s%s   —   VisualC",dirty?L"* ":L"",*path?wcsrchr(path,L'\\')+1:doc.title);
     SetWindowTextW(frame,buf);
 }
@@ -365,7 +368,7 @@ static void add(int k,int x,int y,const Widget *copy) {
         if(k==0) wcscpy(a->binding,L"output");
     }
     wcscpy(a->event,L"-"); a->picked=0;
-    *a->focus=*a->leave=*a->twice=0; *a->holder=0; a->page=0; if(k==KT_TABS && !copy) a->turned=0;
+    *a->focus=*a->leave=*a->twice=*a->enter=*a->depart=*a->right=0; *a->holder=0; a->page=0; if(k==KT_TABS && !copy) a->turned=0;
     /* Mark suffixes in a single pass. Checking every candidate against
        every name made repeated drops of the same type cubic overall. */
     size_t prefix=wcslen(t->base);
@@ -399,41 +402,33 @@ static void erase(void) {
     for(int i=0;i<doc.count;i++) if(!picked(i)) { Widget keep=doc.controls[i]; doc.controls[n++]=keep; }
     doc.count=n; doc.sel=-1; changed();
 }
-/* RichEdit stores paragraph breaks differently from source files. Request
-   CRLF here so saved offsets and diagnostics use the same representation. */
+#include "text.inc"
+/* The CRLF copy of each tab, as the project stores it. */
+static void keep_source(int k,wchar_t *text) { if(!text) { out_of_memory(); return; } free(source[k]); source[k]=text; sourceStamp[k]++; }
+static void set_source_text(int k,PCWSTR text) { keep_source(k,_wcsdup(text)); }
+static void add_source(int k,PCWSTR more) {
+    size_t n=wcslen(source[k]),m=wcslen(more); wchar_t *t=malloc((n+m+1)*sizeof *t);
+    if(t) { wmemcpy(t,source[k],n); wmemcpy(t+n,more,m+1); }
+    keep_source(k,t);
+}
+/* Text that was not touched since the last time is not copied again. */
 static void capture_source(void) {
-    if (view) {
-        GETTEXTEX g={sizeof source[0],GT_USECRLF,1200,NULL,NULL};
-        SendMessageW(app->source,EM_GETTEXTEX,(WPARAM)&g,(LPARAM)source[view-1]);
-    }
+    if(!view) return;
+    Code *c=codes+view-1; if(c->captured==c->version) return;
+    keep_source(view-1,crlf_text(c)); c->captured=c->version; c->sourced=sourceStamp[view-1];
 }
 static void switch_view(int next) {
     if(hostFile>=0) { host_open(next); return; }
     set_view(next);
 }
-/* Every source tab owns a RichEdit window, so its undo history, caret and
-   scroll position survive a visit to another tab. Load text only when the
-   buffer really differs. A handler stub added at the end keeps the history. */
-static void base_format(int i);
+/* Every source tab owns a window, so its undo history, caret and place on
+   screen survive a visit to another tab. Text is only compared after the
+   project copy changed behind the back of the editor. */
 static void sync_editor(int i) {
-    static wchar_t shown[CAP];
-    HWND w=editors[i];
-    loading++;
-    base_format(i);
-    if(!editorStale[i]) {
-        GETTEXTEX g={sizeof shown,GT_USECRLF,1200,NULL,NULL};
-        SendMessageW(w,EM_GETTEXTEX,(WPARAM)&g,(LPARAM)shown);
-        size_t n=wcslen(shown);
-        if(!wcscmp(shown,source[i])) { loading--; return; }
-        if(!wcsncmp(source[i],shown,n)) {
-            CHARRANGE end={0x7fffffff,0x7fffffff};
-            SendMessageW(w,EM_EXSETSEL,0,(LPARAM)&end);
-            SendMessageW(w,EM_REPLACESEL,TRUE,(LPARAM)(source[i]+n));
-            loading--; return;
-        }
-    }
-    SetWindowTextW(w,source[i]); editorStale[i]=0;
-    loading--;
+    Code *c=codes+i; loading++;
+    if(editorStale[i]) SetWindowTextW(editors[i],source[i]);
+    else if(c->captured!=c->version || c->sourced!=sourceStamp[i]) match_text(c,source[i]);
+    editorStale[i]=0; c->captured=c->version; c->sourced=sourceStamp[i]; loading--;
 }
 /* Another document took over the buffers. Its editors start afresh. */
 static void reset_editors(void) { textVersion++; if(app && app->source) forget_problems(); for(int i=0;i<3;i++) editorStale[i]=1; }
@@ -464,16 +459,18 @@ void code_click(Main *m) { (void)m; switch_view(1); }
 void state_click(Main *m) { (void)m; switch_view(2); }
 
 /* These modules share a single UI thread and translation unit. Project
-   owns persistence, canvas owns design gestures, editor owns RichEdit.
+   owns persistence, canvas owns design gestures, text and code own the source tabs.
    Shell and dock call those modules through the workspace message loop. */
+#include "trace.inc"
 #include "project.inc"
 #include "tips.inc"
 #include "canvas.inc"
 #include "debug.inc"
-#include "editor.inc"
 #include "paint.inc"
+#include "editor.inc"
 int can_close(Main *);
 void workspace_settings(int);
+#include "layout.inc"
 #include "shell.inc"
 #include "update.inc"
 #include "sheet.inc"
@@ -483,6 +480,7 @@ void workspace_settings(int);
 #include "lessons.inc"
 #include "navigate.inc"
 #include "dock.inc"
+#include "areas.inc"
 #include "workspace.inc"
 #include "handlers.inc"
 

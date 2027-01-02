@@ -52,6 +52,9 @@ ui_text(form->memo1, ReadText(L"notes.txt"));
 | Change | `memo1_change` | Runs after every change of the text. |
 | Focus | `memo1_focus` | The function that runs when the control gets the keyboard focus. The arrow writes it for you. |
 | Leave | `memo1_leave` | The function that runs when the focus moves away. A good place to check what was typed. |
+| Enter | `memo1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `memo1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `memo1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

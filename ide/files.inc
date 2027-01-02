@@ -43,16 +43,16 @@ static PCWSTR project_text(int j) {
     return j%3?pages[j/3].code[j%3-1]:page_text(&pages[j/3].layout,0);
 }
 static int load_extras(PCWSTR base,PCWSTR listed,Extra **list,int *count) {
-    static wchar_t text[CAP];
     wchar_t names[_countof(parsedFiles)],file[MAX_PATH],*ctx;
     wcscpy(names,listed);
     for(wchar_t *name=wcstok_s(names,L"|",&ctx);name;name=wcstok_s(NULL,L"|",&ctx)) {
-        if(!valid_extra(name) || *count>=255 || !extra_path(file,base,name) || !read_file(file,text)) return 0;
+        if(!valid_extra(name) || *count>=255 || !extra_path(file,base,name)) return 0;
+        wchar_t *text=read_text(file); if(!text) return 0;
         Extra *more=realloc(*list,((size_t)*count+1)*sizeof *more);
-        if(!more) return 0;
+        if(!more) { free(text); return 0; }
         *list=more; more+=*count;
         wcscpy(more->name,name); more->open=0;
-        if(!(more->text=_wcsdup(text))) return 0;
+        more->text=text;
         (*count)++;
     }
     return 1;
@@ -211,14 +211,14 @@ static void open_extra(int i) {
     capture_source();
     if(i<0 || i>=extraCount || !flush_extra()) return;
     if(i!=extraActive) {
-        extraActive=i; wcscpy(source[2],extras[i].text);
+        extraActive=i; set_source_text(2,extras[i].text);
         reset_editor(); editorStale[2]=1; view=0;
     }
     set_view(3);
 }
 /* Add an existing file from the project folder, or start a new one. */
 static int add_extra(PCWSTR name) {
-    static wchar_t text[CAP];
+    wchar_t *copy=NULL,text[80];
     wchar_t file[MAX_PATH],other[MAX_PATH];
     if(plain() && (!_wcsicmp(name,L"Main.c") || !_wcsicmp(name,L"Main.h") || !_wcsicmp(name,L"winservice.h"))) { note(L"The project already has a file with this name."); return 0; }
     if(!valid_extra(name)) { note(L"Use a name such as helper.c or helper.h."); return 0; }
@@ -231,9 +231,9 @@ static int add_extra(PCWSTR name) {
             file_for(other,path,j/3,j%3);
             if(!_wcsicmp(file,other)) { note(L"A form already uses this file name."); return 0; }
         }
-        if(GetFileAttributesW(file)!=INVALID_FILE_ATTRIBUTES && !read_file(file,text)) { note(L"The file is not UTF-8 text or is too large."); return 0; }
+        if(GetFileAttributesW(file)!=INVALID_FILE_ATTRIBUTES && !(copy=read_text(file))) { note(L"The file is not UTF-8 text or is too large."); return 0; }
     }
-    wchar_t *copy=_wcsdup(text);
+    if(!copy) copy=_wcsdup(text);
     Extra *more=copy?realloc(extras,((size_t)extraCount+1)*sizeof *more):NULL;
     if(!more) { free(copy); note(L"Out of memory adding the file"); return 0; }
     extras=more;
@@ -246,7 +246,7 @@ static void remove_extra(int i) {
     if(!flush_extra()) return;
     free(extras[i].text);
     memmove(extras+i,extras+i+1,(extraCount-i-1)*sizeof *extras);
-    extraCount--; extraRevision++; extraActive=-1; *source[2]=0; editorStale[2]=1;
+    extraCount--; extraRevision++; extraActive=-1; set_source_text(2,L""); editorStale[2]=1;
     dirty=1; title(); note(L"Removed from the project. The file stays in its folder.");
 }
 /* Keep the eight most recent projects beside the other preferences. */

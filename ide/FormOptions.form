@@ -1,18 +1,18 @@
-Form Options|1 728 434 50 50 1 1 @dialog 107
-Label label0 32 24 660 28 - - WINDOW
-CheckBox field621 32 58 640 32 - - Fixed size without a Maximize button
-Label label1 32 110 660 28 - - EVENTS     /     Name a C function or leave empty
-Label label2 32 154 160 28 - - Load
-TextBox field622 200 148 306 34 - -
-Label label3 520 154 180 28 - - After creation
-Label label4 32 204 160 28 - - Close
-TextBox field623 200 198 306 34 - -
-Label label5 520 204 180 28 - - ui_cancel() stays open
-Label label6 32 254 160 28 - - Resize
-TextBox field624 200 248 306 34 - -
-Label label7 520 254 180 28 - - After layout
-Label label8 32 304 160 28 - - Key press
-TextBox field625 200 298 306 34 - -
-Label label9 520 304 180 28 - - ui_key() has the key
-Button ok 410 366 136 42 - - OK
-Button cancel 560 366 136 42 - - Cancel
+Form Options|1 600 304 50 50 1 1 @dialog 107
+Label label0 20 12 560 22 - - WINDOW
+CheckBox field621 20 36 560 26 - - Fixed size without a Maximize button
+Label label1 20 72 560 22 - - EVENTS     /     Name a C function or leave empty
+Label label2 20 102 96 22 - - Load
+TextBox field622 120 98 240 30 - -
+Label label3 372 102 212 22 - - After creation
+Label label4 20 138 96 22 - - Close
+TextBox field623 120 134 240 30 - -
+Label label5 372 138 212 22 - - ui_cancel() stays open
+Label label6 20 174 96 22 - - Resize
+TextBox field624 120 170 240 30 - -
+Label label7 372 174 212 22 - - After layout
+Label label8 20 210 96 22 - - Key press
+TextBox field625 120 206 240 30 - -
+Label label9 372 210 212 22 - - ui_key() has the key
+Button ok 372 258 100 34 - - OK
+Button cancel 480 258 100 34 - - Cancel

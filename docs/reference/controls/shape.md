@@ -38,6 +38,9 @@ ui_back(form->shape1, 0x197737);
 |---|---|---|
 | Click | `shape1_click` | Runs when the shape is clicked. |
 | Double-click | `shape1_double` | The function that runs on a double-click. |
+| Enter | `shape1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `shape1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `shape1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

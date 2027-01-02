@@ -1,7 +1,8 @@
 static int layoutBar=1;
-static void dock_panel(int id,int detach);
 static void toggle_panel(int i,int reveal) {
-    hidden[i]=reveal?0:!hidden[i]; arrange();
+    hidden[i]=reveal || panel_behind(i)?0:!hidden[i];
+    if(!hidden[i]) raise_panel(i);
+    arrange();
     if (!hidden[i]) { BringWindowToTop(pane[i]); SetFocus(pane[i]); }
 }
 static int checked(int);
@@ -17,6 +18,7 @@ static int copiedCount;
    process, because that discards anything unsaved in the application. */
 static int running(void);
 static void stop_child(void) {
+    log_line(L"Asked the program to close");
     EnumWindows(stop_window,GetProcessId(child));
     /* The window of a console program can belong to any process in it. */
     struct { JOBOBJECT_BASIC_PROCESS_ID_LIST list; ULONG_PTR more[63]; } all={0};
@@ -35,6 +37,12 @@ static int running(void) { return child && WaitForSingleObject(child,0)==WAIT_TI
 /* All entry points, including keyboard shortcuts, pass through this gate.
    Disable application-only operations while editing the self-host project. */
 static int enabled(int id) {
+    if(closed) switch(id) {
+    case NEW: case OPEN: case RECENT: case QUIT: case SELFPROJECT: case THEME: case OPTIONS: case ABOUT: case SHORTCUTS: case UPDATES: case GUIDE:
+    case LESSONS: case TOOLBAR: case FORMATBAR: case RESET: case CUSTOMIZE: case PANE0+PROJECT: return 1;
+    default: return 0;
+    }
+    if(id==CLOSEPROJECT) return !job && !debugging();
     if(id>=NEWPANE && id<=NEWCOMMAND) return hostFile>=0 && !job;
     if(hostFile>=0 && (id==PROJSET || id==ADDFORM || id==STARTFORM || id==EXPORT || id==SAVEAS ||
         id==MARK || id==DEBUGRUN || id==TYPEINFO || id==REFS || id==CHECKC || id==PARAMS || id==GOTODEF ||
@@ -75,7 +83,8 @@ static int checked(int id) {
 #include "settings.inc"
 #include "dialogs.inc"
 /* The designer owns control selection and undo. When a code tab is active,
-   forward editing commands to RichEdit so its native undo stack stays valid. */
+   forward editing commands to the code window, which keeps its own history. */
+static INT_PTR CALLBACK bars_dialog(HWND,UINT,WPARAM,LPARAM);
 static void command(int id) {
     if (!enabled(id)) return;
     if(id>=EXT_BASE && id<EXT_BASE+numberedCount) { invoke_extension(builtExtensions+id-EXT_BASE); return; }
@@ -104,6 +113,8 @@ static void command(int id) {
     case PROJSET: DialogBoxW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(102),frame,settings_dialog); break;
     case NEW: show_dialog(113,new_dialog); break;
     case OPEN: open_click(app); break;
+    case CLOSEPROJECT: close_project(); return;
+    case CUSTOMIZE: show_dialog(115,bars_dialog); break;
     case SAVE: case SAVEAS: save_project(id==SAVEAS); break;
     case QUIT: PostMessageW(frame,WM_CLOSE,0,0); break;
     case EXPORT: start_build(0); buildOnly=job!=NULL; break;
@@ -165,8 +176,9 @@ static void command(int id) {
     case RESET:
         memset(barHidden,0,customBarCount*sizeof *barHidden);
         toolbar=layoutBar=1; projectFold=0; showlog=0; zoomMode=100;
+        default_docks(); nameWidth=helpHeight=toolShare=0;
         for (int i=0;i<PANELS;i++) { hidden[i]=0; dock_panel(i,0); }
-        arrange(); break;
+        default_docks(); arrange(); break;
     case SHORTCUTS: vc_message(frame,L"F5  Run     F7  Design / Code     F9  Breakpoint\nCtrl+F  Find     Ctrl+H  Replace     Ctrl+G  Go to line\nCtrl+Shift+H  Find and replace in the project\nCtrl+Space  Complete     Shift+F12  References\nCtrl+Enter  More properties     Ctrl+Click  Select several\nCtrl+Shift+M  Fold     Ctrl+Shift+U  Expand all\nF8  Next problem     Ctrl+.  Quick fix     F2  Built-in functions\nAlt+Enter  Project Properties     Ctrl+,  Settings\nF4  Properties     Ctrl+T  Toolbox     Ctrl+R  Project Explorer",L"VisualC shortcuts",MB_OK); break;
     case ABOUT: DialogBoxW(GetModuleHandleW(NULL),MAKEINTRESOURCEW(104),frame,about_dialog); break;
     case OPTIONS: show_dialog(103,options_dialog); break;
@@ -320,7 +332,7 @@ static void more_strips(void) {
     int pick=track_menu(menu,TPM_RETURNCMD|TPM_RIGHTALIGN,pt.x,pt.y);
     DestroyMenu(menu); DeleteObject(brush);
     free(items);
-    if(pick) action_popup(extraBar[pick-1]->actions,pt.x,pt.y);
+    if(pick) action_popup(bar_actions(pick-1),pt.x,pt.y);
 }
 static WNDPROC oldEditor;
 static LRESULT CALLBACK editor_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
@@ -347,6 +359,7 @@ static LRESULT CALLBACK editor_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     return CallWindowProcW(oldEditor,w,msg,wp,lp);
 }
 #include "menus.inc"
+#include "bars.inc"
 static void damage_chrome(HWND w,int m,int b) {
     if (m>=0) damage(w,menu_x(m),0,menu_x(m+1)-menu_x(m),30);
     if(customBarCount && b>0 && b<(EXT_BASE+surfaceCount))
@@ -373,7 +386,8 @@ static LRESULT CALLBACK chrome_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         if(!a) { box(dc,0,0,width,height,panel); box(dc,8,height/2,width-16,1,line); RestoreDC(dc,old); return TRUE; }
         box(dc,0,0,width,height,(d->itemState&ODS_SELECTED)?tile:panel);
         COLORREF c=(d->itemState&ODS_DISABLED)?muted:ink;
-        if (checked(a->id)) label(dc,0,0,32,height,L"✓",blue,3);
+        if(a->id<0) flat(dc,0,0,32,height,-a->id,!(d->itemState&ODS_DISABLED));
+        else if (checked(a->id)) label(dc,0,0,32,height,L"✓",blue,3);
         else flat(dc,0,0,32,height,a->id,!(d->itemState&ODS_DISABLED));
         label(dc,36,0,width-(a->key&&*a->key?171:42),height,a->name,c,0);
         if (a->key) label(dc,width-136,0,134,height,a->key,muted,1);
@@ -434,6 +448,7 @@ static LRESULT CALLBACK chrome_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         hide_tip();
         if (barHot>0) note(job?L"Building…":running()?L"Running   •   Shift+F5 to stop":L"Ready    •    F1  Shortcuts    |    F7  Design / Code    |    F5  Run");
         damage_chrome(w,menuHot,barHot); menuHot=barHot=-1; return 0;
+    case WM_RBUTTONUP: bar_menu(x,y); return 0;
     case WM_LBUTTONDOWN:
         if (selectedProp>=0) commit(selectedProp);
         if (y<30) { int i=menu_at(x); if (i>=0) menu_open(i);
@@ -445,7 +460,7 @@ static LRESULT CALLBACK chrome_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
             else if(open==customBarCount) more_strips();
             else if(open>=0) {
                 POINT pt={dip(stripLeft[open]),dip(stripTop[open]+34)}; ClientToScreen(header,&pt);
-                action_popup(extraBar[open]->actions,pt.x,pt.y);
+                action_popup(bar_actions(open),pt.x,pt.y);
             }
         }
         return 0;

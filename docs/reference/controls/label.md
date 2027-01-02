@@ -39,6 +39,8 @@ ui_color(form->label1, 0x197737);
 | [Align](../properties.md#align) | Where the text sits. Labels and buttons start centered, text boxes start at the left. Choices: Default, Left, Center, Right. |
 | [Border](../properties.md#border) | Draws or removes the thin line around the control. Choices: Default, None, Line. |
 | [Cursor](../properties.md#cursor) | The mouse pointer shown over the control. Hand suits anything that can be clicked. Choices: Default, Arrow, Hand, Cross, Text, Wait, Help, Move, No. |
+| [Several lines](../properties.md#several-lines) | Yes starts at the top and moves long text to the next line. No keeps one line in the middle. |
+| [Ellipsis](../properties.md#ellipsis) | Yes ends text that does not fit with three dots, so nobody takes half a word for the whole. |
 | [Tag](../properties.md#tag) | Any text you want to keep with the control. Read it with ui_tag. |
 
 ## Events
@@ -47,6 +49,9 @@ ui_color(form->label1, 0x197737);
 |---|---|---|
 | Click | `label1_click` | Runs when the label is clicked. |
 | Double-click | `label1_double` | The function that runs on a double-click. |
+| Enter | `label1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `label1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `label1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

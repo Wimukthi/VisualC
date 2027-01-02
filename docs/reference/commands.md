@@ -14,6 +14,7 @@ Every command of VisualC. Rest the pointer on a toolbar button to read the same 
 | **Recent Projects…** |  | Lists the projects you opened last. |
 | **Save Project** | `Ctrl+S` | Saves all forms and source files of the project. |
 | **Save Project As…** | `Ctrl+Shift+S` | Saves the project under another name. |
+| **Close Project** |  | Closes the project and shows the start page. |
 | **Export Program…** |  | Saves the finished program as one exe file for any 64-bit Windows 10 or 11 computer. DLLs and libraries are saved with their header. |
 | **Exit** | `Alt+F4` | Closes VisualC. |
 
@@ -52,6 +53,7 @@ Every command of VisualC. Rest the pointer on a toolbar button to read the same 
 | **Output** | `Ctrl+L` | Shows or hides compiler messages. |
 | **Standard Toolbar** |  | Shows or hides the toolbar with the main commands. |
 | **Layout Toolbar** |  | Shows or hides the toolbar for aligning controls. |
+| **Customize Toolbars…** |  | Chooses the buttons of the toolbars and their order. |
 
 ## Project
 

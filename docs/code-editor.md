@@ -118,6 +118,18 @@ In the replacement, `$1` to `$9` insert what the groups found and `$0` the whole
 | Ctrl+Shift+M | Hide or show the block around the caret |
 | Ctrl+Shift+F, Ctrl+Shift+U | Hide the inside of all functions, show everything |
 | Tab, Shift+Tab | Move the selected lines right or left |
+| Ctrl+mouse wheel | Larger or smaller letters |
+
+A right click on a line number offers breakpoints and folding. A right click on a tab offers closing and showing the file in its folder.
+
+## Very long files
+
+The editor is made for long files. Typing and scrolling stay fast in a file with two million lines. Some help needs the compiler to read the whole file, so it stops at a limit:
+
+| Characters in the file | What changes |
+|---|---|
+| More than 2 million | No search for mistakes with memory while you type. |
+| More than 5 million | No check while you type. The badge above the code says so. F5 still reports every mistake. |
 
 ## Make it yours
 

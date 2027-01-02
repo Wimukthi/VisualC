@@ -1,7 +1,7 @@
 /* The small search bar over the code. Ctrl+Shift+H opens the large one. */
 static HWND findBox,replaceBox,findFlags;
 enum { FLAG_WIDTH=34 };
-static int finding,replacing;
+static int replacing;
 static void place_find(int left,int top) {
     const Slot *s=&uiEditor_search;
     int width=clamp(cw-364,min(150,s->w),s->w);
@@ -16,14 +16,13 @@ static void close_find(void) {
     HWND focus=GetFocus();
     finding=replacing=0;
     ShowWindow(findBox,SW_HIDE); ShowWindow(replaceBox,SW_HIDE); ShowWindow(findFlags,SW_HIDE);
-    SendMessageW(app->source,EM_HIDESELECTION,TRUE,0);
     if(focus==findBox || focus==replaceBox || view) SetFocus(app->source);
 }
 /* The selection, when it is a good thing to search for. */
 static int picked_text(wchar_t *text) {
     CHARRANGE r; SendMessageW(app->source,EM_EXGETSEL,0,(LPARAM)&r);
     if(r.cpMin<0 || r.cpMax<=r.cpMin || r.cpMax-r.cpMin>=200) return 0;
-    TEXTRANGEW tr={r,text}; SendMessageW(app->source,EM_GETTEXTRANGE,0,(LPARAM)&tr);
+    copy_text(shown_code(),r.cpMin,r.cpMax,text);
     return !wcspbrk(text,L"\r\n");
 }
 static void find_next(int);
@@ -70,7 +69,6 @@ static void quick_find(void) {
     BringWindowToTop(findBox);
     SetFocus(findBox);
     SendMessageW(findBox,EM_SETSEL,0,-1);
-    SendMessageW(app->source,EM_HIDESELECTION,FALSE,0);
     note(L"Find in document    •    Enter next    •    Shift+Enter previous    •    Esc close");
 }
 /* Reads the search box. Says what is wrong when it cannot be used. */
@@ -82,23 +80,33 @@ static int prepare_find(void) {
 static void find_next(int reverse) {
     if(!GetWindowTextLengthW(findBox)) { quick_find(); return; }
     if(!prepare_find()) return;
-    reveal_code();
+   
     CHARRANGE r; SendMessageW(app->source,EM_EXGETSEL,0,(LPARAM)&r);
-    int n=editor_text(),at=0,found,count=0,firstAt=-1,firstEnd=0,pick=-1,pickEnd=0,place=0,wrapped=0;
-    /* Every match is counted on the way. */
-    while(at<=n && (found=match_next(codeText,n,at))!=0) {
+    /* Look from the caret first. Counting follows and stops when it takes long. */
+    PCWSTR t=codeText; int n=editor_text(),found=0,pick=-1,pickEnd=0,count=0,place=0,wrapped=0; ULONGLONG began=GetTickCount64();
+    for(int pass=0;pass<2 && pick<0;pass++) {
+        wrapped=pass;
+        if(!reverse) {
+            int from=pass?0:r.cpMax; found=match_next(t,n,from);
+            if(found>0 && !pass && mark[0]==mark[1] && mark[0]==r.cpMax && r.cpMin==r.cpMax) found=match_next(t,n,from+1);
+            if(found>0) { pick=mark[0]; pickEnd=mark[1]; }
+        } else for(int high=pass?n:r.cpMin-1,limit=pass?n:r.cpMin;high>=0 && pick<0;high-=65536) {
+            /* Backwards in blocks. The last match of a block is the nearest. */
+            for(int at=max(0,high-65535);(found=match_between(t,n,at,high))>0;at=max(mark[1],mark[0]+1)) if(mark[1]<=limit) { pick=mark[0]; pickEnd=mark[1]; }
+            if(found<0) break;
+        }
         if(found<0) { note(L"This expression takes too long. Make it more specific."); return; }
-        int from=mark[0],to=mark[1],empty=to==from; at=empty?to+1:to;
-        if(++count==1) { firstAt=from; firstEnd=to; }
-        if(reverse?to<=r.cpMin && !(empty && from==r.cpMin):pick<0 && from>=r.cpMax && !(empty && from==r.cpMax && r.cpMin==r.cpMax)) { pick=from; pickEnd=to; place=count; }
-        if(reverse) { firstAt=from; firstEnd=to; }
     }
-    if(!count) { note(L"No matches in this document"); return; }
-    if(pick<0) { wrapped=1; pick=firstAt; pickEnd=firstEnd; place=reverse?count:1; }
+    if(pick<0) { note(L"No matches in this document"); return; }
+    int at=0; for(;at<=n && GetTickCount64()-began<250;) {
+        int last=min(n,at+500000); found=match_between(t,n,at,last); if(found<0) break;
+        if(!found) { at=last+1; continue; }
+        count++; if(mark[0]<=pick) place=count; at=max(mark[1],mark[0]+1);
+    }
     SendMessageW(app->source,EM_SETSEL,pick,pickEnd);
     SendMessageW(app->source,EM_SCROLLCARET,0,0);
-    SendMessageW(app->source,EM_HIDESELECTION,FALSE,0);
-    wchar_t text[140]; swprintf_s(text,140,L"%d of %d%s    •    F3 next    •    Shift+F3 previous    •    Esc close",place,count,wrapped?L"    •    Search wrapped":L""); note(text);
+    wchar_t text[160],sum[50]=L"Found"; if(at>n) swprintf_s(sum,50,L"%d of %d",place,count);
+    swprintf_s(text,160,L"%s%s    •    F3 next    •    Shift+F3 previous    •    Esc close",sum,wrapped?L"    •    Search wrapped":L""); note(text);
 }
 
 static void quick_replace(void) {
@@ -109,31 +117,26 @@ static void quick_replace(void) {
 }
 /* Replace the selected match only. The first press finds one. */
 static void replace_next(void) {
-    wchar_t with[201]; static wchar_t result[CAP];
+    wchar_t with[201]; static wchar_t result[20000];
     if(!prepare_find()) return;
-    GetWindowTextW(replaceBox,with,201); reveal_code();
+    GetWindowTextW(replaceBox,with,201);
     CHARRANGE r; SendMessageW(app->source,EM_EXGETSEL,0,(LPARAM)&r);
     int n=editor_text();
-    if((r.cpMax>r.cpMin || findRegex) && match_next(codeText,n,r.cpMin)>0 && mark[0]==r.cpMin && mark[1]==r.cpMax && match_expand(codeText,with,result,CAP)>=0)
+    if((r.cpMax>r.cpMin || findRegex) && match_next(codeText,n,r.cpMin)>0 && mark[0]==r.cpMin && mark[1]==r.cpMax && match_expand(codeText,with,result,20000)>=0)
         SendMessageW(app->source,EM_REPLACESEL,TRUE,(LPARAM)result);
     find_next(0);
 }
 /* Build the whole result first. One edit keeps it a single undo step. */
 static void replace_all(void) {
-    static wchar_t result[CAP]; wchar_t with[201],msg[80];
+    wchar_t with[201],msg[80];
     if(!prepare_find()) return;
-    GetWindowTextW(replaceBox,with,201); reveal_code();
-    int n=editor_text(),count=match_replace_all(codeText,n,with,result,CAP),from=0,rows=0;
-    if(!count) { note(L"No matches in this document"); return; }
-    if(count==-1) { note(L"Nothing replaced. This expression takes too long."); return; }
-    int len=count>0?(int)wcslen(result):0;
-    /* Line ends take two characters in the saved file. */
-    for(int i=0;i<len;i++) rows+=result[i]=='\r';
-    if(count<0 || len+rows>=CAP-1) { note(L"Nothing replaced. The result would exceed the source limit."); return; }
-    while(from<n && from<len && codeText[from]==result[from]) from++;
-    while(n>from && len>from && codeText[n-1]==result[len-1]) { n--; len--; }
-    result[len]=0;
-    SendMessageW(app->source,EM_SETSEL,from,n);
-    SendMessageW(app->source,EM_REPLACESEL,TRUE,(LPARAM)(result+from));
+    GetWindowTextW(replaceBox,with,201);
+    const wchar_t *t=codeText; int n=editor_text(),count,len,from=0; wchar_t *result=match_replace_all(t,n,with,&count,&len);
+    if(!result) { note(count==-1?L"Nothing replaced. This expression takes too long.":L"Nothing replaced. There is not enough memory."); return; }
+    if(!count) { free(result); note(L"No matches in this document"); return; }
+    while(from<n && from<len && t[from]==result[from]) from++;
+    while(n>from && len>from && t[n-1]==result[len-1]) { n--; len--; }
+    replace_text(shown_code(),from,n,result+from,len-from,0); free(result);
+    SendMessageW(app->source,EM_SCROLLCARET,0,0);
     swprintf_s(msg,80,L"Replaced %d matches    •    Ctrl+Z restores them",count); note(msg);
 }

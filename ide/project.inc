@@ -11,28 +11,26 @@ static int write_file(PCWSTR dest,PCWSTR text) {
     if (f && fclose(f)) ok=0;
     free(b); return ok;
 }
-/* Disk files are UTF-8. Normalize LF to CRLF once at the boundary and
-   reject malformed or oversized input before it reaches the editor. */
-static int read_file(PCWSTR name,wchar_t *dst) {
-    FILE *f=_wfopen(name,L"rb");
-    if (!f) return 0;
-    static char buf[CAP*4];
-    size_t size=fread(buf,1,sizeof buf,f);
-    int ok=!ferror(f) && size<sizeof buf;
-    fclose(f);
-    if (!ok) return 0;
-    buf[size]=0;
-    static wchar_t temp[CAP];
-    if (!MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,buf,-1,temp,CAP)) return 0;
-    int j=0;
-    for (int i=temp[0]==0xfeff;temp[i];i++) {
-        if (j>CAP-3) return 0;
-        if (temp[i]=='\n' && (!i || temp[i-1]!='\r')) dst[j++]='\r';
-        dst[j++]=temp[i];
-    }
-    dst[j]=0; return 1;
+/* Disk files are UTF-8. Every line end becomes CRLF. Text that is not UTF-8
+   or holds a zero is refused. The caller frees the result. */
+static wchar_t *read_text(PCWSTR name) {
+    FILE *f=_wfopen(name,L"rb"); if(!f) return NULL;
+    __int64 size=_filelengthi64(_fileno(f)); char *b=size>=0 && size<INT_MAX/4?malloc((size_t)size+1):NULL;
+    int ok=b && fread(b,1,(size_t)size,f)==(size_t)size && !ferror(f); fclose(f);
+    if(!ok || memchr(b,0,(size_t)size)) { free(b); return NULL; }
+    char *from=size>=3 && !memcmp(b,"\xef\xbb\xbf",3)?b+3:b; int bytes=(int)(size-(from-b)),extra=0;
+    for(int i=0;i<bytes;i++) extra+=from[i]=='\n' && (!i || from[i-1]!='\r');
+    wchar_t *t=malloc(((size_t)bytes+(size_t)extra+1)*sizeof *t); int n=t && bytes?MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,from,bytes,t,bytes):0;
+    free(b); if(!t || (bytes && !n)) { free(t); return NULL; }
+    /* From the end, so the text grows in place. */
+    t[n+extra]=0; for(int i=n-1,o=n+extra-1;extra && i>=0;i--) { t[o--]=t[i]; if(t[i]=='\n' && (!i || t[i-1]!='\r')) { t[o--]='\r'; extra--; } }
+    return t;
 }
-/* Designs may be much larger than the RichEdit text buffer. The UI
+/* For short files with a buffer of CAP characters. */
+static int read_file(PCWSTR name,wchar_t *dst) {
+    wchar_t *t=read_text(name); int ok=t && wcslen(t)<CAP; if(ok) wcscpy(dst,t); free(t); return ok;
+}
+/* A design can be very long. The UI
    thread reuses one UTF-16 scratch area for the next parse or save. */
 static wchar_t *layoutText;
 static size_t layoutCapacity;
@@ -89,7 +87,7 @@ static void load_page(int n,int tab) {
     if(!copy_design(&doc,&pages[n].layout)) { note(L"Out of memory loading form."); return; }
     clear_stack(undo,&nu); clear_stack(redo,&nr); reset_editors();
     active=n; view=0; tool=-1; outlineStart=0;
-    wcscpy(source[0],pages[n].code[0]); wcscpy(source[1],pages[n].code[1]);
+    set_source_text(0,pages[n].code[0]); set_source_text(1,pages[n].code[1]);
     switch_view(tab); title(); sync_props(); redraw();
 }
 static void goto_page(int n,int tab) {
@@ -230,7 +228,7 @@ static wchar_t *page_text(const Design *page,int full) {
     size_t needed=2200+4*wcslen(page->menu)+80*(size_t)extraCount;
     for(int j=0;j<page->count;j++) {
         const Widget *a=page->controls+j;
-        needed+=1100+3*(wcslen(a->holder)+wcslen(a->columns)+wcslen(a->link)+wcslen(a->tip)+wcslen(a->tag)+wcslen(a->cue)+wcslen(a->face))+wcslen(a->focus)+wcslen(a->leave)+wcslen(a->twice)+wcslen(a->name)+wcslen(a->kind)+wcslen(a->anchor)+wcslen(a->binding)+wcslen(a->event)+wcslen(a->text);
+        needed+=1100+3*(wcslen(a->holder)+wcslen(a->columns)+wcslen(a->link)+wcslen(a->tip)+wcslen(a->tag)+wcslen(a->cue)+wcslen(a->face)+wcslen(a->picture))+wcslen(a->enter)+wcslen(a->depart)+wcslen(a->right)+wcslen(a->focus)+wcslen(a->leave)+wcslen(a->twice)+wcslen(a->name)+wcslen(a->kind)+wcslen(a->anchor)+wcslen(a->binding)+wcslen(a->event)+wcslen(a->text);
     }
     if(!layout_space(needed)) return NULL;
     wchar_t *out=layoutText;
@@ -381,6 +379,7 @@ int can_close(Main *m) {
     return a==IDNO || (a==IDYES && save_project(0));
 }
 static void reset_view(void) {
+    closed=0;
     clear_breakpoints();
     clear_stack(undo,&nu); clear_stack(redo,&nr);
     reset_editors();
@@ -434,7 +433,7 @@ static void load_project(PCWSTR name) {
             if(old && !n) wcscpy(p.files,parsedFiles);
         }
         for (int k=0;k<2;k++)
-            if (!part_path(file,base,p.forms[n],kind,k+1) || !read_file(file,scratch) || !(d->code[k]=_wcsdup(scratch))) goto invalid;
+            if (!part_path(file,base,p.forms[n],kind,k+1) || !(d->code[k]=read_text(file))) goto invalid;
     }
     if(!incoming) goto invalid;
     if(!load_extras(base,p.files,&files,&fileCount)) { problem=L"A source file listed in the project is missing or invalid. Current project unchanged."; goto invalid; }
@@ -475,10 +474,10 @@ static int known_includes(PCWSTR src) {
     if(next && !wcsncmp(next,functions,_countof(functions)-1)) next=wcschr(next+1,L'#');
     return !next;
 }
+static int file_matches(PCWSTR name,PCWSTR text);
 static int snapshot(PCWSTR name,PCWSTR text) {
-    static wchar_t prior[CAP];
     if(!text) return 0;
-    if (identical && read_file(name,prior) && !wcscmp(prior,text)) return 1;
+    if (identical && file_matches(name,text)) return 1;
     identical=0; return write_file(name,text);
 }
 static void start_build(int);
@@ -501,6 +500,7 @@ static wchar_t runFolder[MAX_PATH];
 /* Copy pictures beside the generated form. Each becomes a resource, so an
    exported application does not need the original file. A picture missing
    now is still looked up by its path when the application runs. */
+static PCWSTR picture_name(const Widget *a) { int k=type_of(a->kind); return k==9 || k==10?a->text:k?L"":a->picture; }
 static int snapshot_images(PCWSTR dir,const Design *page) {
     wchar_t file[MAX_PATH],dest[220];
     WIN32_FIND_DATAW item;
@@ -509,15 +509,13 @@ static int snapshot_images(PCWSTR dir,const Design *page) {
     if(find!=INVALID_HANDLE_VALUE) {
         do {
             int i=_wtoi(item.cFileName+3);
-            int k=i<page->count?type_of(page->controls[i].kind):-1;
-            if((k==9 || k==10) && image_path(file,page->controls[i].text)) continue;
+            if(i<page->count && image_path(file,picture_name(page->controls+i))) continue;
             swprintf_s(dest,220,L"%s\\%s",dir,item.cFileName); DeleteFileW(dest); identical=0;
         } while(FindNextFileW(find,&item));
         FindClose(find);
     }
     for(int i=0;i<page->count;i++) {
-        int k=type_of(page->controls[i].kind);
-        if((k!=9 && k!=10) || !image_path(file,page->controls[i].text)) continue;
+        if(!image_path(file,picture_name(page->controls+i))) continue;
         WIN32_FILE_ATTRIBUTE_DATA a,b;
         swprintf_s(dest,220,L"%s\\img%d.dat",dir,i);
         if(GetFileAttributesExW(file,GetFileExInfoStandard,&a) && GetFileAttributesExW(dest,GetFileExInfoStandard,&b) &&
@@ -528,6 +526,7 @@ static int snapshot_images(PCWSTR dir,const Design *page) {
     }
     return 1;
 }
+#include "pictures.inc"
 /* Kind zero builds the user project, 1 and 2 advance the bootstrap chain,
    and 3 builds an isolated IDE child. For applications, reuse a binary only
    when its inputs match and there are no untracked include dependencies. */
@@ -567,6 +566,7 @@ static void start_build(int kind) {
                 }
             }
             if(!snapshot_images(dir,&pages[n].layout)) { note(L"Cannot copy a picture into the build"); return; }
+            if(!snapshot_icon(dir,&pages[n].layout)) { wchar_t text[300]; swprintf_s(text,300,L"The icon of form %d cannot be read: %s",n+1,pages[n].layout.icon); note(text); return; }
         }
         swprintf_s(dir,160,L"%s\\extra",jobdir);
         if(!snapshot_extras(dir)) { note(L"Cannot write project source files"); return; }
@@ -577,8 +577,14 @@ static void start_build(int kind) {
         if(!project_folder(runFolder)) *runFolder=0;
         swprintf_s(dest,200,L"%s\\output.txt",jobdir); if(!identical) DeleteFileW(dest);
     }
-    canceling=0;
-    buildKind=kind; showlog=0; arrange();
+    canceling=0; buildKind=kind;
+    if(!kind) {
+        log_clear(); buildStart=GetTickCount64(); build_progress=build_step;
+        log_line(L"Building %s %d.%d.%d    %s, x64, C17",buildSettings.name,buildSettings.major,buildSettings.minor,buildSettings.patch,projectKinds[buildSettings.kind].caption);
+        log_line(debugBuild==1?L"For the debugger, without optimization":debugBuild==2?L"With checks that stop the program at a wrong use of memory":
+            buildSettings.optimize==1?L"Optimized for size":buildSettings.optimize==2?L"Without optimization":L"Optimized for speed");
+    }
+    arrange();
     job=CreateThread(NULL,0,worker,NULL,0,NULL);
     if (job) { SetTimer(frame,42,500,NULL); note(kind?L"Rebuilding VisualC…":L"Compiling…    •    Shift+F5 cancels"); }
     else note(L"Cannot start build");
@@ -658,15 +664,17 @@ static void launch_build(PCWSTR program) {
         if(!ok) { note(L"Launch failed"); return; }
     }
     CloseHandle(pi.hThread); child=pi.hProcess; SetTimer(frame,43,300,NULL);
+    log_line(L"Started %s, process %lu%s%s",buildSettings.name,pi.dwProcessId,*runFolder?L", in ":L"",runFolder);
     note(console?L"Running in its own window    •    Close that window to run again":L"Running    •    Close the application window to run again");
 }
 static void poll_build(void) {
     if (!job || WaitForSingleObject(job,5)!=WAIT_OBJECT_0) return;
     DWORD result=1;
-    GetExitCodeThread(job,&result); CloseHandle(job); job=NULL; KillTimer(frame,42);
+    GetExitCodeThread(job,&result); CloseHandle(job); job=NULL; KillTimer(frame,42); drain_lines();
+    double seconds=(double)(GetTickCount64()-buildStart)/1000;
     if(canceling) {
         canceling=buildOnly=debugBuild=0; cached=0;
-        SetWindowTextW(output,L"Build canceled."); note(L"Build canceled"); return;
+        log_line(L"Build canceled"); note(L"Build canceled"); return;
     }
     if(buildKind==3) { host_finished(result); return; }
     if (buildKind) {
@@ -678,16 +686,19 @@ static void poll_build(void) {
         buildOnly=debugBuild=0;
         static wchar_t logbuf[CAP];
         swprintf_s(dest,200,L"%s\\output.txt",jobdir);
-        SetWindowTextW(output,read_file(dest,logbuf)?logbuf:L"Form generation failed. Check the control names and layout.");
-        showlog=!!options.autoOutput; arrange(); note(L"Build failed    •    Esc closes diagnostics"); return;
+        log_compiler(read_file(dest,logbuf)?logbuf:L"Form generation failed. Check the control names and layout.");
+        { int n=count_words(logbuf,L"error:"); log_line(n==1?L"Build failed after %.1f s with 1 error. Double-click its line to go there":n?L"Build failed after %.1f s with %d errors. Double-click a line to go there":L"Build failed after %.1f s",seconds,n); }
+        log_show(); if(options.autoOutput && !showlog) showlog=logAuto=1; arrange(); note(L"Build failed    •    Esc closes diagnostics"); return;
     }
     cacheMode=debugBuild; cached=inputs_match(1);
-    if(!buildSettings.strict && !identical) {
-        static wchar_t buildLog[CAP];
-        swprintf_s(dest,200,L"%s\\output.txt",jobdir);
-        SetWindowTextW(output,read_file(dest,buildLog)?buildLog:L"Build succeeded.");
-    } else SetWindowTextW(output,identical?L"Unchanged project. Reused this session’s build.":L"Build succeeded.");
+    static wchar_t buildLog[CAP]; int warnings=0;
+    swprintf_s(dest,200,L"%s\\output.txt",jobdir);
+    if(!identical && read_file(dest,buildLog)) { log_compiler(buildLog); warnings=count_words(buildLog,L"warning:"); }
     built_file(dest,200,&buildSettings,projectKinds[buildSettings.kind].ext);
+    { WIN32_FILE_ATTRIBUTE_DATA file={0}; GetFileAttributesExW(dest,GetFileExInfoStandard,&file); wchar_t many[40]=L""; if(warnings) swprintf_s(many,40,L" with %d warning%s",warnings,warnings==1?L"":L"s");
+      if(identical) log_line(L"Nothing changed, so the last build is used again");
+      else log_line(L"Build succeeded in %.1f s%s.  %s, %lu KB",seconds,many,wcsrchr(dest,L'\\')+1,(file.nFileSizeLow+1023)/1024); }
+    log_show(); if(logAuto) { logAuto=showlog=0; arrange(); }
     int mode=debugBuild; debugBuild=0;
     if (mode==1) { launch_debug(); return; }
     if (buildOnly) {
@@ -695,6 +706,6 @@ static void poll_build(void) {
         export_build(dest);
         return;
     }
-    if(!runnable(buildSettings.kind)) { note(buildSettings.kind==KIND_DLL?L"Built    •    Other programs use a DLL. File → Export saves it with its header and import library":L"Built    •    Other programs use a library. File → Export saves it with its header"); return; }
+    if(!runnable(buildSettings.kind)) { log_line(L"A library does not run on its own. File → Export saves it"); note(buildSettings.kind==KIND_DLL?L"Built    •    Other programs use a DLL. File → Export saves it with its header and import library":L"Built    •    Other programs use a library. File → Export saves it with its header"); return; }
     launch_build(dest);
 }

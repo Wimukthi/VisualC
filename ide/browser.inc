@@ -43,7 +43,7 @@ static void browser_fill(HWND w) {
     int pick=0; if(SendMessageW(list,LB_GETITEMDATA,0,0)<0) pick=1;
     SendMessageW(list,LB_SETCURSEL,(WPARAM)pick,0); SendMessageW(list,WM_SETREDRAW,TRUE,0); InvalidateRect(list,NULL,TRUE); browser_show(w);
 }
-static void copy_text(HWND w,PCWSTR s) {
+static void clip_text(HWND w,PCWSTR s) {
     HGLOBAL data=GlobalAlloc(GMEM_MOVEABLE,(2*wcslen(s)+1)*sizeof *s); wchar_t *p=data?GlobalLock(data):NULL;
     if(!p) return;
     *p=0; with_returns(p,(int)(2*wcslen(s)+1),s); GlobalUnlock(data);
@@ -54,7 +54,6 @@ static void copy_text(HWND w,PCWSTR s) {
 static void insert_function(const struct FunctionHelp *f) {
     wchar_t call[200]; PCWSTR open=wcschr(f->syntax,'('); int n=0;
     if(!view || view==2) return;
-    reveal_code(); editor_text();
     if(wcsncmp(f->name,L"ui_",3) && hostFile<0 && !functions_included()) { int at=caret(),moved=add_include(); SendMessageW(app->source,EM_SETSEL,at+moved,at+moved); }
     swprintf_s(call,200,L"%s(",f->name); int from=(int)wcslen(call);
     /* Only the names of the required parameters. */
@@ -90,7 +89,7 @@ static INT_PTR CALLBACK functions_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         int id=LOWORD(wp),code2=HIWORD(wp);
         if(id==661 && code2==EN_CHANGE) { browser_fill(w); return TRUE; }
         if(id==662 && code2==LBN_SELCHANGE) { browser_show(w); return TRUE; }
-        if(id==664 && browser_pick(w)) { copy_text(w,browser_pick(w)->example); SetDlgItemTextW(w,664,L"Copied"); return TRUE; }
+        if(id==664 && browser_pick(w)) { clip_text(w,browser_pick(w)->example); SetDlgItemTextW(w,664,L"Copied"); return TRUE; }
         if((id==IDOK || (id==662 && code2==LBN_DBLCLK)) && browser_pick(w) && view && view!=2) { chosen=browser_pick(w); EndDialog(w,IDOK); insert_function(chosen); return TRUE; }
         if(id==IDCANCEL) { EndDialog(w,IDCANCEL); return TRUE; }
     }
@@ -100,9 +99,9 @@ static INT_PTR CALLBACK functions_dialog(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
 static int browse_word(void) {
     if(!view || GetFocus()!=app->source) return 0;
     int n=editor_text(),at=clamp(caret(),0,n),end;
-    while(at && wordch(codeText[at-1])) at--;
-    for(end=at;end<n && wordch(codeText[end]);) end++;
-    swprintf_s(browserStart,64,L"%.*s",min(63,end-at),codeText+at);
+    while(at && wordch(letter(at-1))) at--;
+    for(end=at;end<n && wordch(letter(end));) end++;
+    copy_text(shown_code(),at,min(end,at+63),browserStart);
     if(function_help(browserStart)) return 1;
     *browserStart=0; return 0;
 }

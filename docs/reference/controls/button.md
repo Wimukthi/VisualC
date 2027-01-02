@@ -37,6 +37,7 @@ ui_enable(form->button1, 0);
 | [Back color](../properties.md#back-color) | The color behind the text, or the fill of a Shape. Leave it empty to follow the theme. Change it while running with ui_back. |
 | [Align](../properties.md#align) | Where the text sits. Labels and buttons start centered, text boxes start at the left. Choices: Default, Left, Center, Right. |
 | [Cursor](../properties.md#cursor) | The mouse pointer shown over the control. Hand suits anything that can be clicked. Choices: Default, Arrow, Hand, Cross, Text, Wait, Help, Move, No. |
+| [Picture](../properties.md#picture) | A small picture beside the words of the button, or alone when the button has no words. PNG, JPEG, GIF, BMP or ICO. It is stored inside your program. Change it while running with ui_picture. |
 | [Default](../properties.md#default) | Yes lets the Enter key press this button from anywhere on the form. Use it for OK. |
 | [Cancel](../properties.md#cancel) | Yes lets the Esc key press this button. Use it for Cancel or Close. |
 | [Tab stop](../properties.md#tab-stop) | No makes the Tab key skip this control. |
@@ -51,6 +52,9 @@ ui_enable(form->button1, 0);
 | Focus | `button1_focus` | The function that runs when the control gets the keyboard focus. The arrow writes it for you. |
 | Leave | `button1_leave` | The function that runs when the focus moves away. A good place to check what was typed. |
 | Double-click | `button1_double` | The function that runs on a double-click. |
+| Enter | `button1_enter` | The function that runs when the mouse moves onto the control. |
+| Exit | `button1_exit` | The function that runs when the mouse leaves the control. |
+| Right | `button1_right` | The function that runs on a right-click, or when the menu key is pressed. Show a menu there with PopupMenu. |
 
 ## Useful functions
 

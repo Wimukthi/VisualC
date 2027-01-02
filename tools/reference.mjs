@@ -113,7 +113,7 @@ tools.forEach((t,i)=>{
 });
 {
     const who=l=>{ const on=tools.filter(t=>fits(l,t.type)); return on.length===tools.length?'every control':on.length>12?'every control except '+(tools.filter(t=>!fits(l,t.type)).map(t=>shown(t.type)).join(', ')):on.map(t=>`[${shown(t.type)}](controls/${t.type.toLowerCase()}.md)`).join(', '); };
-    const value={CHECK:'Yes or No',UNCHECK:'Yes or No',NUMBER:'A number',TEXT:'Text',COLOR:'A color such as `#1A68D5`',FACE:'A font name',EVENT:'The name of a C function'};
+    const value={CHECK:'Yes or No',UNCHECK:'Yes or No',NUMBER:'A number',TEXT:'Text',COLOR:'A color such as `#1A68D5`',FACE:'A font name',EVENT:'The name of a C function',FILE:'A picture file'};
     let s='[Documentation](../README.md) › [Reference](../reference.md) › **Properties**\n\n# Properties\n\nSelect a control and change these values in the Properties window. The same explanation appears there below the list.\n\n![The Properties window](../images/properties.png)\n\n';
     for(const [name,help] of basic) s+=`## ${name}\n\n${help}\n\n`;
     for(const [name,kind,,,l,c,help] of rows) s+=`## ${name}\n\n${help}\n\n- **Value**: ${kind==='CHOICE'?c.split('|').join(', '):value[kind]}\n- **Found on**: ${who(l)}\n\n`;

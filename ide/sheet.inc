@@ -1,7 +1,7 @@
 /* The Properties window. Nine basic rows keep their own edit boxes. The
    rows from properties.def follow on one painted sheet, which borrows a
    single edit box for the value being typed. Both parts scroll as one. */
-enum { CHECK, UNCHECK, CHOICE, NUMBER, COLOR, TEXTROW, FACE, EVENTROW };
+enum { CHECK, UNCHECK, CHOICE, NUMBER, COLOR, TEXTROW, FACE, EVENTROW, PICFILE };
 #define ROW_CHECK CHECK
 #define ROW_UNCHECK UNCHECK
 #define ROW_CHOICE CHOICE
@@ -10,6 +10,7 @@ enum { CHECK, UNCHECK, CHOICE, NUMBER, COLOR, TEXTROW, FACE, EVENTROW };
 #define ROW_TEXT TEXTROW
 #define ROW_FACE FACE
 #define ROW_EVENT EVENTROW
+#define ROW_FILE PICFILE
 #define WIDE(s) VC_WIDEN(s)
 typedef struct { PCWSTR label; int kind; size_t at; int argument,largest; PCWSTR controls,choices,help; unsigned long long mask; } SheetRow;
 /* Limits come from the storage lines of the same file. */
@@ -46,9 +47,10 @@ static void update_field(HWND,PCWSTR);
 static void show_handler(PCWSTR);
 static const Slot *propertyKey[]={&uiProperties_key0,&uiProperties_key1,&uiProperties_key2,&uiProperties_key3,&uiProperties_key4,&uiProperties_key5,&uiProperties_key6,&uiProperties_key7,&uiProperties_key8};
 static const Slot *propertyValue[]={&uiProperties_value0,&uiProperties_value1,&uiProperties_value2,&uiProperties_value3,&uiProperties_value4,&uiProperties_value5,&uiProperties_value6,&uiProperties_value7,&uiProperties_value8};
+static int worded(const SheetRow *r) { return r->kind>=TEXTROW; }
 static HWND sheet,sheetEdit;
 static const SheetRow *sheetRows[80];
-static int sheetCount,sheetAt=-1,sheetEditing=-1,propTop,sheetStep=26,thumbDrag=-1;
+static int nameAt=104,nameDrag,helpDrag,sheetCount,sheetAt=-1,sheetEditing=-1,propTop,sheetStep=26,thumbDrag=-1;
 static int applies(const SheetRow *r,int kind) {
     return !r->mask || (r->mask>>kind&1);
 }
@@ -80,7 +82,7 @@ static char *row_value(const SheetRow *r) {
     return (a?(char *)a:(char *)&doc)+r->at;
 }
 static void row_text(const SheetRow *r,wchar_t *out,int n) {
-    const char *at=row_value(r); int v=r->kind==TEXTROW || r->kind==FACE || r->kind==EVENTROW?0:*(const int *)at;
+    const char *at=row_value(r); int v=worded(r)?0:*(const int *)at;
     *out=0;
     switch(r->kind) {
     case CHECK: wcscpy_s(out,n,v&r->argument?L"Yes":L"No"); break;
@@ -100,7 +102,7 @@ static void row_text(const SheetRow *r,wchar_t *out,int n) {
    the property applies to it. The Tab position belongs to a single control. */
 static void set_row(const SheetRow *r,int number,PCWSTR text) {
     Widget *a=current();
-    int words=r->kind==TEXTROW || r->kind==FACE || r->kind==EVENTROW,bit=r->kind==CHECK || r->kind==UNCHECK;
+    int words=worded(r),bit=r->kind==CHECK || r->kind==UNCHECK;
     remember();
     for(int i=a?0:-1;i<(a?doc.count:0);i++) {
         if(a && (!picked(i) || !applies(r,type_of(doc.controls[i].kind)) || (r->at==offsetof(Widget,tab) && i!=doc.sel))) continue;
@@ -128,12 +130,12 @@ static void describe_row(void) {
     update_field(hint,text);
 }
 /* The first rows are real fields. Lines make them part of the same list. */
-static void rule_rows(HDC dc,int width) {
-    int shown=max(0,PROPS-propTop);
+static void rule_rows(HDC dc,int width,int rows) {
+    int shown=clamp(PROPS-propTop,0,rows);
     for(int i=0;i<shown;i++) {
         int y=62+i*sheetStep;
         if(selectedProp==i+propTop) { box(dc,0,y,width-9,sheetStep,tile); box(dc,0,y,3,sheetStep,blue); }
-        box(dc,0,y+sheetStep-1,width-9,1,blend(line,panel,55)); box(dc,90,y,1,sheetStep,blend(line,panel,55));
+        box(dc,0,y+sheetStep-1,width-9,1,blend(line,panel,55)); box(dc,nameAt,y,1,sheetStep,blend(line,panel,55));
     }
 }
 static int prop_color(HWND c,HDC dc,LRESULT *brush) {
@@ -145,23 +147,24 @@ static int prop_color(HWND c,HDC dc,LRESULT *brush) {
     return 0;
 }
 /* Rows in the whole list, rows on screen and the pixel layout. */
-enum { HELP_HEIGHT=86, ROWS_TOP=62 };
+enum { NAME_WIDTH=104, HELP_HEIGHT=116, ROWS_TOP=62 };
+static int help_height(int height) { return clamp(helpHeight?helpHeight:height<430?94:HELP_HEIGHT,30,max(30,height-ROWS_TOP-3*sheetStep)); }
 static int list_rows(void) { return PROPS+sheetCount; }
-static int page_rows(int height) { return max(3,(height-ROWS_TOP-HELP_HEIGHT)/sheetStep); }
+static int page_rows(int height) { return max(3,(height-ROWS_TOP-help_height(height))/sheetStep); }
 static void arrange_sheet(int width,int height) {
-    sheetStep=height<500?23:27;
+    sheetStep=height<500?23:27; nameAt=clamp(nameWidth?nameWidth:NAME_WIDTH,50,max(50,width-90));
     int page=page_rows(height);
     propTop=clamp(propTop,0,max(0,list_rows()-page));
     place(heading,uiProperties_heading.x,uiProperties_heading.y,width+uiProperties_heading.w-uiPropertiesWidth,uiProperties_heading.h,1);
     for(int i=0;i<PROPS;i++) {
         int y=ROWS_TOP+(i-propTop)*sheetStep,seen=i>=propTop && i<propTop+page;
-        place(labels[i],propertyKey[i]->x,y,propertyKey[i]->w,sheetStep-1,seen);
+        place(labels[i],propertyKey[i]->x,y,max(8,nameAt-4-propertyKey[i]->x),sheetStep-1,seen);
         int inset=i==7?1:(sheetStep-20)/2;
-        place(prop[i],propertyValue[i]->x+(i==7?1:4),y+inset,propertyValue[i]->w+width-uiPropertiesWidth-(i==7?10:14),sheetStep-2*inset-1,seen);
+        place(prop[i],nameAt+(i==7?3:6),y+inset,width-nameAt-(i==7?22:25),sheetStep-2*inset-1,seen);
     }
     int above=clamp(PROPS-propTop,0,page),rest=min(page-above,sheetCount);
     place(sheet,0,ROWS_TOP+above*sheetStep,width-9,rest*sheetStep,rest>0);
-    place(hint,uiProperties_hint.x,height-HELP_HEIGHT+6,width+uiProperties_hint.w-uiPropertiesWidth,HELP_HEIGHT-8,1);
+    place(hint,uiProperties_hint.x,height-help_height(height)+6,width+uiProperties_hint.w-uiPropertiesWidth,max(1,help_height(height)-8),1);
     InvalidateRect(sheet,NULL,FALSE);
 }
 static void arrange_properties_now(void) {
@@ -193,7 +196,7 @@ static int accept_text(const SheetRow *r,wchar_t *s) {
         if(*s && !usable_id(s)) { note(L"An event handler needs a lowercase C name, for example name_leave."); return 0; }
         set_row(r,0,s); return 1;
     }
-    if(r->kind==TEXTROW || r->kind==FACE) { set_row(r,0,s); return 1; }
+    if(worded(r)) { set_row(r,0,s); return 1; }
     if(!*s) { set_row(r,0,NULL); return 1; }
     if(r->kind==COLOR) {
         unsigned v; wchar_t extra; PCWSTR p=s+(*s=='#');
@@ -208,15 +211,15 @@ static int accept_text(const SheetRow *r,wchar_t *s) {
     set_row(r,v,NULL); return 1;
 }
 static void close_cell(int keep) {
-    int i=sheetEditing; wchar_t s[130],old[130];
+    int i=sheetEditing; wchar_t s[200],old[200];
     if(i<0) return;
     sheetEditing=-1;
-    GetWindowTextW(sheetEdit,s,130);
+    GetWindowTextW(sheetEdit,s,200);
     int focused=GetFocus()==sheetEdit;
     ShowWindow(sheetEdit,SW_HIDE);
     if(focused) SetFocus(sheet);
     if(!keep || i>=sheetCount) return;
-    row_text(sheetRows[i],old,130);
+    row_text(sheetRows[i],old,200);
     wchar_t *p=s+wcsspn(s,L" \t"); size_t n=wcslen(p);
     while(n && (p[n-1]==' ' || p[n-1]=='\t')) p[--n]=0;
     if(wcscmp(p,old)) accept_text(sheetRows[i],p);
@@ -225,7 +228,7 @@ static void row_menu(int i) {
     const SheetRow *r=sheetRows[i]; wchar_t words[200],*ctx; PCWSTR names[16]; int n=0;
     wcscpy(words,r->choices);
     for(wchar_t *p=wcstok_s(words,L"|",&ctx);p && n<16;p=wcstok_s(NULL,L"|",&ctx)) names[n++]=p;
-    int pick=choose(names,n,MOREPROPS,sheet,92,(i-sheet_first()+1)*sheetStep);
+    int pick=choose(names,n,MOREPROPS,sheet,nameAt+2,(i-sheet_first()+1)*sheetStep);
     if(pick && pick-1!=*(int *)row_value(r)) set_row(r,pick-1,NULL);
 }
 static void pick_color(const SheetRow *r) {
@@ -253,13 +256,15 @@ static void pick_font(const SheetRow *r) {
     }
     changed();
 }
+static void pick_file(const SheetRow *r) {
+    wchar_t name[200]; if(pick_picture(name,min(200,r->largest+1),!current())) set_row(r,0,name);
+}
 static void row_handler(const SheetRow *r) {
-    static const struct { PCWSTR label,word; } names[]={{L"On focus",L"focus"},{L"On leave",L"leave"},{L"On double",L"double"},
-        {L"On load",L"load"},{L"On close",L"close"},{L"On resize",L"resize"},{L"On key",L"key"}};
     wchar_t fn[80]; Widget *a=current();
     wcscpy(fn,(PCWSTR)row_value(r));
     if(!*fn) {
-        for(size_t i=0;i<_countof(names);i++) if(!wcscmp(names[i].label,r->label)) swprintf_s(fn,80,L"%s_%s",a?a->name:L"form",names[i].word);
+        /* "On focus" of text1 becomes text1_focus. */
+        swprintf_s(fn,80,L"%s_%s",a?a->name:L"form",r->label+3); _wcslwr_s(fn,80);
         if(wcslen(fn)>63) { note(L"Shorten the control name first"); return; }
         set_row(r,0,fn);
     }
@@ -267,17 +272,17 @@ static void row_handler(const SheetRow *r) {
     show_handler(fn);
 }
 static void open_cell(int i,int letter) {
-    const SheetRow *r=sheetRows[i]; wchar_t s[130];
+    const SheetRow *r=sheetRows[i]; wchar_t s[200];
     close_cell(1);
     if(i>=sheetCount) return;
     if(r->kind==CHECK || r->kind==UNCHECK) { set_row(r,!(*(int *)row_value(r)&r->argument),NULL); return; }
     if(r->kind==CHOICE) { row_menu(i); return; }
-    row_text(r,s,130);
+    row_text(r,s,200);
     RECT area; GetClientRect(sheet,&area);
-    int button=r->kind==FACE || r->kind==EVENTROW?26:0,swatch=r->kind==COLOR?26:0;
-    SendMessageW(sheetEdit,EM_SETLIMITTEXT,r->kind==TEXTROW || r->kind==FACE || r->kind==EVENTROW?r->largest:7,0);
+    int button=r->kind>=FACE?26:0,swatch=r->kind==COLOR?26:0;
+    SendMessageW(sheetEdit,EM_SETLIMITTEXT,worded(r)?r->largest:7,0);
     SetWindowTextW(sheetEdit,s); sheetEditing=i;
-    place(sheetEdit,92+swatch,(i-sheet_first())*sheetStep+3,logical(area.right)-94-button-swatch,sheetStep-5,1);
+    place(sheetEdit,nameAt+2+swatch,(i-sheet_first())*sheetStep+3,logical(area.right)-nameAt-4-button-swatch,sheetStep-5,1);
     SetFocus(sheetEdit); SendMessageW(sheetEdit,EM_SETSEL,0,-1);
     if(letter) SendMessageW(sheetEdit,WM_CHAR,letter,0);
 }
@@ -303,6 +308,10 @@ static int sheet_key(HWND w,int key) {
     if((key==VK_RETURN || key==VK_F2 || key==VK_SPACE) && sheetAt>=0) { open_cell(sheetAt,0); return 1; }
     return -1;
 }
+/* The line between names and values can be dragged in both parts. */
+static void drag_names(int x) { nameWidth=max(50,x); close_cell(1); arrange_properties_now(); UpdateWindow(pane[PROPERTIES]); UpdateWindow(sheet); }
+static int on_names(int x) { return abs(x-nameAt)<5; }
+static void row_popup(int i,int x,int y);
 static LRESULT CALLBACK sheet_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     RECT area; GetClientRect(w,&area);
     int width=logical(area.right),height=logical(area.bottom),x=logical(GET_X_LPARAM(lp)),y=logical(GET_Y_LPARAM(lp));
@@ -318,20 +327,34 @@ static LRESULT CALLBACK sheet_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
     case WM_CHAR:
         if(wp>32 && sheetAt>=0 && sheetAt<sheetCount && sheetRows[sheetAt]->kind>=NUMBER) open_cell(sheetAt,(int)wp);
         return 0;
+    case WM_SETCURSOR: {
+        POINT p; GetCursorPos(&p); ScreenToClient(w,&p);
+        if((HWND)wp!=w || !on_names(logical(p.x))) break;
+        SetCursor(LoadCursorW(NULL,IDC_SIZEWE)); return TRUE;
+    }
+    case WM_RBUTTONUP: {
+        int i=sheet_first()+y/sheetStep; if(i>=sheetCount) return 0;
+        SetFocus(w); close_cell(1); pick_row(i); row_popup(i,x,y); return 0;
+    }
+    case WM_LBUTTONUP: if(nameDrag) ReleaseCapture(); return 0;
+    case WM_CAPTURECHANGED: nameDrag=0; return 0;
     case WM_LBUTTONDBLCLK: case WM_LBUTTONDOWN: {
+        if(on_names(x)) { if(msg==WM_LBUTTONDBLCLK) { nameWidth=0; arrange_properties_now(); } else { nameDrag=1; SetCapture(w); } return 0; }
         int i=sheet_first()+y/sheetStep;
         if(selectedProp>=0 || GetFocus()!=w) SetFocus(w);
         if(i>=sheetCount) return 0;
         int edge=width-26; const SheetRow *r=sheetRows[i];
         close_cell(1); pick_row(i);
-        if(i>=sheetCount || sheetRows[i]!=r || (x<90 && msg==WM_LBUTTONDOWN)) return 0;
-        if(r->kind==COLOR && x<118) pick_color(r);
+        if(i>=sheetCount || sheetRows[i]!=r || (x<nameAt && msg==WM_LBUTTONDOWN)) return 0;
+        if(r->kind==COLOR && x<nameAt+28) pick_color(r);
         else if(r->kind==FACE && x>=edge) pick_font(r);
+        else if(r->kind==PICFILE && x>=edge) pick_file(r);
         else if(r->kind==EVENTROW && (x>=edge || msg==WM_LBUTTONDBLCLK)) row_handler(r);
         else if(msg==WM_LBUTTONDOWN || r->kind<NUMBER) open_cell(i,0);
         return 0;
     }
     case WM_MOUSEMOVE: {
+        if(nameDrag) { drag_names(x); return 0; }
         int i=sheet_first()+y/sheetStep;
         if(i<sheetCount) hover_tip(w,sheetRows[i]->help,2000+i);
         return 0;
@@ -342,21 +365,21 @@ static LRESULT CALLBACK sheet_proc(HWND w,UINT msg,WPARAM wp,LPARAM lp) {
         SetBkMode(dc,TRANSPARENT); box(dc,0,0,width,height,panel);
         int focused=GetFocus()==w || GetFocus()==sheetEdit;
         for(int i=sheet_first(),top=0;i<sheetCount && top<height;i++,top+=sheetStep) {
-            const SheetRow *r=sheetRows[i]; wchar_t s[130]; row_text(r,s,130);
-            int set=r->kind==CHECK || r->kind==UNCHECK?(*(int *)row_value(r)&r->argument)!=0:r->kind==CHOICE?*(int *)row_value(r)!=0:*s!=0,left=97;
+            const SheetRow *r=sheetRows[i]; wchar_t s[200]; row_text(r,s,200);
+            int set=r->kind==CHECK || r->kind==UNCHECK?(*(int *)row_value(r)&r->argument)!=0:r->kind==CHOICE?*(int *)row_value(r)!=0:*s!=0,left=nameAt+7;
             if(i==sheetAt) { box(dc,0,top,width,sheetStep,tile); box(dc,0,top,3,sheetStep,focused?blue:muted); }
-            box(dc,0,top+sheetStep-1,width,1,blend(line,panel,55)); box(dc,90,top,1,sheetStep,blend(line,panel,55));
-            label(dc,8,top,82,sheetStep,r->label,i==sheetAt?ink:muted,0);
+            box(dc,0,top+sheetStep-1,width,1,blend(line,panel,55)); box(dc,nameAt,top,1,sheetStep,blend(line,panel,55));
+            label(dc,8,top,nameAt-8,sheetStep,r->label,i==sheetAt?ink:muted,0);
             if(r->kind==COLOR) {
                 int v=*(int *)row_value(r);
-                box(dc,96,top+(sheetStep-15)/2,16,15,v?RGB((v-1)>>16&255,(v-1)>>8&255,(v-1)&255):panel);
-                outline(dc,96,top+(sheetStep-15)/2,16,15,muted); left=119;
+                box(dc,nameAt+6,top+(sheetStep-15)/2,16,15,v?RGB((v-1)>>16&255,(v-1)>>8&255,(v-1)&255):panel);
+                outline(dc,nameAt+6,top+(sheetStep-15)/2,16,15,muted); left=nameAt+29;
                 if(!v) wcscpy(s,L"Theme");
             }
-            int edge=r->kind==CHOICE || r->kind==FACE || r->kind==EVENTROW?26:0;
+            int edge=r->kind==CHOICE || r->kind>=FACE?26:0;
             /* Values that differ from the start setting stand out. */
             label(dc,left,top,width-left-edge,sheetStep,s,set?blue:ink,set?2:0);
-            if(edge) label(dc,width-26,top,24,sheetStep,r->kind==CHOICE?L"▾":r->kind==FACE?L"…":L"→",muted,1);
+            if(edge) label(dc,width-26,top,24,sheetStep,r->kind==CHOICE?L"▾":r->kind==EVENTROW?L"→":L"…",muted,1);
         }
         present_buffer(&sheetBuffer,dc,target,ps.rcPaint);
         EndPaint(w,&ps); return 0;

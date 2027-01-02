@@ -1,0 +1,16 @@
+Customize Toolbars|1 700 452 50 50 1 1 @dialog 115
+Label label0 24 16 270 24 - - Toolbar
+ComboBox field900 24 42 270 200 - -
+Label label1 24 84 270 24 - - All commands
+TextBox field901 24 110 270 30 - -
+ListBox icons902 24 146 270 240 - -
+Button field904 306 146 88 34 - - Add →
+Button field905 306 186 88 34 - - ← Remove
+Button field908 306 226 88 34 - - Separator
+Button field906 306 284 88 34 - - Move up
+Button field907 306 324 88 34 - - Move down
+Label label2 406 16 270 24 - - On the toolbar
+ListBox icons903 406 42 270 344 - -
+Button field909 24 406 152 36 - - Original buttons
+Button ok 456 406 104 36 - - OK
+Button cancel 572 406 104 36 - - Cancel

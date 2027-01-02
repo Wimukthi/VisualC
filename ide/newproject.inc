@@ -49,8 +49,8 @@ static int new_project(int kind,PCWSTR name) {
     doc=(Design){.width=480,.height=320,.sel=-1,.title=L"Main"};
     if(kind) wcscpy_s(doc.title,64,name);
     *path=0;
-    wcscpy(source[0],kind?projectKinds[kind].code:starter());
-    wcscpy(source[1],kind?projectKinds[kind].header:L"typedef struct {\r\n    unsigned count;\r\n} MainState;\r\n");
+    set_source_text(0,kind?projectKinds[kind].code:starter());
+    set_source_text(1,kind?projectKinds[kind].header:L"typedef struct {\r\n    unsigned count;\r\n} MainState;\r\n");
     reset_view(); return 1;
 }
 void new_click(Main *m) { (void)m; new_project(KIND_WINDOW,projectKinds[0].start); }
